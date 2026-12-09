@@ -1,0 +1,144 @@
+'use client'
+
+import { useEffect, useState } from 'react'
+import Link from 'next/link'
+import useSWR from 'swr'
+import { Check, ClipboardCheck } from 'lucide-react'
+import { PageHeader, Section } from '@/components/layout/page-header'
+import { RequirePermission } from '@/components/layout/app-shell'
+import { Status } from '@/components/common/status-badge'
+import { EmptyState, ErrorState, LoadingBlock } from '@/components/common/states'
+import { DataTable, type Column } from '@/components/tables/data-table'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { attendanceService, type JustificationRow, type RollEntry } from '@/features/attendance/service'
+import { useAction, useSchool } from '@/lib/hooks/use-school'
+import { formatDate, formatLongDate } from '@/lib/utils/format'
+import type { StudentAttendanceStatus } from '@/types/domain'
+
+const OPTIONS: { value: StudentAttendanceStatus; label: string }[] = [
+  { value: 'present', label: 'P' },
+  { value: 'retard', label: 'R' },
+  { value: 'absent', label: 'A' },
+  { value: 'depart_anticipe', label: 'D' },
+]
+
+export default function AttendancePage() {
+  const { schoolId, can } = useSchool()
+  const days = attendanceService.schoolDays()
+  const [date, setDate] = useState(attendanceService.today())
+  const [classId, setClassId] = useState<string | null>(null)
+  const summary = useSWR(schoolId ? ['attendance-summary', schoolId, date] : null, () => attendanceService.classSummary(schoolId, date))
+
+  return (
+    <RequirePermission permission="attendance.view">
+      <PageHeader
+        title="Présences des élèves"
+        description="Appel journalier par classe. Une saisie peut être corrigée ; chaque modification est tracée."
+        actions={
+          <Select value={date} onValueChange={(d) => { setDate(d); setClassId(null) }}>
+            <SelectTrigger className="w-56" aria-label="Date"><SelectValue /></SelectTrigger>
+            <SelectContent>{[...days].reverse().map((d) => <SelectItem key={d} value={d}>{formatLongDate(d)}</SelectItem>)}</SelectContent>
+          </Select>
+        }
+      />
+      <Tabs defaultValue="roll">
+        <TabsList><TabsTrigger value="roll">Appel</TabsTrigger><TabsTrigger value="justifications">Justificatifs</TabsTrigger><TabsTrigger value="alerts">Absences répétées</TabsTrigger></TabsList>
+        <TabsContent value="roll" className="flex flex-col gap-6">
+          {summary.error ? <ErrorState error={summary.error} onRetry={summary.mutate} /> : !summary.data ? <LoadingBlock /> : (
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {summary.data.map((c) => (
+                <button key={c.classId} type="button" onClick={() => setClassId(c.classId)} aria-pressed={classId === c.classId}
+                  className="flex flex-col gap-2 rounded-lg border bg-card p-4 text-left transition-colors hover:border-primary aria-pressed:border-primary aria-pressed:ring-2 aria-pressed:ring-primary/20">
+                  <div className="flex items-center justify-between gap-2"><span className="font-medium">{c.className}</span>{c.done ? <Check className="size-4 text-success" aria-label="Appel fait" /> : <span className="text-xs text-warning-foreground">À faire</span>}</div>
+                  <span className="font-mono text-xs text-muted-foreground">{c.done ? `${c.present} P · ${c.late} R · ${c.absent} A / ${c.total}` : `${c.total} élèves`}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          {classId ? <RollSheet key={`${classId}-${date}`} classId={classId} date={date} editable={can('attendance.take')} /> : <EmptyState icon={ClipboardCheck} title="Sélectionnez une classe" description="Choisissez une classe pour faire ou consulter l'appel du jour." />}
+        </TabsContent>
+        <TabsContent value="justifications"><Justifications /></TabsContent>
+        <TabsContent value="alerts"><Alerts /></TabsContent>
+      </Tabs>
+    </RequirePermission>
+  )
+}
+
+function RollSheet({ classId, date, editable }: { classId: string; date: string; editable: boolean }) {
+  const { schoolId, actor } = useSchool()
+  const { data, error, mutate } = useSWR(['attendance-roll', schoolId, classId, date], () => attendanceService.roll(schoolId, classId, date))
+  const [entries, setEntries] = useState<RollEntry[]>([])
+  const { exec, pending } = useAction()
+  useEffect(() => { if (data) setEntries(data) }, [data])
+
+  if (error) return <ErrorState error={error} onRetry={mutate} />
+  if (!data) return <LoadingBlock />
+  const setAll = (s: StudentAttendanceStatus) => setEntries(entries.map((e) => ({ ...e, status: s })))
+  const missing = entries.filter((e) => !e.status).length
+  const save = () => exec(() => attendanceService.saveRoll(schoolId, classId, date, entries.map((e) => ({ studentId: e.studentId, status: e.status! })), actor), { success: 'Appel enregistré.', revalidate: ['attendance', 'metrics'] })
+
+  return (
+    <Section
+      title={`Appel du ${formatDate(date)}`}
+      description="P = présent · R = retard · A = absent · D = départ anticipé"
+      actions={editable && <Button variant="outline" size="sm" onClick={() => setAll('present')}>Tous présents</Button>}
+    >
+      <ul className="flex flex-col divide-y">
+        {entries.map((e, i) => (
+          <li key={e.studentId} className="flex flex-wrap items-center justify-between gap-3 py-2">
+            <div className="flex min-w-0 flex-col"><span className="truncate text-sm font-medium">{e.name}</span><span className="font-mono text-xs text-muted-foreground">{e.matricule}</span></div>
+            <ToggleGroup variant="outline" size="sm" value={e.status ? [e.status] : []} disabled={!editable}
+              onValueChange={(v: string[]) => v[0] && setEntries(entries.map((x, j) => (j === i ? { ...x, status: v[0] as StudentAttendanceStatus } : x)))} aria-label={`Statut de ${e.name}`}>
+              {OPTIONS.map((o) => <ToggleGroupItem key={o.value} value={o.value} aria-label={o.value} className="w-9 font-mono data-[pressed]:bg-primary data-[pressed]:text-primary-foreground">{o.label}</ToggleGroupItem>)}
+            </ToggleGroup>
+          </li>
+        ))}
+      </ul>
+      {editable && (
+        <div className="flex flex-wrap items-center justify-end gap-3 border-t pt-4">
+          {missing > 0 && <span className="text-sm text-muted-foreground">{missing} élève(s) sans statut</span>}
+          <Button disabled={missing > 0 || pending} onClick={save}>Enregistrer l&apos;appel</Button>
+        </div>
+      )}
+    </Section>
+  )
+}
+
+function Justifications() {
+  const { schoolId, actor, can } = useSchool()
+  const { data, error, isLoading, mutate } = useSWR(['attendance-justifications', schoolId], () => attendanceService.justifications(schoolId))
+  const { exec, pending } = useAction()
+  const review = (r: JustificationRow, decision: 'acceptee' | 'rejetee') =>
+    exec(() => attendanceService.reviewJustification(schoolId, r.id, r.kind, decision, actor), { success: decision === 'acceptee' ? 'Justificatif accepté.' : 'Justificatif rejeté.', revalidate: ['attendance', 'metrics'] })
+  const columns: Column<JustificationRow>[] = [
+    { id: 'date', header: 'Date', value: (r) => r.date, sortable: true, cell: (r) => formatDate(r.date) },
+    { id: 'person', header: 'Personne', value: (r) => r.personName, sortable: true, cell: (r) => <div className="flex flex-col"><span className="font-medium">{r.personName}</span><span className="text-xs text-muted-foreground">{r.kind === 'eleve' ? 'Élève' : 'Personnel'} · {r.context}</span></div> },
+    { id: 'status', header: 'Absence', value: (r) => r.status, cell: (r) => <Status value={r.status} /> },
+    { id: 'reason', header: 'Motif', value: (r) => r.reason ?? '', hideOnMobile: true, cell: (r) => <span className="text-muted-foreground">{r.reason ?? '—'}{r.attachmentName && <span className="ml-1 font-mono text-xs">({r.attachmentName})</span>}</span> },
+    { id: 'j', header: 'Décision', value: (r) => r.justification, cell: (r) => r.justification === 'en_attente' && can('attendance.take') ? (
+      <div className="flex gap-1"><Button size="sm" variant="outline" disabled={pending} onClick={() => review(r, 'acceptee')}>Accepter</Button><Button size="sm" variant="ghost" disabled={pending} onClick={() => review(r, 'rejetee')}>Rejeter</Button></div>
+    ) : <Status value={r.justification} /> },
+  ]
+  return <DataTable data={data} isLoading={isLoading} error={error} onRetry={mutate} columns={columns} getRowId={(r) => `${r.kind}-${r.id}`} exportName="justificatifs" />
+}
+
+function Alerts() {
+  const { schoolId } = useSchool()
+  const [threshold, setThreshold] = useState(3)
+  const { data, error, isLoading, mutate } = useSWR(['attendance-alerts', schoolId, threshold], () => attendanceService.alerts(schoolId, threshold))
+  type Row = NonNullable<typeof data>[number]
+  const columns: Column<Row>[] = [
+    { id: 'name', header: 'Élève', value: (r) => r.name, sortable: true, cell: (r) => <Link href={`/school/students/${r.studentId}`} className="font-medium hover:text-primary hover:underline">{r.name}</Link> },
+    { id: 'class', header: 'Classe', value: (r) => r.className, sortable: true, cell: (r) => r.className },
+    { id: 'abs', header: 'Absences', align: 'right', value: (r) => r.absences, sortable: true, cell: (r) => <span className="font-mono font-semibold text-destructive">{r.absences}</span> },
+    { id: 'late', header: 'Retards', align: 'right', value: (r) => r.lates, sortable: true, cell: (r) => <span className="font-mono">{r.lates}</span> },
+  ]
+  return (
+    <DataTable data={data} isLoading={isLoading} error={error} onRetry={mutate} columns={columns} getRowId={(r) => r.studentId} exportName="absences-repetees"
+      toolbar={<label className="flex items-center gap-2 text-sm">Seuil<Input type="number" min={1} max={20} value={threshold} onChange={(e) => setThreshold(Math.max(1, Number(e.target.value) || 1))} className="h-8 w-16" /></label>} />
+  )
+}

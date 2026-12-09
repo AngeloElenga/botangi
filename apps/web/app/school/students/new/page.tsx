@@ -1,0 +1,126 @@
+'use client'
+
+import { useState } from 'react'
+import { useRouter } from 'next/navigation'
+import useSWR from 'swr'
+import { PageHeader, Section } from '@/components/layout/page-header'
+import { RequirePermission } from '@/components/layout/app-shell'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
+import { studentsService, type StudentInput } from '@/features/students/service'
+import { useAction, useSchool } from '@/lib/hooks/use-school'
+
+const RELATIONS = { pere: 'Père', mere: 'Mère', tuteur: 'Tuteur', autre: 'Autre' } as const
+
+export default function NewStudentPage() {
+  const router = useRouter()
+  const { schoolId } = useSchool()
+  const classes = useSWR(schoolId ? ['classes', schoolId] : null, () => studentsService.classes(schoolId))
+  const guardians = useSWR(schoolId ? ['guardians', schoolId] : null, () => studentsService.guardians(schoolId))
+  const { exec, pending } = useAction()
+  const [mode, setMode] = useState<'new' | 'existing'>('new')
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [form, setForm] = useState<StudentInput>({
+    lastName: '', postName: '', firstName: '', gender: 'F', birthDate: '', birthPlace: '', address: '', classId: '',
+    guardian: { fullName: '', phone: '', email: '', relation: 'mere' },
+  })
+  const set = (k: keyof StudentInput) => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [k]: e.target.value })
+  const setG = (k: keyof StudentInput['guardian']) => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, guardian: { ...form.guardian, [k]: e.target.value } })
+
+  const validate = () => {
+    const e: Record<string, string> = {}
+    if (!form.lastName.trim()) e.lastName = 'Le nom est obligatoire.'
+    if (!form.firstName.trim()) e.firstName = 'Le prénom est obligatoire.'
+    if (!form.birthDate) e.birthDate = 'La date de naissance est obligatoire.'
+    else if (new Date(form.birthDate) > new Date()) e.birthDate = 'Date invalide.'
+    if (!form.classId) e.classId = 'Choisissez une classe.'
+    if (mode === 'existing' && !form.guardian.existingId) e.guardian = 'Choisissez un parent existant.'
+    if (mode === 'new') {
+      if (!form.guardian.fullName.trim()) e.gName = 'Nom du parent obligatoire.'
+      if (!/^\+?[0-9 ]{9,15}$/.test(form.guardian.phone.trim())) e.gPhone = 'Numéro de téléphone invalide.'
+    }
+    setErrors(e)
+    return Object.keys(e).length === 0
+  }
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!validate()) return
+    const payload: StudentInput = mode === 'existing' ? { ...form, guardian: { ...form.guardian, fullName: '', phone: '' } } : { ...form, guardian: { ...form.guardian, existingId: undefined } }
+    const created = await exec(() => studentsService.create(schoolId, payload), { success: 'Élève inscrit.', revalidate: ['students', 'classes', 'guardians', 'metrics'] })
+    if (created) router.push(`/school/students/${created.id}`)
+  }
+
+  const err = (k: string) => errors[k] && <p className="text-xs text-destructive">{errors[k]}</p>
+
+  return (
+    <RequirePermission permission="students.manage">
+      <PageHeader title="Inscrire un élève" description="Le matricule et les frais applicables à la classe sont générés automatiquement." />
+      <form onSubmit={submit} noValidate className="flex flex-col gap-6">
+        <Section title="Identité de l'élève">
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div className="flex flex-col gap-2"><Label htmlFor="ln">Nom</Label><Input id="ln" value={form.lastName} onChange={set('lastName')} aria-invalid={!!errors.lastName} className="uppercase" />{err('lastName')}</div>
+            <div className="flex flex-col gap-2"><Label htmlFor="pn">Post-nom</Label><Input id="pn" value={form.postName} onChange={set('postName')} className="uppercase" /></div>
+            <div className="flex flex-col gap-2"><Label htmlFor="fn">Prénom</Label><Input id="fn" value={form.firstName} onChange={set('firstName')} aria-invalid={!!errors.firstName} />{err('firstName')}</div>
+            <div className="flex flex-col gap-2">
+              <Label>Sexe</Label>
+              <RadioGroup value={form.gender} onValueChange={(v) => setForm({ ...form, gender: v as 'M' | 'F' })} className="flex h-9 items-center gap-6">
+                <label className="flex items-center gap-2 text-sm"><RadioGroupItem value="F" />Féminin</label>
+                <label className="flex items-center gap-2 text-sm"><RadioGroupItem value="M" />Masculin</label>
+              </RadioGroup>
+            </div>
+            <div className="flex flex-col gap-2"><Label htmlFor="bd">Date de naissance</Label><Input id="bd" type="date" value={form.birthDate} onChange={set('birthDate')} aria-invalid={!!errors.birthDate} />{err('birthDate')}</div>
+            <div className="flex flex-col gap-2"><Label htmlFor="bp">Lieu de naissance</Label><Input id="bp" value={form.birthPlace} onChange={set('birthPlace')} /></div>
+            <div className="flex flex-col gap-2 sm:col-span-2"><Label htmlFor="ad">Adresse</Label><Input id="ad" value={form.address} onChange={set('address')} placeholder="Avenue, quartier, commune" /></div>
+            <div className="flex flex-col gap-2">
+              <Label>Classe</Label>
+              <Select value={form.classId} onValueChange={(v) => setForm({ ...form, classId: v })}>
+                <SelectTrigger className="w-full" aria-invalid={!!errors.classId}><SelectValue placeholder="Choisir…" /></SelectTrigger>
+                <SelectContent>{classes.data?.map((c) => <SelectItem key={c.id} value={c.id} disabled={c.studentCount >= c.capacity}>{c.name} ({c.studentCount}/{c.capacity})</SelectItem>)}</SelectContent>
+              </Select>
+              {err('classId')}
+            </div>
+          </div>
+        </Section>
+        <Section title="Parent ou tuteur" description="Un parent déjà connu de BOTANGI garde un seul compte pour tous ses enfants, même dans d'autres établissements.">
+          <RadioGroup value={mode} onValueChange={(v) => setMode(v as 'new' | 'existing')} className="flex flex-wrap gap-6">
+            <label className="flex items-center gap-2 text-sm"><RadioGroupItem value="new" />Nouveau parent</label>
+            <label className="flex items-center gap-2 text-sm"><RadioGroupItem value="existing" />Parent existant</label>
+          </RadioGroup>
+          <div className="grid gap-4 sm:grid-cols-3">
+            {mode === 'existing' ? (
+              <div className="flex flex-col gap-2 sm:col-span-2">
+                <Label>Parent</Label>
+                <Select value={form.guardian.existingId ?? ''} onValueChange={(v) => setForm({ ...form, guardian: { ...form.guardian, existingId: v } })}>
+                  <SelectTrigger className="w-full" aria-invalid={!!errors.guardian}><SelectValue placeholder="Rechercher…" /></SelectTrigger>
+                  <SelectContent>{guardians.data?.map((g) => <SelectItem key={g.id} value={g.id}>{g.fullName} — {g.phone}</SelectItem>)}</SelectContent>
+                </Select>
+                {err('guardian')}
+              </div>
+            ) : (
+              <>
+                <div className="flex flex-col gap-2"><Label htmlFor="gn">Nom complet</Label><Input id="gn" value={form.guardian.fullName} onChange={setG('fullName')} aria-invalid={!!errors.gName} />{err('gName')}</div>
+                <div className="flex flex-col gap-2"><Label htmlFor="gp">Téléphone</Label><Input id="gp" type="tel" value={form.guardian.phone} onChange={setG('phone')} placeholder="+243 81 000 0000" aria-invalid={!!errors.gPhone} />{err('gPhone')}</div>
+                <div className="flex flex-col gap-2"><Label htmlFor="ge">E-mail (facultatif)</Label><Input id="ge" type="email" value={form.guardian.email} onChange={setG('email')} /></div>
+              </>
+            )}
+            <div className="flex flex-col gap-2">
+              <Label>Lien</Label>
+              <Select value={form.guardian.relation} onValueChange={(v) => setForm({ ...form, guardian: { ...form.guardian, relation: v as StudentInput['guardian']['relation'] } })}>
+                <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                <SelectContent>{Object.entries(RELATIONS).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}</SelectContent>
+              </Select>
+            </div>
+          </div>
+        </Section>
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="outline" onClick={() => router.back()}>Annuler</Button>
+          <Button type="submit" disabled={pending}>Valider l&apos;inscription</Button>
+        </div>
+      </form>
+    </RequirePermission>
+  )
+}

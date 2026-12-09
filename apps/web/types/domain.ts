@@ -1,0 +1,459 @@
+export type ID = string
+export type Currency = 'USD' | 'CDF'
+export type PaymentChannel = 'especes' | 'banque' | 'mobile_money'
+
+/* ---------- Tenancy ---------- */
+export interface Organization {
+  id: ID
+  name: string
+  kind: 'groupe' | 'independant'
+  ownerName: string
+  city: string
+  phone: string
+  email: string
+  status: 'active' | 'suspendue'
+  createdAt: string
+}
+
+export type SchoolKind = 'maternelle' | 'primaire' | 'secondaire' | 'complexe' | 'itm'
+
+export interface School {
+  id: ID
+  organizationId: ID
+  name: string
+  shortName: string
+  code: string
+  kind: SchoolKind
+  city: string
+  commune: string
+  address: string
+  phone: string
+  directorName: string
+  status: 'active' | 'suspendue'
+  createdAt: string
+}
+
+/* ---------- Users, roles, permissions ---------- */
+export type Scope = 'platform' | 'organization' | 'school' | 'guardian'
+
+export interface Role {
+  id: ID
+  label: string
+  scope: Scope
+  description: string
+  permissions: string[]
+}
+
+export interface Membership {
+  scope: Scope
+  scopeId: ID | null
+  roleId: ID
+}
+
+export interface User {
+  id: ID
+  name: string
+  email: string
+  phone?: string
+  memberships: Membership[]
+  lastLoginAt?: string
+  status: 'actif' | 'desactive'
+}
+
+/* ---------- Academic structure ---------- */
+export interface SchoolYear {
+  id: ID
+  schoolId: ID
+  label: string
+  startDate: string
+  endDate: string
+  status: 'en_cours' | 'cloturee' | 'planifiee'
+}
+
+export interface Period {
+  id: ID
+  schoolId: ID
+  yearId: ID
+  label: string
+  order: number
+  status: 'ouverte' | 'cloturee'
+}
+
+export interface Section {
+  id: ID
+  schoolId: ID
+  label: string
+}
+
+export interface ClassRoom {
+  id: ID
+  schoolId: ID
+  sectionId: ID
+  name: string
+  level: string
+  option?: string
+  capacity: number
+  titularId?: ID
+}
+
+export interface Subject {
+  id: ID
+  schoolId: ID
+  name: string
+  code: string
+}
+
+/* ---------- People ---------- */
+export type StudentStatus = 'actif' | 'transfere' | 'radie' | 'suspendu'
+
+export interface Student {
+  id: ID
+  schoolId: ID
+  matricule: string
+  lastName: string
+  postName: string
+  firstName: string
+  gender: 'M' | 'F'
+  birthDate: string
+  birthPlace: string
+  address: string
+  classId: ID
+  status: StudentStatus
+  guardianIds: ID[]
+  enrolledAt: string
+}
+
+export interface Guardian {
+  id: ID
+  /** Global BOTANGI account: one guardian, potentially many schools/organizations */
+  userId?: ID
+  fullName: string
+  phone: string
+  email?: string
+  profession?: string
+  address: string
+}
+
+export interface GuardianLink {
+  guardianId: ID
+  studentId: ID
+  relation: 'pere' | 'mere' | 'tuteur' | 'autre'
+  isPrimary: boolean
+}
+
+export interface Enrollment {
+  id: ID
+  studentId: ID
+  schoolId: ID
+  classId: ID
+  yearId: ID
+  type: 'inscription' | 'reinscription' | 'transfert_entrant' | 'changement_classe'
+  date: string
+  note?: string
+}
+
+export type StaffCategory = 'enseignant' | 'autorite' | 'administratif' | 'appui'
+
+export interface StaffFunction {
+  id: ID
+  schoolId: ID
+  label: string
+  category: StaffCategory
+}
+
+export interface StaffMember {
+  id: ID
+  schoolId: ID
+  matricule: string
+  firstName: string
+  lastName: string
+  gender: 'M' | 'F'
+  functionId: ID
+  phone: string
+  email?: string
+  status: 'actif' | 'suspendu' | 'conge' | 'parti'
+  scheduledStart: string
+  scheduledEnd: string
+  hiredAt: string
+}
+
+export interface TeacherAssignment {
+  id: ID
+  staffId: ID
+  classId: ID
+  subjectId: ID
+}
+
+/* ---------- Attendance ---------- */
+export type StudentAttendanceStatus = 'present' | 'absent' | 'retard' | 'depart_anticipe'
+export type JustificationStatus = 'aucune' | 'en_attente' | 'acceptee' | 'rejetee'
+
+export interface StudentAttendance {
+  id: ID
+  schoolId: ID
+  studentId: ID
+  classId: ID
+  date: string
+  /** 'journee' = physical presence in the school; otherwise a course session id */
+  sessionId: 'journee' | ID
+  status: StudentAttendanceStatus
+  justification: JustificationStatus
+  reason?: string
+  attachmentName?: string
+  recordedBy: string
+  recordedAt: string
+}
+
+export type StaffPresenceStatus = 'present' | 'retard' | 'absent' | 'permission' | 'conge'
+export type CheckInMethod = 'manuel' | 'pointage' | 'qr' | 'nfc'
+
+/** Physical presence of a staff member (teacher or not) in the school */
+export interface StaffPresence {
+  id: ID
+  schoolId: ID
+  staffId: ID
+  date: string
+  arrival?: string
+  departure?: string
+  status: StaffPresenceStatus
+  justification: JustificationStatus
+  reason?: string
+  method: CheckInMethod
+  recordedBy: string
+}
+
+/** A scheduled course: teacher presence AT THE COURSE, distinct from presence in school */
+export interface CourseSession {
+  id: ID
+  schoolId: ID
+  staffId: ID
+  classId: ID
+  subjectId: ID
+  date: string
+  start: string
+  end: string
+  teacherStatus: 'tenue' | 'retard' | 'absent' | 'non_renseignee'
+}
+
+export interface AttendanceAuditEntry {
+  id: ID
+  at: string
+  actor: string
+  action: string
+  target: string
+}
+
+/* ---------- Pedagogy ---------- */
+export interface EvaluationType {
+  id: ID
+  schoolId: ID
+  label: string
+}
+
+export interface Evaluation {
+  id: ID
+  schoolId: ID
+  classId: ID
+  subjectId: ID
+  periodId: ID
+  typeId: ID
+  label: string
+  maxScore: number
+  date: string
+  status: 'brouillon' | 'validee'
+}
+
+export interface Grade {
+  evaluationId: ID
+  studentId: ID
+  score: number | null
+}
+
+/* ---------- School finance (school revenue) ---------- */
+export interface FeeCategory {
+  id: ID
+  schoolId: ID
+  label: string
+}
+
+export interface Fee {
+  id: ID
+  schoolId: ID
+  categoryId: ID
+  label: string
+  amount: number
+  currency: Currency
+  classIds: ID[] | 'all'
+  periodLabel: string
+  yearId: ID
+}
+
+export interface StudentCharge {
+  id: ID
+  schoolId: ID
+  studentId: ID
+  feeId: ID
+  amount: number
+  discount: number
+  currency: Currency
+}
+
+export interface StudentPayment {
+  id: ID
+  schoolId: ID
+  studentId: ID
+  chargeId: ID
+  amount: number
+  currency: Currency
+  channel: PaymentChannel
+  cashboxId: ID
+  reference?: string
+  receiptNo: string
+  date: string
+  recordedBy: string
+  status: 'valide' | 'annule'
+  cancelReason?: string
+}
+
+/* ---------- School expenses ---------- */
+export type ExpenseStatus =
+  | 'brouillon'
+  | 'en_attente'
+  | 'approuvee'
+  | 'rejetee'
+  | 'partiellement_payee'
+  | 'payee'
+  | 'annulee'
+
+export interface ExpenseCategory {
+  id: ID
+  schoolId: ID
+  label: string
+  monthlyBudget: number
+}
+
+export interface ExpenseEvent {
+  at: string
+  actor: string
+  action: string
+  note?: string
+}
+
+export interface Expense {
+  id: ID
+  schoolId: ID
+  reference: string
+  categoryId: ID
+  description: string
+  beneficiary: string
+  amount: number
+  currency: Currency
+  date: string
+  status: ExpenseStatus
+  paidAmount: number
+  attachmentName?: string
+  history: ExpenseEvent[]
+}
+
+/* ---------- Cash ---------- */
+export interface Cashbox {
+  id: ID
+  schoolId: ID
+  name: string
+  channel: PaymentChannel
+  currency: Currency
+  status: 'ouverte' | 'fermee'
+  openingBalance: number
+  openedAt?: string
+  closedAt?: string
+  lastCountedBalance?: number
+}
+
+export interface CashMovement {
+  id: ID
+  schoolId: ID
+  cashboxId: ID
+  direction: 'entree' | 'sortie'
+  amount: number
+  label: string
+  source: 'paiement_eleve' | 'depense' | 'ajustement' | 'ouverture' | 'cloture'
+  sourceRef?: string
+  date: string
+  actor: string
+  status: 'valide' | 'annule'
+}
+
+/* ---------- BOTANGI subscriptions (platform revenue) ---------- */
+export interface Plan {
+  id: ID
+  name: string
+  monthlyPrice: number
+  currency: Currency
+  studentLimit: number | null
+  features: string[]
+}
+
+export interface Subscription {
+  id: ID
+  schoolId: ID
+  planId: ID
+  status: 'actif' | 'essai' | 'expire' | 'suspendu'
+  startDate: string
+  endDate: string
+}
+
+export interface PlatformInvoice {
+  id: ID
+  number: string
+  organizationId: ID
+  schoolId: ID
+  periodLabel: string
+  amount: number
+  paidAmount: number
+  currency: Currency
+  issuedAt: string
+  dueDate: string
+  status: 'emise' | 'partiellement_payee' | 'payee' | 'en_retard' | 'annulee'
+}
+
+export interface PlatformPayment {
+  id: ID
+  organizationId: ID
+  amount: number
+  currency: Currency
+  method: 'virement' | 'mobile_money' | 'especes'
+  reference: string
+  date: string
+  allocations: { invoiceId: ID; amount: number }[]
+}
+
+/* ---------- Communication ---------- */
+export interface Announcement {
+  id: ID
+  schoolId: ID
+  title: string
+  body: string
+  audience: 'tous' | 'parents' | 'enseignants' | 'personnel'
+  channels: ('in_app' | 'sms' | 'email' | 'whatsapp')[]
+  publishedAt: string
+  author: string
+}
+
+export interface AppNotification {
+  id: ID
+  title: string
+  body: string
+  kind: 'absence' | 'retard' | 'finance' | 'resultat' | 'systeme' | 'annonce'
+  createdAt: string
+  read: boolean
+  href?: string
+}
+
+export interface AuditLog {
+  id: ID
+  at: string
+  actor: string
+  action: string
+  target: string
+  context: string
+}
