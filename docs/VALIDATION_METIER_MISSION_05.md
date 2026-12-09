@@ -52,14 +52,17 @@ Pour chaque réponse : document de référence / personne qui confirme / date : 
 
 ## D. Paramètres de change communs à faire approuver
 
-| Paramètre | Décision / source |
-| --- | --- |
-| Convention et sens de cotation du taux USD/CDF |  |
-| Date exacte d’application du taux et fuseau horaire |  |
-| Précision conservée et règle d’arrondi |  |
-| Action requise lorsqu’aucun taux applicable n’est disponible |  |
-| Procédure de correction d’un taux déjà saisi et trace d’audit |  |
-| Devise de présentation et base de taux des rapports convertis |  |
+Les propositions de la colonne centrale proviennent d'une revue interne. Elles ne deviennent pas des règles avant approbation par le responsable indiqué.
+
+| Point à valider | Proposition à examiner (non adoptée) | Décision / source / approbateur |
+| --- | --- | --- |
+| Convention et sens de cotation du taux USD/CDF | Saisir explicitement le sens; option simple à examiner : 1 USD = X CDF et utiliser le sens inverse pour la conversion CDF vers USD. |  |
+| Date exacte d'application du taux et fuseau horaire | Option à examiner : date effective de réception ou de décaissement; conserver aussi la date de saisie. |  |
+| Précision conservée et règle d'arrondi | À décider avec la comptabilité; aucune précision ni règle d'arrondi n'est présumée. |  |
+| Action requise lorsqu'aucun taux applicable n'est disponible | Option à examiner : enregistrer le mouvement dans sa devise et laisser la conversion en attente; ne pas reprendre silencieusement le taux précédent. |  |
+| Procédure de correction d'un taux déjà saisi et trace d'audit | Option à examiner : tracer chaque correction; ne pas changer les conversions des opérations déjà validées. |  |
+| Remboursement dans la devise initiale ou dans une autre devise | Option à examiner : rembourser au plus le solde non remboursé dans la devise reçue; toute autre devise devient une nouvelle conversion à la date du remboursement. |  |
+| Devise de présentation et base de taux des rapports convertis | Option à examiner : afficher les sous-totaux par devise par défaut; ne consolider qu'en indiquant la devise cible et le taux/date utilisés. |  |
 
 **Validation établissement / fonction / date :** ________________________________________________
 
