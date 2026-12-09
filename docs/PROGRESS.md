@@ -4,9 +4,9 @@ Mise à jour : 9 décembre 2026.
 
 ## Projet local et GitHub
 
-Le dossier des applications est B:\botangi\apps; la racine Git est B:\botangi, car .git s'y trouve. Le remote origin pointe vers AngeloElenga/botangi. Au début de cette mise à jour financière, main local et origin/main étaient synchronisés.
+Le dossier des applications est B:\botangi\apps; la racine Git est B:\botangi. Le propriétaire a poussé les changements précédents; au contrôle local, main et origin/main étaient synchronisées au commit de la fiche de validation précédente.
 
-Le dépôt reste relié à GitHub. Les changements financiers de cette mise à jour sont committés localement; aucun push n'a été lancé par l'agent.
+Le dépôt reste relié à GitHub. La fiche de collecte de la Mission 05 est committée localement; aucun push n'a été lancé par l'agent.
 
 ## Missions
 
@@ -16,7 +16,7 @@ Le dépôt reste relié à GitHub. Les changements financiers de cette mise à j
 | 02 — Documentation permanente | Terminée | README, AGENTS.md et documents de contexte, exigences, architecture, règles, données, API, décisions, feuille de route et avancement. À relire avec les représentants métier. |
 | 03 — Organisation du monorepo | Terminée | .gitignore racine ajouté; apps/web standardisé sur npm et un seul lockfile. |
 | 04 — Corrections du frontend | Partie technique terminée | npm ci rétablit les types Recharts; npm run typecheck passe; Next.js ne masque plus les erreurs de types. Les corrections dépendantes des règles métier sont différées. |
-| 05 — Finalisation des règles métier | En cours | Filières configurables par établissement; USD/CDF dans tous les flux avec taux par établissement pour les finances scolaires et par admin Botangi pour les opérations plateforme. Restent à préciser : cotation/réussite ITM, circuits financiers détaillés, arrondis, taux absent, remboursements et rapports convertis. |
+| 05 — Finalisation des règles métier | En cours | Règles USD/CDF et filières par établissement consignées; fiche de validation préparée pour l'ITM pilote, la comptabilité scolaire et l'administration Botangi. La clôture attend les réponses et pièces listées dans docs/VALIDATION_METIER_MISSION_05.md. |
 | 06 à 20 | À faire | Voir docs/ROADMAP.md. |
 
 ## Mission 04 — périmètre effectué
@@ -29,4 +29,4 @@ L’audit a constaté un frontend Next.js avec des données de démonstration te
 
 ## Publication
 
-Les règles financières USD/CDF de la Mission 05 sont enregistrées dans un commit local. Aucun push n'a été lancé par l'agent; le propriétaire pourra publier le commit.
+La fiche de validation de la Mission 05 est enregistrée dans un commit local. Aucun push n'a été lancé par l'agent; le propriétaire pourra publier le commit.

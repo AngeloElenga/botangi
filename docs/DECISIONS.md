@@ -60,6 +60,8 @@ Décision enregistrée : chaque établissement peut gérer les filières propos�
 
 ## Cas à faire valider pendant la Mission 05
 
+Pour recueillir ces réponses, utiliser docs/VALIDATION_METIER_MISSION_05.md.
+
 - **ITM pilote :** choisir une filière et une année; comparer le programme, le bulletin vierge, les maxima/périodes, la grille de stage et les règles écrites de passage et de rattrapage.
 - **Recette scolaire :** tester un frais USD payé en partie en CDF; confirmer la date et le taux retenus, le solde, le reçu, puis la correction ou le remboursement.
 - **Dépense scolaire :** suivre une dépense depuis la demande et son justificatif jusqu’à l’approbation et aux versements partiels; valider rôles, seuils, devise et historique.
