@@ -19,12 +19,14 @@ Inclus en première version : SaaS multi-organisations et établissements, utili
 | EF-007 | Préparer, calculer, valider, consulter, imprimer/exporter et archiver les bulletins; figer les règles et valeurs utilisées. |
 | EF-008 | Gérer présences, absences, retards, justifications et statistiques; rendre accessibles aux parents autorisés. |
 | EF-009 | Gérer les agents, fonctions, affectations des enseignants aux classes/matières et accès. |
-| EF-010 | Définir frais, les affecter aux élèves, enregistrer paiements partiels ou totaux, produire reçus, suivre soldes et historiques. |
-| EF-011 | Définir catégories, dépenses, justificatifs, soumission, approbation/rejet, paiement partiel/total, budgets et rapports. Catégorie et dépense appartiennent au même établissement. |
-| EF-012 | Créer caisses, ouvrir/fermer sessions, enregistrer entrées/sorties, distinguer espèces, banque et Mobile Money, consulter et rapprocher les mouvements. |
-| EF-013 | Définir plans, abonner chaque établissement, facturer, répartir un règlement entre plusieurs factures et suivre échéances/statuts. |
-| EF-014 | Rapports filtrables par organisation, établissement, année, période, classe, catégorie, statut et date, avec accès contrôlé. |
+| EF-010 | Définir les frais en USD ou CDF, les affecter aux élèves et enregistrer des paiements partiels ou totaux en USD ou CDF, y compris dans une devise différente du frais, avec application du taux daté de l'établissement, reçu, solde et historique. |
+| EF-011 | Gérer dépenses et budgets en USD/CDF, justificatifs, soumission, approbation/rejet et versements partiels ou totaux; convertir lorsque la devise de paiement diffère, avec le taux daté de l'établissement et historique par versement. |
+| EF-012 | Gérer caisses et sessions d'ouverture/fermeture; enregistrer chaque mouvement en USD ou CDF, distinguer espèces, banque et Mobile Money et rapprocher sans additionner directement des montants de devises différentes. |
+| EF-013 | Gérer plans, abonnements, factures, paiements USD/CDF et allocations entre factures; appliquer le taux daté de la plateforme Botangi lorsque la devise réglée diffère de la facture. |
+| EF-014 | Produire des rapports filtrables par organisation, établissement, année, période, classe, catégorie, statut et date; présenter les montants par devise ou afficher la devise et la base de taux de toute consolidation convertie. |
 | EF-015 | Journaliser création, modification, validation, rejet, annulation, paiement, remboursement, changement de permission et paramètre important; exclure tous les secrets. |
+| EF-016 | Dans tout flux financier, conserver montant et devise d'origine, montant et devise réglés, taux daté et portée appliqués en cas de conversion, résultat converti et trace d'audit; appliquer la même exigence aux reçus, remboursements, corrections et rapports. |
+| EF-017 | Permettre aux utilisateurs autorisés de chaque établissement de saisir et consulter ses taux journaliers, et aux administrateurs Botangi de gérer les taux de la plateforme; contrôler la portée, la date et les modifications. |
 
 ## Règles non fonctionnelles
 

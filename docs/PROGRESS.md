@@ -4,9 +4,9 @@ Mise à jour : 9 décembre 2026.
 
 ## Projet local et GitHub
 
-Le dossier des applications est B:\botangi\apps; la racine Git est B:\botangi, car .git s’y trouve. Le remote origin pointe vers AngeloElenga/botangi. Le commit principal de la Mission 05 est présent dans la référence locale origin/main. Le complément de sources JICA est encore local, un commit devant cette référence; il n'a pas été poussé.
+Le dossier des applications est B:\botangi\apps; la racine Git est B:\botangi, car .git s'y trouve. Le remote origin pointe vers AngeloElenga/botangi. Au début de cette mise à jour financière, main local et origin/main étaient synchronisés.
 
-Le dépôt reste relié à GitHub. La référence locale origin/main contient le commit principal; le complément documentaire de cette session reste à publier par le propriétaire.
+Le dépôt reste relié à GitHub. Les changements financiers de cette mise à jour sont committés localement; aucun push n'a été lancé par l'agent.
 
 ## Missions
 
@@ -16,7 +16,7 @@ Le dépôt reste relié à GitHub. La référence locale origin/main contient le
 | 02 — Documentation permanente | Terminée | README, AGENTS.md et documents de contexte, exigences, architecture, règles, données, API, décisions, feuille de route et avancement. À relire avec les représentants métier. |
 | 03 — Organisation du monorepo | Terminée | .gitignore racine ajouté; apps/web standardisé sur npm et un seul lockfile. |
 | 04 — Corrections du frontend | Partie technique terminée | npm ci rétablit les types Recharts; npm run typecheck passe; Next.js ne masque plus les erreurs de types. Les corrections dépendantes des règles métier sont différées. |
-| 05 — Finalisation des règles métier | En cours | Cadrage documentaire : filières configurables par établissement; cadre ITM provisoire; référentiels officiels, règles de cotation, délibérations et circuits financiers restent à valider. |
+| 05 — Finalisation des règles métier | En cours | Filières configurables par établissement; USD/CDF dans tous les flux avec taux par établissement pour les finances scolaires et par admin Botangi pour les opérations plateforme. Restent à préciser : cotation/réussite ITM, circuits financiers détaillés, arrondis, taux absent, remboursements et rapports convertis. |
 | 06 à 20 | À faire | Voir docs/ROADMAP.md. |
 
 ## Mission 04 — périmètre effectué
@@ -29,4 +29,4 @@ L’audit a constaté un frontend Next.js avec des données de démonstration te
 
 ## Publication
 
-La référence locale origin/main contient le commit principal du cadrage Mission 05. L'ajout de sources effectué ensuite reste dans un commit local; aucun push n'a été effectué par l'agent, conformément à la demande.
+Les règles financières USD/CDF de la Mission 05 sont enregistrées dans un commit local. Aucun push n'a été lancé par l'agent; le propriétaire pourra publier le commit.

@@ -159,7 +159,7 @@ Le commentaire de students/service.ts cite aussi PATCH étudiant et transfert, m
 1. Aucun de ces contrats n’est implémenté ni validé par une route/controller Laravel.
 2. Les commentaires des services mentionnent des routes supplémentaires ou des formes de corps différentes des appels réels.
 3. Authentification, session, CSRF, invitation, pagination, filtre serveur, validation et format d’erreur attendus restent à définir.
-4. Les mutations monétaires doivent transporter explicitement la devise et des règles d’arrondi/conversion, notamment USD et CDF.
+4. Les mutations monétaires doivent transmettre les montants et devises d'origine et de règlement. Le serveur doit résoudre le taux journalier applicable selon la portée (établissement ou plateforme), conserver le snapshot de conversion et exposer les résultats; convention de cotation, arrondis, taux absent et politique de remboursement restent à valider.
 5. Les opérations de caisse/paiement doivent spécifier atomicité, idempotence, références uniques, annulation et audit.
 6. Les ressources tenant-scoped doivent spécifier le tenant déduit de la session, ou expliquer comment un identifiant de tenant fourni est autorisé; ne jamais le traiter comme une preuve d’accès.
 7. Aucun endpoint dédié aux établissements/paramètres pédagogiques éditables, au CRUD personnel, aux délibérations ou à la configuration d’année/classe n’est présent dans le client.

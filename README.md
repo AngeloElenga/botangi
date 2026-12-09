@@ -34,7 +34,7 @@ Configurer l’environnement local avec apps/api/.env.example. MySQL est la base
 
 ## Principes
 
-Laravel est l’unique source de vérité des données, autorisations et règles métier. Les accès organisationnels, scolaires et parentaux sont contrôlés côté serveur. Les recettes scolaires, dépenses et abonnements Botangi sont des domaines financiers séparés. USD et CDF sont prévus; ne pas inventer les conversions.
+Laravel est la source de vérité des données, autorisations et règles métier. Les accès organisationnels, scolaires et parentaux sont contrôlés côté serveur. Recettes scolaires, dépenses et abonnements Botangi restent des domaines financiers distincts et prennent tous en charge USD et CDF. Les finances scolaires utilisent le taux daté géré par chaque établissement; les opérations financières de la plateforme Botangi utilisent le taux daté géré par l'équipe admin Botangi. En cas de devises différentes, le système convertit et conserve les montants initiaux ainsi que le taux appliqué. Voir docs/BUSINESS_RULES.md et docs/DECISIONS.md pour les détails encore à confirmer.
 
 ## Documents
 

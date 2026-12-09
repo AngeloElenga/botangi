@@ -25,8 +25,23 @@ Ces règles viennent du cahier des charges transmis. Leur implémentation doit �
 | RG-019 | Un bulletin validé conserve une version des règles de calcul utilisées. |
 | RG-020 | Toute opération sensible est traçable. |
 | RG-021 | Chaque établissement peut créer et gérer ses propres filières; les droits sont réservés aux utilisateurs autorisés. |
+| RG-022 | Tous les domaines financiers prennent en charge USD et CDF. |
+| RG-023 | Une charge ou facture peut être réglée dans une autre devise; une conversion est alors appliquée au taux daté pertinent. |
+| RG-024 | Les opérations financières scolaires utilisent le taux géré par établissement; les opérations financières Botangi utilisent le taux géré par l'administration de la plateforme. |
+| RG-025 | Chaque conversion conserve les montants et devises d'origine et de règlement, le taux appliqué, sa date, sa portée et le résultat converti. |
+| RG-026 | Une mise à jour du taux ne modifie pas rétroactivement les transactions déjà enregistrées. |
+| RG-027 | Les rapports n'additionnent pas directement des montants de devises différentes; toute consolidation convertie indique sa devise et la base de taux utilisée. |
 
-USD et CDF sont prévus. Les taux de change, conversions et arrondis restent à valider. La présence physique d’un enseignant et sa présence à une séance sont deux événements différents. Les autres questions sont recensées dans docs/DECISIONS.md.
+USD et CDF ainsi que les conversions font partie de tous les flux financiers. Les taux sont gérés par établissement pour les opérations scolaires et par l'équipe admin Botangi pour les opérations de la plateforme. Chaque conversion conserve les montants initiaux et le taux appliqué. La précision, les arrondis, l'absence de taux, la politique de remboursement et la présentation des rapports restent à valider; voir docs/DECISIONS.md. La présence physique d'un enseignant et sa présence à une séance sont deux événements différents.
+
+## Devises et conversion financière
+
+- La prise en charge USD/CDF s'applique aux frais et charges scolaires, paiements, reçus, remboursements et corrections, dépenses et versements, budgets, mouvements de caisse, banque et Mobile Money, ainsi qu'aux abonnements, factures, paiements et allocations Botangi et aux rapports.
+- Un parent peut régler un frais USD en CDF ou un frais CDF en USD. La même conversion peut être nécessaire lorsqu'une dépense est comptabilisée dans une devise et payée dans l'autre.
+- Le taux scolaire est saisi pour l'établissement par un utilisateur autorisé de celui-ci. Le taux des opérations de la plateforme Botangi est saisi par un administrateur Botangi. La portée du taux découle du domaine de l'opération.
+- Chaque encaissement ou décaissement conserve les montants d'origine et réglés, leurs devises, la date et la portée du taux appliqué, ainsi que le résultat de la conversion. Les paiements partiels gardent leur propre taux et historique.
+- Un changement de taux ne recalcule pas les transactions passées. Les rapports présentent des totaux séparés par devise ou indiquent explicitement la devise et la base de taux de toute consolidation convertie.
+- La convention de cotation, la précision, les arrondis, le traitement d'un taux manquant, les remboursements et la devise de présentation des rapports restent à valider dans docs/DECISIONS.md.
 
 ## ITM — cadre fourni pour validation métier
 

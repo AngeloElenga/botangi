@@ -10,13 +10,19 @@
 | Web | Next.js, TypeScript, React, Tailwind CSS, shadcn/ui. |
 | Mobile | Flutter dans une phase ultérieure. |
 | Accès | Isolation tenant côté Laravel; comptes globaux avec affectations. |
-| Finances | Domaines scolaire, dépenses et abonnements distincts; USD et CDF. |
+| Finances | Finances scolaires, dépenses et abonnements Botangi restent séparés; USD/CDF dans tous les flux, taux scolaire par établissement et taux plateforme par admin Botangi. |
 | ITM | Le périmètre fourni décrit l'ITM comme secondaire technique A2 sur quatre années; le programme précis reste à valider avec le référentiel du pilote. |
 | Abonnements | Facturation par établissement. |
 
 ## Décision technique — gestionnaire du frontend web
 
 Le propriétaire a choisi npm. apps/web/package.json déclare npm@11.6.2; package-lock.json est le lockfile de référence. pnpm-lock.yaml et pnpm-workspace.yaml ont été retirés. Laravel continue d’utiliser Composer dans apps/api.
+
+## Décision confirmée — USD/CDF et taux de change
+
+Décision du propriétaire : toutes les opérations financières de Botangi prennent en charge USD et CDF. Un parent peut régler une charge ou un frais dans une devise différente de celle de son montant affiché; le système convertit avec le taux daté applicable. Cette règle s'étend aux dépenses, versements partiels, caisse, banque, Mobile Money, abonnements, factures, paiements, remboursements et rapports.
+
+Les opérations scolaires utilisent le taux daté géré par l'établissement concerné. Les opérations financières de la plateforme Botangi, notamment les abonnements, utilisent le taux daté géré par l'équipe d'administration Botangi. Chaque opération convertie conserve les montants et devises initiaux et réglés, la valeur et la date du taux, sa portée, le montant converti et sa trace d'audit. Les changements de taux ne réévaluent pas les écritures passées.
 
 ## Cadrage ITM — éléments reçus et preuve à obtenir
 
@@ -33,7 +39,7 @@ Décision enregistrée : chaque établissement peut gérer les filières propos�
 
 | Sujet | Décision attendue | Étape |
 | --- | --- | --- |
-| Permissions | Matrice par rôle, action et portée | Missions 09 à 12 |
+| Permissions | Matrice par rôle, action et portée, incluant la gestion des taux par établissement et par plateforme. | Missions 09 à 12 |
 | Affectations | Multiplicité, dates d’effet et délégations | Mission 09 |
 | Gestion des filières | Définir quels rôles peuvent créer, modifier ou désactiver les filières de leur établissement. | Missions 09, 11 et 12 |
 | ITM | Obtenir les référentiels officiels de la filière et de l'édition applicables; les filières du pilote seront gérées par établissement. | Mission 05 |
@@ -42,8 +48,8 @@ Décision enregistrée : chaque établissement peut gérer les filières propos�
 | Présences | Retards, justifications, approbations et délai de saisie | Mission 15 |
 | Recettes | Frais, réductions, échéances, annulations et remboursements | Mission 16 |
 | Dépenses | Circuits d’approbation, pièces et paiements partiels | Mission 16 |
-| Devises | Taux, conversions, arrondis et rapprochement USD/CDF | Mission 16 |
-| Caisse | Sessions, contrôle et rapprochement banque/Mobile Money | Mission 16 |
+| Devises | Confirmer la convention et la date de cotation, la précision et les arrondis, le comportement si aucun taux du jour existe, le traitement des remboursements et la devise de présentation des rapports. | Mission 05 (règles), Mission 16 (implémentation) |
+| Caisse | Valider la clôture et le rapprochement des mouvements en USD et CDF pour espèces, banque et Mobile Money. | Mission 16 |
 | SaaS | Plans, prorata, suspension, délai de grâce, allocations | Mission 10 |
 | Documents | Stockage, droits, conservation, formats et limites | Missions 13 et 16 |
 | Notifications | Canaux, consentement, prestataires et réessais | Mission 17 |

@@ -55,7 +55,7 @@ Ce plan décrit les suites recommandées après l’audit. Aucun code applicatif
 - Fichiers concernés : apps/web/features/finance/service.ts, apps/web/features/tenancy/service.ts, apps/web/app/school/finance/page.tsx, expenses/page.tsx, cash/page.tsx, apps/web/lib/demo/seed.ts, futurs modèles API.
 - Preuves : le type Currency admet USD et CDF, mais formulaires et écritures de démonstration initialisent ou affichent USD exclusivement.
 - Conséquence : la règle métier CDF n’est pas utilisable; les totaux ne peuvent pas être interprétés correctement en multi-devise.
-- Correction recommandée : ajouter sélection/propagation devise, soldes et mouvements par devise; décider des conversions et arrondis avec le métier avant implémentation.
+- Correction recommandée : prendre en charge USD/CDF dans chaque flux, convertir avec le taux daté géré par l'établissement ou par l'admin Botangi selon le domaine, et conserver le taux appliqué et les montants d'origine. Valider avant implémentation la cotation, la précision, les arrondis, le taux manquant et les remboursements.
 
 ### P1.6 — Compléter les opérations qui sont affichées comme actives
 
@@ -118,7 +118,7 @@ Ce plan décrit les suites recommandées après l’audit. Aucun code applicatif
 
 ### Phase 1 — Cadrage et validation métier
 
-Entretiens avec directions, secrétaires/comptables et enseignants; valider le programme ITM, les circuits de recettes/dépenses, la cotation et la délibération. Fixer les identifiants métier, rôles, documents requis, devises et scénarios d’annulation. **Jalon : faire approuver ces règles avant de construire le schéma métier ou d’étendre les écrans.**
+Entretiens avec directions, secrétaires/comptables et enseignants; valider le programme ITM, les circuits de recettes/dépenses, la cotation et la délibération. Fixer les identifiants métier, rôles, documents requis, taux datés par portée (établissement pour finances scolaires, admin Botangi pour plateforme), paramètres de conversion et scénarios d'annulation. **Jalon : faire approuver ces règles avant de construire le schéma métier ou d'étendre les écrans.**
 
 ### Phase 2 — Fondations SaaS
 
@@ -134,7 +134,7 @@ Années, cycles/niveaux, classes, matières, personnel, élèves, inscriptions e
 
 ### Phase 5 — Finances
 
-Frais, paiements, reçus, dépenses, budgets, caisses, banque/Mobile Money et rapports financiers, avec traçabilité et USD/CDF. Valider d’abord les circuits et règles de devise; pas de suppression physique des opérations validées.
+Frais, paiements, reçus, dépenses, budgets, caisses, banque/Mobile Money et rapports financiers, avec traçabilité, USD/CDF et conversion par taux daté géré selon la portée. Valider les paramètres restant ouverts (cotation, arrondis, taux absent, remboursement et présentation des rapports); ne pas supprimer physiquement les opérations validées.
 
 ### Phase 6 — SaaS et abonnements
 

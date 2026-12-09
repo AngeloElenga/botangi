@@ -27,8 +27,8 @@ La racine Git canonique est B:\botangi. Les applications sont dans apps/api et a
 - Les utilisateurs sont globaux; rôles, permissions et affectations déterminent leur portée.
 - Les abonnements Botangi sont facturés par établissement.
 - La pédagogie est configurable par établissement et année scolaire.
-- Pour l’ITM, seuls les niveaux de première à quatrième humanité sont connus. Ne pas inventer programme, matières, barèmes ou délibérations.
-- USD et CDF sont prévus. Ne pas inventer taux, conversion ou arrondis.
+- Pour ITM Kiese, le périmètre fourni couvre les années 1 à 4 A2; les référentiels et les règles de réussite restent à valider.
+- Toutes les opérations financières prennent en charge USD et CDF. Les finances scolaires utilisent les taux datés gérés par chaque établissement; les opérations financières de la plateforme Botangi utilisent les taux datés gérés par l'équipe admin Botangi. Conserver les montants/devise d'origine, les montants/devise réglés, le taux appliqué, sa date et sa portée. La précision, les arrondis, les taux absents et la politique de remboursement restent à valider selon docs/DECISIONS.md.
 - Tenir les questions non résolues dans docs/DECISIONS.md.
 
 ## Façon de travailler
