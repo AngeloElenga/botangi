@@ -24,6 +24,8 @@ Le propriétaire a transmis un cadre A2 de quatre années, des catégories d’a
 
 La recherche a trouvé le portail [Documents publics DESS](https://dess-minsante-rdc.org/documents/publiques/), mais les documents eux-mêmes n’étaient pas accessibles dans le contenu chargé. Le document [MINESU sur le domaine des sciences de la santé](https://www.minesu.gouv.cd/images/Domaine_de_Sciences_de_la_Sant%C3%A9.pdf#page=10) décrit des cursus supérieurs/LMD; il ne valide pas le programme ITM A2.
 
+Un rapport JICA d’octobre 2012 décrit l’A2 des ITM comme quatre années après dix années d’enseignement de base, sous la tutelle du ministère de la Santé. Un rapport final PADRHS3 d’octobre 2023 confirme que l’approche par compétences a été soutenue pour les filières infirmière et accoucheuse du secondaire et montre un référentiel infirmier, édition 2022. Ces sources corroborent le cadre général, mais ne donnent pas les référentiels de formation complets ni les règles actuelles propres à ITM Kiese : [rapport JICA 2012](https://openjicareport.jica.go.jp/pdf/12085023.pdf#page=38), [rapport JICA PADRHS3 2023](https://openjicareport.jica.go.jp/pdf/1000051522.pdf#page=493).
+
 À obtenir avant de figer les règles : filière autorisée, référentiel de compétences et référentiel de formation avec édition, planification annuelle, bulletin ITM vierge, grille de cotation des stages et décision officielle sur le passage, les seuils et les sessions de rattrapage.
 Décision enregistrée : chaque établissement peut gérer les filières proposées localement via des utilisateurs autorisés; aucun catalogue complet ne sera imposé. Les permissions précises restent à définir.
 

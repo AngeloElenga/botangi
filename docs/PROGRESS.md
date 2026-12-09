@@ -4,9 +4,9 @@ Mise à jour : 9 décembre 2026.
 
 ## Projet local et GitHub
 
-Le dossier des applications est B:\botangi\apps; la racine Git est B:\botangi, car .git s’y trouve. Le remote origin pointe vers AngeloElenga/botangi. Les documents des Missions 01 à 05 sont présents sur main; selon la référence locale origin/main (15e508a), la branche locale a un commit d'avance. Aucun push de ce commit Mission 05 n'a été effectué.
+Le dossier des applications est B:\botangi\apps; la racine Git est B:\botangi, car .git s’y trouve. Le remote origin pointe vers AngeloElenga/botangi. Le commit principal de la Mission 05 est présent dans la référence locale origin/main. Le complément de sources JICA est encore local, un commit devant cette référence; il n'a pas été poussé.
 
-Le dépôt reste relié à GitHub. L'état de origin/main est celui connu localement; aucun push n'a été lancé pour le commit de la Mission 05.
+Le dépôt reste relié à GitHub. La référence locale origin/main contient le commit principal; le complément documentaire de cette session reste à publier par le propriétaire.
 
 ## Missions
 
@@ -29,4 +29,4 @@ L’audit a constaté un frontend Next.js avec des données de démonstration te
 
 ## Publication
 
-Le commit de la Mission 05 a été créé localement à la demande du propriétaire. Aucun push n'a été effectué. Selon la référence locale origin/main, main a un commit d'avance; le propriétaire peut pousser ce commit.
+La référence locale origin/main contient le commit principal du cadrage Mission 05. L'ajout de sources effectué ensuite reste dans un commit local; aucun push n'a été effectué par l'agent, conformément à la demande.
