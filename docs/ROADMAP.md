@@ -21,7 +21,7 @@ La réalisation se fait par lots. Les règles métier sont validées avant les �
 | 02 | Documentation permanente et AGENTS.md | Terminée; documents préparés pour revue. |
 | 03 | Organisation du monorepo | Terminée : fichiers racine, règles Git et gestionnaire web clarifiés. |
 | 04 | Corrections du frontend | Partie technique terminée : npm run typecheck passe et Next.js ne masque plus les erreurs TypeScript; écrans métier à corriger après validation des règles. |
-| 05 | Finalisation des règles métier | À faire avec les parties prenantes. |
+| 05 | Finalisation des règles métier | En cours : filières configurables par établissement; valider les référentiels ITM, la cotation, la délibération et les circuits financiers. |
 | 06 | MCD et dictionnaire de données | À faire après validation des règles. |
 | 07 | Contrats API définitifs | À faire après le modèle et les règles. |
 | 08 | Initialisation Laravel et MySQL | À faire. |

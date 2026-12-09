@@ -4,9 +4,9 @@ Mise à jour : 9 décembre 2026.
 
 ## Projet local et GitHub
 
-Le dossier des applications est B:\botangi\apps; la racine Git est B:\botangi, car .git s’y trouve. Le remote origin pointe vers AngeloElenga/botangi. Lors de la vérification, main local, origin/main et main sur GitHub étaient au commit 37b141256bd6ca67e8ef8d98c73ffe70f79ceba2.
+Le dossier des applications est B:\botangi\apps; la racine Git est B:\botangi, car .git s’y trouve. Le remote origin pointe vers AngeloElenga/botangi. Les documents des Missions 01 à 05 sont présents sur main; selon la référence locale origin/main (15e508a), la branche locale a un commit d'avance. Aucun push de ce commit Mission 05 n'a été effectué.
 
-Le dépôt est donc déjà relié à GitHub. Des fichiers locaux non suivis ne sont pas visibles sur GitHub avant publication.
+Le dépôt reste relié à GitHub. L'état de origin/main est celui connu localement; aucun push n'a été lancé pour le commit de la Mission 05.
 
 ## Missions
 
@@ -16,7 +16,8 @@ Le dépôt est donc déjà relié à GitHub. Des fichiers locaux non suivis ne s
 | 02 — Documentation permanente | Terminée | README, AGENTS.md et documents de contexte, exigences, architecture, règles, données, API, décisions, feuille de route et avancement. À relire avec les représentants métier. |
 | 03 — Organisation du monorepo | Terminée | .gitignore racine ajouté; apps/web standardisé sur npm et un seul lockfile. |
 | 04 — Corrections du frontend | Partie technique terminée | npm ci rétablit les types Recharts; npm run typecheck passe; Next.js ne masque plus les erreurs de types. Les corrections dépendantes des règles métier sont différées. |
-| 05 à 20 | À faire | Voir docs/ROADMAP.md; Mission 05 est la prochaine étape. |
+| 05 — Finalisation des règles métier | En cours | Cadrage documentaire : filières configurables par établissement; cadre ITM provisoire; référentiels officiels, règles de cotation, délibérations et circuits financiers restent à valider. |
+| 06 à 20 | À faire | Voir docs/ROADMAP.md. |
 
 ## Mission 04 — périmètre effectué
 
@@ -28,8 +29,4 @@ L’audit a constaté un frontend Next.js avec des données de démonstration te
 
 ## Publication
 
-La Mission 01 interdisait explicitement commit et push; ils n’ont pas été effectués. Les documents sont locaux et non suivis jusqu’à une étape de publication explicitement autorisée. Le push n’est pas une condition de création des documents.
-
-## Suite
-
-Relire docs/DECISIONS.md avec les parties prenantes, organiser le monorepo, puis finaliser les règles métier avant de figer le modèle de données et le contrat API.
+Le commit de la Mission 05 a été créé localement à la demande du propriétaire. Aucun push n'a été effectué. Selon la référence locale origin/main, main a un commit d'avance; le propriétaire peut pousser ce commit.

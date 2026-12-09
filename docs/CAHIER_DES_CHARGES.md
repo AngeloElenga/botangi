@@ -15,7 +15,7 @@ Inclus en première version : SaaS multi-organisations et établissements, utili
 | EF-003 | Créer les comptes, connexion, déconnexion, réinitialisation, plusieurs rôles, affectations organisationnelles et scolaires, activation et désactivation. Comptes globaux, accès selon affectations. |
 | EF-004 | Gérer élèves, informations personnelles, matricule, inscriptions, réinscriptions, classes, historique et documents. |
 | EF-005 | Profil parent global, plusieurs enfants et établissements, informations autorisées et notifications. |
-| EF-006 | Configurer années, périodes, cycles, niveaux, sections, options, classes, matières, barèmes, évaluations, coefficients et règles de calcul/délibération; encoder, calculer, valider et consulter les résultats. |
+| EF-006 | Configurer années, périodes, cycles, niveaux, sections, options, classes, matières, barèmes, évaluations, coefficients et règles de calcul/délibération; encoder, calculer, valider et consulter les résultats. Pour le module ITM, les utilisateurs autorisés de chaque établissement peuvent créer et gérer les filières enseignées. Les éditions de référentiel, cours, pratiques de laboratoire, intégrations, stages, périodes actives et maxima sont configurables. |
 | EF-007 | Préparer, calculer, valider, consulter, imprimer/exporter et archiver les bulletins; figer les règles et valeurs utilisées. |
 | EF-008 | Gérer présences, absences, retards, justifications et statistiques; rendre accessibles aux parents autorisés. |
 | EF-009 | Gérer les agents, fonctions, affectations des enseignants aux classes/matières et accès. |
