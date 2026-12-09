@@ -32,6 +32,8 @@ La recherche a trouvé le portail [Documents publics DESS](https://dess-minsante
 
 Un rapport JICA d’octobre 2012 décrit l’A2 des ITM comme quatre années après dix années d’enseignement de base, sous la tutelle du ministère de la Santé. Un rapport final PADRHS3 d’octobre 2023 confirme que l’approche par compétences a été soutenue pour les filières infirmière et accoucheuse du secondaire et montre un référentiel infirmier, édition 2022. Ces sources corroborent le cadre général, mais ne donnent pas les référentiels de formation complets ni les règles actuelles propres à ITM Kiese : [rapport JICA 2012](https://openjicareport.jica.go.jp/pdf/12085023.pdf#page=38), [rapport JICA PADRHS3 2023](https://openjicareport.jica.go.jp/pdf/1000051522.pdf#page=493).
 
+Le rapport PADRHS3 d’octobre 2023 signale, dans ses constats au Kongo Central, un manque de critères de délibération pour les filières autres que l’accoucheuse, des référentiels non actualisés et un mauvais usage des grilles de stage. C’est un constat de terrain, pas une règle nationale; il renforce la nécessité de valider les documents appliqués par ITM Kiese : [constats JICA/PADRHS3 au Kongo Central](https://openjicareport.jica.go.jp/pdf/1000051522.pdf#page=413).
+
 À obtenir avant de figer les règles : filière autorisée, référentiel de compétences et référentiel de formation avec édition, planification annuelle, bulletin ITM vierge, grille de cotation des stages et décision officielle sur le passage, les seuils et les sessions de rattrapage.
 Décision enregistrée : chaque établissement peut gérer les filières proposées localement via des utilisateurs autorisés; aucun catalogue complet ne sera imposé. Les permissions précises restent à définir.
 
@@ -46,13 +48,25 @@ Décision enregistrée : chaque établissement peut gérer les filières propos�
 | Calendrier | Année, périodes, clôtures et réinscriptions | Missions 05 et 13 |
 | Cotation | Valider P1/P2/Ex1 et P3/P4/Ex2, maxima par cours, coefficients, traitement des périodes inactives et version des règles. | Missions 05 et 14 |
 | Présences | Retards, justifications, approbations et délai de saisie | Mission 15 |
-| Recettes | Frais, réductions, échéances, annulations et remboursements | Mission 16 |
-| Dépenses | Circuits d’approbation, pièces et paiements partiels | Mission 16 |
+| Recettes | Frais, échéances, réductions/exemptions, paiements partiels, reçus, corrections et remboursements. | Mission 05 (règles), Mission 16 (implémentation) |
+| Dépenses | Catégories, circuit et seuils d'approbation, pièces exigées, budgets, rejets, corrections et versements partiels. | Mission 05 (règles), Mission 16 (implémentation) |
 | Devises | Confirmer la convention et la date de cotation, la précision et les arrondis, le comportement si aucun taux du jour existe, le traitement des remboursements et la devise de présentation des rapports. | Mission 05 (règles), Mission 16 (implémentation) |
-| Caisse | Valider la clôture et le rapprochement des mouvements en USD et CDF pour espèces, banque et Mobile Money. | Mission 16 |
-| SaaS | Plans, prorata, suspension, délai de grâce, allocations | Mission 10 |
+| Caisse | Soldes d'ouverture, clôture par devise et canal, responsabilités, écarts et rapprochement espèces/banque/Mobile Money. | Mission 05 (règles), Mission 16 (implémentation) |
+| SaaS | Confirmer plans, échéances, prorata, suspension, délai de grâce et allocation d'un paiement multi-devise entre factures. | Mission 05 (règles), Missions 10 et 16 (implémentation) |
+| Rapports financiers | Sous-totaux par devise, devise de présentation et base/date de taux pour une consolidation convertie. | Mission 05 (règles), Mission 16 (implémentation) |
 | Documents | Stockage, droits, conservation, formats et limites | Missions 13 et 16 |
 | Notifications | Canaux, consentement, prestataires et réessais | Mission 17 |
 | Audit | Conservation, consultation et export | Missions 09 et 18 |
+
+## Cas à faire valider pendant la Mission 05
+
+- **ITM pilote :** choisir une filière et une année; comparer le programme, le bulletin vierge, les maxima/périodes, la grille de stage et les règles écrites de passage et de rattrapage.
+- **Recette scolaire :** tester un frais USD payé en partie en CDF; confirmer la date et le taux retenus, le solde, le reçu, puis la correction ou le remboursement.
+- **Dépense scolaire :** suivre une dépense depuis la demande et son justificatif jusqu’à l’approbation et aux versements partiels; valider rôles, seuils, devise et historique.
+- **Caisse :** clôturer et rapprocher un exemple espèces, un exemple banque et un exemple Mobile Money, en gardant les soldes séparés par devise.
+- **Abonnement Botangi :** valider un paiement dans une autre devise que les factures, réparti entre plusieurs factures au taux géré par l’équipe plateforme.
+- **Rapports :** approuver les sous-totaux USD/CDF et les informations affichées lorsqu’un rapport présente aussi une conversion commune.
+
+Ces cas servent à recueillir les décisions des représentants métier; ils ne fixent encore aucun seuil, barème ou arrondi.
 
 Ne pas inventer les réponses. Les choix validés doivent être datés et attribués dans ce journal.
