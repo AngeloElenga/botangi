@@ -62,7 +62,7 @@ Ce plan décrit les suites recommandées après l’audit. Aucun code applicatif
 - Fichiers concernés : apps/web/app/school/classes/page.tsx, settings/page.tsx, administration/page.tsx, staff/page.tsx, organization/users/page.tsx, platform/roles/page.tsx, features/students/service.ts et backend à créer.
 - Preuves : classes, paramètres, utilisateurs et rôles sont principalement en lecture seule; pas de cycle de réinscription dédié; invitation démo crée seulement un utilisateur local sans envoi; le changement d’état vers transfere inscrit par erreur un mouvement transfert_entrant avec une note « Transfert sortant »; absence de CRUD personnel.
 - Conséquence : les rôles administratifs et processus annoncés ne sont pas opérables de bout en bout.
-- Correction recommandée : convenir du périmètre pilote et traiter chaque action persistante avec validation backend, autorisation et audit. Ne pas inventer le programme de l’ITM; ses classes de première à quatrième humanité seulement sont actuellement définies dans la démo.
+- Correction recommandée : distinguer les limites observées dans la démo du périmètre du produit, qui vise tous les types d’établissements scolaires. Adapter les parcours persistants avec validation backend, autorisation et audit. Ne pas transformer les classes de première à quatrième humanité visibles dans la démo en limites de produit ni inventer les programmes des établissements.
 
 ### P1.7 — Compléter les justificatifs, reçus et traces sensibles
 
@@ -118,7 +118,7 @@ Ce plan décrit les suites recommandées après l’audit. Aucun code applicatif
 
 ### Phase 1 — Cadrage et validation métier
 
-Entretiens avec directions, secrétaires/comptables et enseignants; valider le programme ITM, les circuits de recettes/dépenses, la cotation et la délibération. Fixer les identifiants métier, rôles, documents requis, taux datés par portée (établissement pour finances scolaires, admin Botangi pour plateforme), paramètres de conversion et scénarios d'annulation. **Jalon : faire approuver ces règles avant de construire le schéma métier ou d'étendre les écrans.**
+Entretiens avec les directions, secrétaires/comptables et enseignants de profils scolaires à définir; valider les cycles, options, référentiels et règles pédagogiques, les circuits de recettes/dépenses, les cotations lorsqu'elles s'appliquent et les délibérations. Traiter le parcours ITM comme un cas particulier. Fixer les rôles, documents requis, taux datés par portée, paramètres de conversion et scénarios de correction. **Jalon : approuver les règles avant de construire le schéma métier ou d'étendre les écrans.**
 
 ### Phase 2 — Fondations SaaS
 
@@ -126,7 +126,7 @@ Organisations, établissements, comptes globaux, rôles/permissions contextuels,
 
 ### Phase 3 — Socle scolaire
 
-Années, cycles/niveaux, classes, matières, personnel, élèves, inscriptions et parents/responsables. Respecter les portées d’établissement et les liens parent-enfant; ne pas inventer les matières de l’ITM.
+Années, cycles/niveaux, options ou filières, classes, matières/cours, personnel, élèves, inscriptions et parents/responsables, configurés selon les types d'établissements retenus. Respecter la portée de chaque établissement et ses liens parent-enfant; ne pas inventer de programmes ou règles propres à une école.
 
 ### Phase 4 — Pédagogie
 

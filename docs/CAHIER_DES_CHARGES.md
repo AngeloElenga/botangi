@@ -2,9 +2,9 @@
 
 ## Objet et périmètre
 
-Référence initiale pour la conception des données, le backend Laravel, le frontend, les tests et la recette pilote. Les questions non validées ne sont pas transformées en règles par supposition.
+Référence initiale pour la conception des données, le backend Laravel, le frontend, les validations et la recette. Le produit vise tous les types d'établissements scolaires en RDC. Les questions non validées ne sont pas transformées en règles par supposition.
 
-Inclus en première version : SaaS multi-organisations et établissements, utilisateurs et rôles, élèves et inscriptions, parents multi-établissements, pédagogie configurable, niveaux connus de l’ITM, présences, personnel, recettes, dépenses, caisse, espèces et Mobile Money, abonnements par établissement, rapports et tableaux de bord. Flutter est ultérieur. Paie complète, comptabilité générale, prestataires de communication et intégrations particulières restent à spécifier.
+Inclus en première version : SaaS multi-organisations et établissements, utilisateurs et rôles, élèves et inscriptions, parents multi-établissements, pédagogie configurable pour les différents types d'écoles, présences, personnel, recettes, dépenses, caisse, abonnements, rapports et tableaux de bord. Cycles, niveaux, options, filières, statuts et référentiels sont configurables selon les établissements. Le cadre ITM reçu est un cas particulier, pas une limite de produit. Flutter est ultérieur. Paie complète, comptabilité générale, prestataires de communication et intégrations particulières restent à spécifier.
 
 ## Exigences fonctionnelles
 
@@ -15,7 +15,7 @@ Inclus en première version : SaaS multi-organisations et établissements, utili
 | EF-003 | Créer les comptes, connexion, déconnexion, réinitialisation, plusieurs rôles, affectations organisationnelles et scolaires, activation et désactivation. Comptes globaux, accès selon affectations. |
 | EF-004 | Gérer élèves, informations personnelles, matricule, inscriptions, réinscriptions, classes, historique et documents. |
 | EF-005 | Profil parent global, plusieurs enfants et établissements, informations autorisées et notifications. |
-| EF-006 | Configurer années, périodes, cycles, niveaux, sections, options, classes, matières, barèmes, évaluations, coefficients et règles de calcul/délibération; encoder, calculer, valider et consulter les résultats. Pour le module ITM, les utilisateurs autorisés de chaque établissement peuvent créer et gérer les filières enseignées. Les éditions de référentiel, cours, pratiques de laboratoire, intégrations, stages, périodes actives et maxima sont configurables. |
+| EF-006 | Configurer pour chaque établissement et année les cycles, niveaux, sections, options, filières, classes, matières ou cours, périodes, barèmes, évaluations, coefficients et règles de calcul/délibération. Les utilisateurs autorisés peuvent adapter la structure à leur type et statut d'école, à leur offre pédagogique et aux référentiels adoptés. Les activités spécifiques (par exemple laboratoire, intégration ou stage) ne s'appliquent que lorsqu'elles existent dans le profil de l'établissement. Les paramètres d'une école ne deviennent pas automatiquement ceux d'une autre. |
 | EF-007 | Préparer, calculer, valider, consulter, imprimer/exporter et archiver les bulletins; figer les règles et valeurs utilisées. |
 | EF-008 | Gérer présences, absences, retards, justifications et statistiques; rendre accessibles aux parents autorisés. |
 | EF-009 | Gérer les agents, fonctions, affectations des enseignants aux classes/matières et accès. |
@@ -26,13 +26,13 @@ Inclus en première version : SaaS multi-organisations et établissements, utili
 | EF-014 | Produire des rapports filtrables par organisation, établissement, année, période, classe, catégorie, statut et date; présenter les montants par devise ou afficher la devise et la base de taux de toute consolidation convertie. |
 | EF-015 | Journaliser création, modification, validation, rejet, annulation, paiement, remboursement, changement de permission et paramètre important; exclure tous les secrets. |
 | EF-016 | Dans tout flux financier, conserver montant et devise d'origine, montant et devise réglés, taux daté et portée appliqués en cas de conversion, résultat converti et trace d'audit; appliquer la même exigence aux reçus, remboursements, corrections et rapports. |
-| EF-017 | Permettre aux utilisateurs autorisés de chaque établissement de saisir et consulter ses taux journaliers, et aux administrateurs Botangi de gérer les taux de la plateforme; contrôler la portée, la date et les modifications. |
+| EF-017 | Permettre aux utilisateurs autorisés de chaque établissement de saisir et consulter ses taux journaliers propres, sans héritage d’un autre établissement, et aux administrateurs Botangi de gérer les taux de la plateforme; contrôler la portée, la date et les modifications. |
 
 ## Règles non fonctionnelles
 
 Sécurité tenant et permissions côté Laravel, validation des entrées, protection des documents, sessions sécurisées et journalisation. Pagination, filtres serveur, chargement progressif, requêtes optimisées et index. Interface responsive, navigation et erreurs compréhensibles, confirmations des opérations sensibles. Architecture modulaire, types explicites, composants réutilisables, services API séparés et règles centralisées.
 
-## Recette du pilote
+## Scénarios initiaux de recette (organisation à confirmer)
 
 1. Créer deux organisations; créer quatre établissements dans la première et un dans la seconde.
 2. Créer un propriétaire par organisation et vérifier la portée de chacun.

@@ -19,18 +19,19 @@ Ces règles viennent du cahier des charges transmis. Leur implémentation doit �
 | RG-013 | Les abonnements Botangi sont distincts des finances scolaires. |
 | RG-014 | Les opérations financières validées ne sont pas supprimées physiquement. |
 | RG-015 | Une dépense peut être approuvée et payée en plusieurs fois. |
-| RG-016 | Les règles pédagogiques sont configurables par établissement. |
-| RG-017 | Pour ITM Kiese, le périmètre connu couvre la première à la quatrième année A2; les matières et évaluations ne sont pas à inventer. |
+| RG-016 | Les paramètres pédagogiques sont configurables par établissement et année scolaire, avec les cycles, niveaux, options, filières, référentiels et règles applicables au profil de chaque école. |
+| RG-017 | Botangi prend en charge tous les types d'établissements scolaires abonnés, quels que soient leur statut et leur structure pédagogique; aucun type, cycle ou catalogue propre à un ITM ne constitue le modèle unique. |
 | RG-018 | Espèces, banque et Mobile Money sont des canaux distincts. |
 | RG-019 | Un bulletin validé conserve une version des règles de calcul utilisées. |
 | RG-020 | Toute opération sensible est traçable. |
-| RG-021 | Chaque établissement peut créer et gérer ses propres filières; les droits sont réservés aux utilisateurs autorisés. |
+| RG-021 | Chaque établissement peut gérer les cycles, niveaux, options et filières qu'il propose via des utilisateurs autorisés; aucun catalogue complet n'est imposé ou codé en dur. |
 | RG-022 | Tous les domaines financiers prennent en charge USD et CDF. |
 | RG-023 | Une charge ou facture peut être réglée dans une autre devise; une conversion est alors appliquée au taux daté pertinent. |
-| RG-024 | Les opérations financières scolaires utilisent le taux géré par établissement; les opérations financières Botangi utilisent le taux géré par l'administration de la plateforme. |
+| RG-024 | Chaque établissement utilise uniquement le taux géré pour ses finances scolaires; les opérations financières de Botangi utilisent le taux de portée plateforme géré par l'administration Botangi. |
 | RG-025 | Chaque conversion conserve les montants et devises d'origine et de règlement, le taux appliqué, sa date, sa portée et le résultat converti. |
 | RG-026 | Une mise à jour du taux ne modifie pas rétroactivement les transactions déjà enregistrées. |
 | RG-027 | Les rapports n'additionnent pas directement des montants de devises différentes; toute consolidation convertie indique sa devise et la base de taux utilisée. |
+| RG-028 | Les structures et règles pédagogiques sont rattachées à l'établissement, à l'année et aux cycles, niveaux, options, filières et versions de référentiel applicables; elles ne sont pas copiées automatiquement d'une école à une autre. |
 
 USD et CDF ainsi que les conversions font partie de tous les flux financiers. Les taux sont gérés par établissement pour les opérations scolaires et par l'équipe admin Botangi pour les opérations de la plateforme. Chaque conversion conserve les montants initiaux et le taux appliqué. La précision, les arrondis, l'absence de taux, la politique de remboursement et la présentation des rapports restent à valider; voir docs/DECISIONS.md. La présence physique d'un enseignant et sa présence à une séance sont deux événements différents.
 
@@ -43,7 +44,7 @@ USD et CDF ainsi que les conversions font partie de tous les flux financiers. Le
 - Un changement de taux ne recalcule pas les transactions passées. Les rapports présentent des totaux séparés par devise ou indiquent explicitement la devise et la base de taux de toute consolidation convertie.
 - La convention de cotation, la précision, les arrondis, le traitement d'un taux manquant, les remboursements et la devise de présentation des rapports restent à valider dans docs/DECISIONS.md.
 
-## ITM — cadre fourni pour validation métier
+## Cas particulier des ITM — cadre fourni pour validation métier
 
 Les points suivants viennent des informations transmises par le propriétaire du projet. Ils orientent le modèle, mais ne sont pas encore certifiés par un référentiel officiel téléchargé.
 
@@ -57,8 +58,8 @@ Les points suivants viennent des informations transmises par le propriétaire du
 - Les stages comportent des critères qualitatifs, une note chiffrée et des visas de l’école et du terrain. Barème, durée, signatures requises et poids exact dans les résultats restent à valider.
 - Les seuils de réussite, échecs tolérés, repêchage, deuxième session et règles de passage ne sont pas fixés ici. Ils doivent être versionnés et liés à une décision ou circulaire applicable.
 
-Avant d’activer une filière, récupérer son référentiel de formation, sa planification annuelle, une fiche de stage et un bulletin vierge validés par la DESS et l’ITM concerné. Le portail [Documents publics DESS](https://dess-minsante-rdc.org/documents/publiques/) était consultable, mais la liste des fichiers restait en chargement lors de la vérification.
+Avant d’activer une configuration pédagogique, recueillir les documents de référence applicables au type et au parcours de l’établissement. Pour un ITM, cela inclut le référentiel de formation, la planification, la fiche de stage et le bulletin validés par les autorités compétentes, dont la DESS selon le cadre applicable. Le portail [Documents publics DESS](https://dess-minsante-rdc.org/documents/publiques/) était consultable, mais la liste des fichiers restait en chargement lors de la vérification.
 
-## Gestion des filières par établissement
+## Gestion des parcours pédagogiques par établissement
 
-Décision du propriétaire : les utilisateurs autorisés d’un établissement peuvent enregistrer et gérer les filières réellement enseignées localement. Aucun catalogue national complet n’est imposé ou codé en dur. Les filières et référentiels restent associés à l’établissement, à l’édition et à l’année applicables. Les rôles exacts autorisés à créer, modifier ou désactiver une filière seront précisés avec la matrice des permissions.
+Décision du propriétaire : tout établissement scolaire abonné peut gérer, selon ses permissions, les structures et offres pédagogiques qui lui sont applicables. Aucun catalogue national unique n'est codé en dur. Les règles ITM décrites dans la section précédente ne s'appliquent qu'aux établissements concernés et au référentiel qu'ils utilisent; une configuration d'une école n'est jamais imposée aux autres.

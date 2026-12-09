@@ -4,7 +4,7 @@ La réalisation se fait par lots. Les règles métier sont validées avant les �
 
 ## Phases
 
-1. Cadrage : entretiens directions, secrétariats, comptables et enseignants; validation ITM, recettes, dépenses, cotations et délibérations.
+1. **Phase 1 — Cadrage et validation métier** : valider les profils d'établissements scolaires à prendre en charge, leurs cycles, statuts et options, puis leurs règles pédagogiques et financières. Inclure des entretiens avec directions, secrétaires/comptables et enseignants; traiter les exigences ITM comme un cas particulier parmi les autres.
 2. Fondations SaaS : organisations, établissements, comptes, rôles, affectations, audit et isolation.
 3. Socle scolaire : années, cycles, niveaux, classes, matières, personnel, élèves, inscriptions et responsables.
 4. Pédagogie : évaluations, notes, calculs, bulletins, présences et rapports pédagogiques.
@@ -21,7 +21,7 @@ La réalisation se fait par lots. Les règles métier sont validées avant les �
 | 02 | Documentation permanente et AGENTS.md | Terminée; documents préparés pour revue. |
 | 03 | Organisation du monorepo | Terminée : fichiers racine, règles Git et gestionnaire web clarifiés. |
 | 04 | Corrections du frontend | Partie technique terminée : npm run typecheck passe et Next.js ne masque plus les erreurs TypeScript; écrans métier à corriger après validation des règles. |
-| 05 | Finalisation des règles métier | En cours : filières configurables par établissement; valider les référentiels ITM, la cotation, la délibération et les circuits financiers. |
+| 05 | Finalisation des règles métier | En cours : règles applicables aux différents types d'établissements; structures pédagogiques configurables par école; valider les premiers profils retenus, le cas ITM si concerné, les cotations, délibérations et circuits financiers. |
 | 06 | MCD et dictionnaire de données | À faire après validation des règles. |
 | 07 | Contrats API définitifs | À faire après le modèle et les règles. |
 | 08 | Initialisation Laravel et MySQL | À faire. |

@@ -4,34 +4,38 @@ Cette fiche sert à recueillir les règles auprès de la direction pédagogique,
 
 **Établissement :** ____________________  **Répondant :** ____________________  **Fonction :** ____________________  **Date :** __________
 
+Cette fiche s'adresse à tout établissement scolaire qui souscrit. Les réponses décrivent le profil indiqué et ne deviennent pas des règles par défaut pour les autres écoles. Kiese pourrait participer aux premières validations, mais aucun statut de pilote n'est confirmé.
+
 ## Règles déjà confirmées
 
 - Toutes les opérations financières doivent prendre en charge USD et CDF.
 - Les opérations financières scolaires utilisent le taux daté défini pour chaque établissement. Les opérations de la plateforme Botangi utilisent le taux défini par l’administration Botangi.
 - Une opération convertie conserve les montants d’origine et de règlement, le taux utilisé et son historique. Un changement de taux ne recalcule pas les transactions passées.
-- Chaque établissement peut enregistrer les filières qu’il enseigne. Les règles ITM détaillées restent à confirmer pour la filière pilote.
+- Chaque établissement peut définir l'offre scolaire et pédagogique qui lui correspond, selon les permissions validées. Les détails d'un type d'école ne sont appliqués que lorsqu'ils sont pertinents pour ce profil.
 
-## A. ITM Kiese — direction ou responsable pédagogique
+## A. Profil scolaire, programme et résultats — direction ou responsable pédagogique
 
-**Filière pilote :** ____________________  **Classe :** ____________________  **Année scolaire :** ____________________
+**Type d'établissement :** ____________________  **Statut :** ____________________  **Nom :** ____________________
 
-Joindre les documents applicables et préciser leur titre, édition, date et autorité :
+**Cycle/niveau :** ____________________  **Option ou filière (si applicable) :** ____________________  **Année scolaire :** ____________________
 
-| Document | Titre / édition / date / autorité | Joint |
+Joindre les documents applicables à ce profil et préciser leur titre, version, date et autorité :
+
+| Document | Titre / version / date / autorité | Joint |
 | --- | --- | --- |
-| Référentiel de formation de la filière et de la classe |  |  |
-| Planification annuelle des cours et périodes |  |  |
-| Bulletin vierge utilisé pour cette classe et cette année |  |  |
-| Grille de cotation des stages |  |  |
-| Décision ou circulaire sur passage, redoublement et rattrapage |  |  |
+| Programme ou référentiel applicable au cycle, niveau, option ou filière |  |  |
+| Planification annuelle, calendrier et périodes |  |  |
+| Bulletin ou relevé vierge utilisé |  |  |
+| Barèmes/grilles pour activités pratiques, intégrations ou stages, si applicables |  |  |
+| Décision ou circulaire sur le passage, le redoublement et le rattrapage, si applicable |  |  |
 
-À confirmer pour la classe choisie :
+À confirmer pour le profil choisi :
 
-1. Quels cours et activités sont enseignés, et à quelles périodes ? Indiquer pour chaque cours les évaluations actives et leur maximum de points.
-2. Quelle formule calcule chaque semestre et le total annuel ? Comment traiter une période ou une évaluation inactive ?
-3. Pour chaque stage : durée, critères, barème, poids dans le résultat, signatures requises et traitement d’une absence.
-4. Quelles règles écrites définissent le seuil de réussite, le passage, les échecs tolérés, la deuxième session et le redoublement ?
-5. Quelles sont les dates de l’année, des périodes, des examens, des stages et des délibérations ?
+1. Quelles classes, cours ou activités sont proposés ? Indiquer leurs périodes et les évaluations actives.
+2. Quels maxima, coefficients et calculs déterminent les résultats par période et pour l'année ? Comment traiter une période ou une évaluation inactive ?
+3. Quelles activités pratiques, intégrations ou stages existent pour ce profil ? Préciser leur barème, poids, critères, visas et traitement d'une absence, s'il y a lieu.
+4. Quels textes définissent les seuils de réussite, le passage, les échecs tolérés, les sessions de rattrapage et le redoublement ?
+5. Quelles sont les dates de l'année scolaire, des périodes, examens et délibérations ?
 
 Pour chaque réponse : document de référence / personne qui confirme / date : ____________________
 
@@ -66,7 +70,7 @@ Les propositions de la colonne centrale proviennent d'une revue interne. Elles n
 
 **Validation établissement / fonction / date :** ________________________________________________
 
-**Validation responsable pédagogique ITM / fonction / date :** __________________________________
+**Validation responsable pédagogique / fonction / date :** ___________________________________________
 
 **Validation administration Botangi / fonction / date :** _______________________________________
 

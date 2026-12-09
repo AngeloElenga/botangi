@@ -16,7 +16,7 @@ Le dépôt reste relié à GitHub. La fiche de collecte de la Mission 05 est com
 | 02 — Documentation permanente | Terminée | README, AGENTS.md et documents de contexte, exigences, architecture, règles, données, API, décisions, feuille de route et avancement. À relire avec les représentants métier. |
 | 03 — Organisation du monorepo | Terminée | .gitignore racine ajouté; apps/web standardisé sur npm et un seul lockfile. |
 | 04 — Corrections du frontend | Partie technique terminée | npm ci rétablit les types Recharts; npm run typecheck passe; Next.js ne masque plus les erreurs de types. Les corrections dépendantes des règles métier sont différées. |
-| 05 — Finalisation des règles métier | En cours | Règles USD/CDF et filières par établissement consignées; fiche de validation préparée pour l'ITM pilote, la comptabilité scolaire et l'administration Botangi. La clôture attend les réponses et pièces listées dans docs/VALIDATION_METIER_MISSION_05.md. |
+| 05 — Finalisation des règles métier | En cours | Botangi vise tous les types d'établissements scolaires. Les règles pédagogiques se configurent selon chaque école; le cadre ITM est un cas particulier. Kiese pourrait être un utilisateur précoce, sans statut de pilote confirmé. La fiche de validation est générale et la mission attend les réponses et documents applicables aux premiers cas choisis. |
 | 06 à 20 | À faire | Voir docs/ROADMAP.md. |
 
 ## Mission 04 — périmètre effectué

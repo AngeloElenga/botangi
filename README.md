@@ -1,6 +1,6 @@
 # Botangi
 
-Botangi est une plateforme SaaS multi-tenant de gestion scolaire destinée aux établissements de la République démocratique du Congo. Le Groupe Scolaire Kiese est le premier client pilote, pas le propriétaire de la plateforme.
+Botangi est une plateforme SaaS multi-tenant de gestion scolaire pour tous les types d’établissements scolaires de la République démocratique du Congo. Les niveaux, options, filières, statuts et paramètres applicables peuvent varier selon l’établissement. Le Groupe Scolaire Kiese pourrait compter parmi les premiers utilisateurs ou organisations; son rôle et la date de son démarrage ne sont pas confirmés.
 
 ## Structure
 

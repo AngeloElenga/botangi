@@ -26,9 +26,9 @@ La racine Git canonique est B:\botangi. Les applications sont dans apps/api et a
 - Une organisation peut avoir plusieurs établissements; chaque établissement appartient à une organisation.
 - Les utilisateurs sont globaux; rôles, permissions et affectations déterminent leur portée.
 - Les abonnements Botangi sont facturés par établissement.
-- La pédagogie est configurable par établissement et année scolaire.
-- Pour ITM Kiese, le périmètre fourni couvre les années 1 à 4 A2; les référentiels et les règles de réussite restent à valider.
-- Toutes les opérations financières prennent en charge USD et CDF. Les finances scolaires utilisent les taux datés gérés par chaque établissement; les opérations financières de la plateforme Botangi utilisent les taux datés gérés par l'équipe admin Botangi. Conserver les montants/devise d'origine, les montants/devise réglés, le taux appliqué, sa date et sa portée. La précision, les arrondis, les taux absents et la politique de remboursement restent à valider selon docs/DECISIONS.md.
+- La pédagogie est configurable par établissement et année scolaire; cycles, niveaux, options, filières, référentiels, cours, évaluations et statuts varient selon le profil retenu par chaque établissement.
+- Botangi est destiné à tous les établissements scolaires qui souscrivent, quels que soient leur type, statut, cycles, niveaux, options ou filières. Kiese pourrait être un premier utilisateur ou une première organisation, mais cela n'est pas confirmé. Ne jamais présenter l'ITM comme le seul modèle; rendre les structures et paramètres pédagogiques configurables par établissement et année, et ne pas transformer les réglages d'une école en défauts pour les autres.
+- Toutes les opérations financières prennent en charge USD et CDF. Chaque établissement utilise uniquement son propre taux scolaire, sans héritage d'un autre établissement ou de l'organisation; les opérations de plateforme utilisent le taux administré par Botangi. Conserver les montants/devise d'origine, montants/devise réglés, taux, date et portée. Précision, arrondis, taux absent et politique de remboursement restent à valider selon docs/DECISIONS.md.
 - Tenir les questions non résolues dans docs/DECISIONS.md.
 
 ## Façon de travailler
