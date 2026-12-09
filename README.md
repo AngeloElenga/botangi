@@ -1,0 +1,41 @@
+# Botangi
+
+Botangi est une plateforme SaaS multi-tenant de gestion scolaire destinée aux établissements de la République démocratique du Congo. Le Groupe Scolaire Kiese est le premier client pilote, pas le propriétaire de la plateforme.
+
+## Structure
+
+- apps/api : backend Laravel et API REST, source de vérité des données, règles métier et autorisations.
+- apps/web : interface Next.js, TypeScript, React, Tailwind CSS et shadcn/ui.
+- docs : exigences, architecture, règles métier, décisions, avancement et audits.
+- AGENTS.md : consignes de travail applicables au dépôt.
+
+Flutter est prévu dans une phase ultérieure et ne fait pas partie du périmètre initial.
+
+## État actuel
+
+La Mission 01 a constaté des écrans de démonstration dans le frontend, mais pas encore d’API métier Botangi dans Laravel. Les données de démonstration sont temporaires et ne sont pas une persistance serveur. Lire docs/PROGRESS.md et les rapports d’audit avant de considérer une fonction comme prête.
+
+## Démarrage local
+
+Le frontend web utilise npm 11.6.2 et package-lock.json comme lockfile unique. Depuis apps/web :
+
+    npm ci
+    npm run dev
+    npm run typecheck
+
+Laravel utilise Composer dans apps/api.
+
+Backend, depuis apps/api :
+
+    composer install
+    php artisan serve
+
+Configurer l’environnement local avec apps/api/.env.example. MySQL est la base cible; vérifier la configuration avant d’exécuter des migrations. Ne jamais ajouter de secrets au dépôt.
+
+## Principes
+
+Laravel est l’unique source de vérité des données, autorisations et règles métier. Les accès organisationnels, scolaires et parentaux sont contrôlés côté serveur. Les recettes scolaires, dépenses et abonnements Botangi sont des domaines financiers séparés. USD et CDF sont prévus; ne pas inventer les conversions.
+
+## Documents
+
+Consulter docs/PROJECT_CONTEXT.md, docs/CAHIER_DES_CHARGES.md, docs/ARCHITECTURE.md, docs/BUSINESS_RULES.md, docs/DATABASE.md, docs/API.md, docs/DECISIONS.md, docs/ROADMAP.md et docs/PROGRESS.md. Les rapports AUDIT_*.md et INVENTAIRE_API.md documentent la Mission 01.
