@@ -39,7 +39,7 @@ export default function PlatformDashboard() {
           <StatCard label="Organisations clientes" value={orgs.data.length} icon={Building2} hint={`${orgs.data.filter((o) => o.status === 'active').length} actives`} />
           <StatCard label="Établissements" value={schools.data.length} icon={School} tone="info" hint={`${schools.data.filter((s) => s.status === 'suspendue').length} suspendus`} />
           <StatCard label="Élèves actifs" value={formatNumber(schools.data.reduce((s, x) => s + x.metrics.students, 0))} icon={GraduationCap} tone="success" />
-          <StatCard label="Factures BOTANGI impayées" value={formatMoney(orgs.data.reduce((s, o) => s + o.outstandingInvoices, 0))} icon={CircleDollarSign} tone="warning" />
+          <StatCard label="Factures BOTANGI impayées" value={orgs.data.some((organization) => organization.outstandingInvoices !== undefined) ? formatMoney(orgs.data.reduce((sum, organization) => sum + (organization.outstandingInvoices ?? 0), 0)) : '—'} icon={CircleDollarSign} tone="warning" />
         </StatGrid>
       )}
       <div className="grid gap-6 lg:grid-cols-[1.6fr_1fr]">

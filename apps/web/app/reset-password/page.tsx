@@ -22,7 +22,7 @@ function ResetForm() {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (password.length < 8) return setError('Le mot de passe doit contenir au moins 8 caractères.')
+    if (password.length < 12) return setError('Le mot de passe doit contenir au moins 12 caractères.')
     if (password !== confirm) return setError('Les mots de passe ne correspondent pas.')
     setPending(true)
     setError(null)
@@ -62,7 +62,7 @@ function ResetForm() {
 
 export default function ResetPasswordPage() {
   return (
-    <AuthLayout title="Nouveau mot de passe" description="Choisissez un mot de passe d'au moins 8 caractères.">
+    <AuthLayout title="Nouveau mot de passe" description="Choisissez un mot de passe d'au moins 12 caractères.">
       <Suspense>
         <ResetForm />
       </Suspense>

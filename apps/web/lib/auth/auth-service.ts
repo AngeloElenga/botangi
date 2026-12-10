@@ -2,7 +2,7 @@ import { apiClient, ApiError } from '@/lib/api/client'
 import { IS_DEMO } from '@/lib/config/env'
 import { demoDb, demoDelay } from '@/lib/demo/db'
 import { DEMO_ROLES } from '@/lib/demo/roles'
-import type { Organization, Role, School, User } from '@/types/domain'
+import type { Organization, Role, School, Scope, User } from '@/types/domain'
 
 export interface SessionPayload {
   user: User
@@ -12,8 +12,66 @@ export interface SessionPayload {
   guardianId: string | null
 }
 
+type ApiScope = 'platform' | 'organization' | 'establishment'
+
+interface ApiSessionResponse {
+  data: {
+    user: {
+      id: string
+      name: string
+      email: string
+      status: 'active' | 'disabled'
+      memberships: Array<{
+        scope: ApiScope
+        scope_id: string | null
+        role_id: string
+      }>
+    }
+    roles: Array<{
+      id: string
+      code: string
+      name: string
+      scope: ApiScope
+      description: string | null
+      permissions: string[]
+    }>
+  }
+}
+
 const DEMO_PASSWORD = 'botangi2026'
 const DEMO_SESSION_KEY = 'botangi.demo.session'
+
+function mapApiScope(scope: ApiScope): Scope {
+  return scope === 'establishment' ? 'school' : scope
+}
+
+function mapApiSession(response: ApiSessionResponse): SessionPayload {
+  const { user, roles } = response.data
+
+  return {
+    user: {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      status: user.status === 'active' ? 'actif' : 'desactive',
+      memberships: user.memberships.map((membership) => ({
+        scope: mapApiScope(membership.scope),
+        scopeId: membership.scope_id,
+        roleId: membership.role_id,
+      })),
+    },
+    roles: roles.map((role) => ({
+      id: role.id,
+      label: role.name,
+      scope: mapApiScope(role.scope),
+      description: role.description ?? '',
+      permissions: role.permissions,
+    })),
+    organizations: [],
+    schools: [],
+    guardianId: null,
+  }
+}
 
 function buildDemoSession(userId: string): SessionPayload | null {
   const db = demoDb()
@@ -40,15 +98,6 @@ function buildDemoSession(userId: string): SessionPayload | null {
   }
 }
 
-/**
- * ENDPOINT HYPOTHESES (Laravel Sanctum SPA — to be confirmed):
- *   GET  /sanctum/csrf-cookie
- *   POST /api/auth/login           { email, password }
- *   POST /api/auth/logout
- *   GET  /api/auth/me              -> SessionPayload
- *   POST /api/auth/forgot-password { email }
- *   POST /api/auth/reset-password  { token, email, password, password_confirmation }
- */
 export const authService = {
   async me(): Promise<SessionPayload | null> {
     if (IS_DEMO) {
@@ -57,7 +106,8 @@ export const authService = {
       return id ? buildDemoSession(id) : null
     }
     try {
-      return await apiClient.get<SessionPayload>('/auth/me')
+      const response = await apiClient.get<ApiSessionResponse>('/v1/auth/me')
+      return mapApiSession(response)
     } catch (error) {
       if (error instanceof ApiError && error.isUnauthorized) return null
       throw error
@@ -74,9 +124,9 @@ export const authService = {
       return buildDemoSession(user.id)!
     }
     await apiClient.csrf()
-    await apiClient.post('/auth/login', { email, password })
-    const session = await apiClient.get<SessionPayload>('/auth/me')
-    return session
+    await apiClient.post('/v1/auth/login', { email, password })
+    const response = await apiClient.get<ApiSessionResponse>('/v1/auth/me')
+    return mapApiSession(response)
   },
 
   async logout() {
@@ -84,7 +134,7 @@ export const authService = {
       window.sessionStorage.removeItem(DEMO_SESSION_KEY)
       return
     }
-    await apiClient.post('/auth/logout')
+    await apiClient.post('/v1/auth/logout')
   },
 
   async forgotPassword(email: string) {
@@ -93,7 +143,7 @@ export const authService = {
       return
     }
     await apiClient.csrf()
-    await apiClient.post('/auth/forgot-password', { email })
+    await apiClient.post('/v1/auth/forgot-password', { email })
   },
 
   async resetPassword(input: { token: string; email: string; password: string }) {
@@ -102,7 +152,7 @@ export const authService = {
       return
     }
     await apiClient.csrf()
-    await apiClient.post('/auth/reset-password', { ...input, password_confirmation: input.password })
+    await apiClient.post('/v1/auth/reset-password', { ...input, password_confirmation: input.password })
   },
 
   demoAccounts: () =>

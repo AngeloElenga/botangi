@@ -5,10 +5,37 @@ import { schoolMetrics, type SchoolMetrics } from '@/lib/demo/metrics'
 import { DEMO_ROLES } from '@/lib/demo/roles'
 import type { AuditLog, Organization, Plan, PlatformInvoice, PlatformPayment, Role, School, Subscription, User } from '@/types/domain'
 
-export interface OrganizationWithStats extends Organization {
+export interface OrganizationSummary {
+  id: string
+  name: string
   schoolCount: number
-  studentCount: number
-  outstandingInvoices: number
+  createdAt: string
+  status?: Organization['status']
+  outstandingInvoices?: number
+}
+
+interface ApiOrganization {
+  id: string
+  name: string
+  establishments_count: number
+  created_at: string
+}
+
+interface ApiOrganizationCollection {
+  data: ApiOrganization[]
+}
+
+interface ApiOrganizationResponse {
+  data: ApiOrganization
+}
+
+function mapApiOrganization(organization: ApiOrganization): OrganizationSummary {
+  return {
+    id: organization.id,
+    name: organization.name,
+    schoolCount: organization.establishments_count,
+    createdAt: organization.created_at,
+  }
 }
 
 export interface SchoolWithMetrics extends School {
@@ -33,21 +60,20 @@ function audit(actor: string, action: string, target: string, context: string) {
 export const tenancyService = {
   organizations: () =>
     run(
-      () => apiClient.get<OrganizationWithStats[]>('/platform/organizations'),
-      (): OrganizationWithStats[] => {
+      async () => {
+        const response = await apiClient.get<ApiOrganizationCollection>('/v1/platform/organizations')
+        return response.data.map(mapApiOrganization)
+      },
+      (): OrganizationSummary[] => {
         const db = demoDb()
-        return db.organizations.map((o) => {
-          const schoolIds = db.schools.filter((s) => s.organizationId === o.id).map((s) => s.id)
-          return {
-            ...o,
-            schoolCount: schoolIds.length,
-            studentCount: db.students.filter((s) => schoolIds.includes(s.schoolId) && s.status === 'actif').length,
-            outstandingInvoices: db.platformInvoices.filter((i) => i.organizationId === o.id && i.status !== 'payee' && i.status !== 'annulee').reduce((s, i) => s + i.amount - i.paidAmount, 0),
-          }
-        })
+        return db.organizations.map((organization) => ({
+          id: organization.id,
+          name: organization.name,
+          schoolCount: db.schools.filter((school) => school.organizationId === organization.id).length,
+          createdAt: organization.createdAt,
+        }))
       },
     ),
-
   schoolsWithMetrics: (organizationId?: string) =>
     run(
       () => apiClient.get<SchoolWithMetrics[]>('/platform/schools', { query: { organization_id: organizationId, include: 'metrics' } }),
@@ -68,14 +94,32 @@ export const tenancyService = {
       320,
     ),
 
-  createOrganization: (input: Pick<Organization, 'name' | 'kind' | 'ownerName' | 'city' | 'phone' | 'email'>) =>
+  createOrganization: (input: Pick<Organization, 'name'>) =>
     run(
-      () => apiClient.post<Organization>('/platform/organizations', input),
-      () => {
-        const org: Organization = { ...input, id: demoId('org'), status: 'active', createdAt: demoDb().today }
-        demoDb().organizations.push(org)
-        audit('Super administrateur', 'Organisation créée', org.name, 'Plateforme')
-        return org
+      async () => {
+        const response = await apiClient.post<ApiOrganizationResponse>('/v1/platform/organizations', input)
+        return mapApiOrganization(response.data)
+      },
+      (): OrganizationSummary => {
+        const organization: Organization = {
+          id: demoId('org'),
+          name: input.name,
+          kind: 'groupe',
+          ownerName: '',
+          city: '',
+          phone: '',
+          email: '',
+          status: 'active',
+          createdAt: demoDb().today,
+        }
+        demoDb().organizations.push(organization)
+        audit('Super administrateur', 'Organisation créée', organization.name, 'Plateforme')
+        return {
+          id: organization.id,
+          name: organization.name,
+          schoolCount: 0,
+          createdAt: organization.createdAt,
+        }
       },
     ),
 

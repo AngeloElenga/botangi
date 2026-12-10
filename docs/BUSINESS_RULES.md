@@ -32,6 +32,7 @@ Ces règles viennent du cahier des charges transmis. Leur implémentation doit �
 | RG-026 | Une mise à jour du taux ne modifie pas rétroactivement les transactions déjà enregistrées. |
 | RG-027 | Les rapports n'additionnent pas directement des montants de devises différentes; toute consolidation convertie indique sa devise et la base de taux utilisée. |
 | RG-028 | Les structures et règles pédagogiques sont rattachées à l'établissement, à l'année et aux cycles, niveaux, options, filières et versions de référentiel applicables; elles ne sont pas copiées automatiquement d'une école à une autre. |
+| RG-029 | Les documents propres à une école peuvent être ajoutés lors de son paramétrage; ils ne sont pas un prérequis au développement du socle commun. Les fonctions dépendant d'une règle non configurée ne calculent pas de résultat par supposition. |
 
 USD et CDF ainsi que les conversions font partie de tous les flux financiers. Les taux sont gérés par établissement pour les opérations scolaires et par l'équipe admin Botangi pour les opérations de la plateforme. Chaque conversion conserve les montants initiaux et le taux appliqué. La précision, les arrondis, l'absence de taux, la politique de remboursement et la présentation des rapports restent à valider; voir docs/DECISIONS.md. La présence physique d'un enseignant et sa présence à une séance sont deux événements différents.
 

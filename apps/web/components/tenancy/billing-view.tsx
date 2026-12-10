@@ -97,7 +97,7 @@ function RecordPaymentDialog({ open, onOpenChange, organizationId }: { open: boo
               <Label>Organisation</Label>
               <Select value={org} onValueChange={setOrg}>
                 <SelectTrigger className="w-full"><SelectValue placeholder="Choisir…" /></SelectTrigger>
-                <SelectContent>{orgs.data?.map((o) => <SelectItem key={o.id} value={o.id}>{o.name} — {formatMoney(o.outstandingInvoices)} dû</SelectItem>)}</SelectContent>
+                <SelectContent>{orgs.data?.map((o) => <SelectItem key={o.id} value={o.id}>{o.outstandingInvoices === undefined ? o.name : o.name + ' — ' + formatMoney(o.outstandingInvoices) + ' dû'}</SelectItem>)}</SelectContent>
               </Select>
             </div>
           )}

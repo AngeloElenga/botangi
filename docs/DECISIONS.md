@@ -35,7 +35,7 @@ Un rapport JICA d'octobre 2012 décrit l'A2 des ITM comme quatre années après 
 Le rapport PADRHS3 d'octobre 2023 signale, dans ses constats au Kongo Central, un manque de critères de délibération pour les filières autres que l'accoucheuse, des référentiels non actualisés et un mauvais usage des grilles de stage. C'est un constat de terrain, pas une règle générale; il renforce la nécessité de vérifier les documents adoptés par l'établissement ITM concerné : [constats JICA/PADRH3 au Kongo Central](https://openjicareport.jica.go.jp/pdf/1000051522.pdf#page=413).
 
 À obtenir pour la première validation pédagogique : sélectionner un établissement et préciser son type, statut, cycles, niveaux, options ou filières, année et référentiel; recueillir la planification, les bulletins ou relevés, les barèmes et les textes applicables. Kiese pourrait être le premier utilisateur ou organisation, mais ce choix reste à confirmer. Les règles d'un établissement ne sont réutilisées ailleurs qu'après confirmation de leur applicabilité.
-Décision enregistrée : chaque établissement scolaire peut configurer les structures et offres pédagogiques qui s'appliquent à son profil. Aucun catalogue unique n'est imposé. Les paramètres propres à un type d'école, notamment à l'ITM, ne sont repris que lorsqu'ils correspondent au parcours de l'établissement et à ses documents. Les permissions précises restent à définir.
+Décision enregistrée : chaque établissement scolaire peut configurer les structures et offres pédagogiques qui s'appliquent à son profil; ses utilisateurs autorisés peuvent notamment saisir les filières et options locales. Aucun catalogue commun obligatoire n'est imposé. Un éventuel catalogue Botangi facultatif et les permissions précises restent à définir. Les paramètres propres à un type d'école, notamment à l'ITM, ne sont repris que lorsqu'ils correspondent au parcours de l'établissement et à ses documents.
 
 ## Questions à valider
 
@@ -45,6 +45,13 @@ Décision enregistrée : chaque établissement scolaire peut configurer les stru
 | Affectations | Multiplicité, dates d’effet et délégations | Mission 09 |
 | Gestion des structures pédagogiques | Définir quels rôles peuvent créer, modifier ou désactiver les cycles, niveaux, options, filières et référentiels de leur établissement. | Missions 09, 11 et 12 |
 | Périmètre pédagogique | Définir les catégories, statuts et structures scolaires à prendre en charge, puis choisir les premiers établissements et parcours à valider; l'organisation initiale reste à confirmer. | Mission 05 |
+| MCD scolaire | Définir la hiérarchie des cycles, niveaux, options, parcours et classes, et confirmer si une école peut combiner plusieurs profils. | Mission 06 |
+| Types et statuts | Fixer qui maintient les nomenclatures des types d'école, statuts administratifs et statuts d'activité; les distinguer du statut d'abonnement. | Mission 06 |
+| Référentiels | L'école peut saisir et choisir ses références pédagogiques locales. Décider si Botangi fournit aussi un catalogue facultatif et qui confirme l'applicabilité des éditions. | Mission 06 |
+| Identité élève | Confirmer si un dossier élève reste local à une école ou peut être relié entre écoles; définir transferts, doublons et confidentialité. | Missions 06 et 13 |
+| Matricule | Définir l'unicité du matricule et sa portée (établissement, organisation ou autre). | Mission 06 |
+| Rétention des données | Définir l'archivage, la suppression logique et les durées de conservation des dossiers et documents. | Missions 06 et 18 |
+| Paiement SaaS multi-factures | Confirmer la portée autorisée lorsqu'un paiement Botangi est réparti entre abonnements de plusieurs établissements. | Missions 05, 06 et 10 |
 | Calendrier | Année, périodes, clôtures et réinscriptions | Missions 05 et 13 |
 | Cotation | Valider P1/P2/Ex1 et P3/P4/Ex2, maxima par cours, coefficients, traitement des périodes inactives et version des règles. | Missions 05 et 14 |
 | Présences | Retards, justifications, approbations et délai de saisie | Mission 15 |

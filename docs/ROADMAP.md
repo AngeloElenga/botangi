@@ -21,11 +21,11 @@ La réalisation se fait par lots. Les règles métier sont validées avant les �
 | 02 | Documentation permanente et AGENTS.md | Terminée; documents préparés pour revue. |
 | 03 | Organisation du monorepo | Terminée : fichiers racine, règles Git et gestionnaire web clarifiés. |
 | 04 | Corrections du frontend | Partie technique terminée : npm run typecheck passe et Next.js ne masque plus les erreurs TypeScript; écrans métier à corriger après validation des règles. |
-| 05 | Finalisation des règles métier | En cours : règles applicables aux différents types d'établissements; structures pédagogiques configurables par école; valider les premiers profils retenus, le cas ITM si concerné, les cotations, délibérations et circuits financiers. |
-| 06 | MCD et dictionnaire de données | À faire après validation des règles. |
-| 07 | Contrats API définitifs | À faire après le modèle et les règles. |
-| 08 | Initialisation Laravel et MySQL | À faire. |
-| 09 | Authentification et architecture multi-tenant | À faire avant les modules métier. |
+| 05 | Finalisation des règles métier | En cours : définir les règles communes et rendre les détails par école configurables; les documents et programmes propres à chaque établissement seront ajoutés lors de son paramétrage, sans bloquer le socle. |
+| 06 | MCD et dictionnaire de données | En cours : modèle conceptuel commun à tous les établissements; types, structures, calendriers et règles restent configurables par école et année. |
+| 07 | Contrats API définitifs | En cours : versionnement API amorcé; contrats des ressources métier à définir. |
+| 08 | Initialisation Laravel et MySQL | En cours : Laravel Boost installé, API enregistrée, MySQL configuré et migrations de base appliquées dans botangi. |
+| 09 | Authentification et architecture multi-tenant | En cours : modèles de base organisation/établissement amorcés; authentification et contrôles d'accès à réaliser avant toute donnée métier. |
 | 10 | Administration de la plateforme | À faire. |
 | 11 | Administration des organisations | À faire. |
 | 12 | Administration des établissements | À faire. |
@@ -38,4 +38,4 @@ La réalisation se fait par lots. Les règles métier sont validées avant les �
 | 19 | Déploiement pilote | À faire après recette. |
 | 20 | Mise en production | À faire après validation du pilote. |
 
-Un état « à faire » signifie que le résultat n’est pas encore implémenté. Voir docs/PROGRESS.md.
+Un état « à faire » signifie que le résultat n’est pas encore implémenté. Les documents propres aux établissements seront ajoutés lors du paramétrage; ils ne bloquent pas le socle. Les règles financières détaillées doivent être confirmées avant l'activation des paiements. Voir docs/PROGRESS.md.

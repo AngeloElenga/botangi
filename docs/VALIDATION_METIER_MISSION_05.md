@@ -1,6 +1,6 @@
 # Fiche de validation métier — Mission 05
 
-Cette fiche sert à recueillir les règles auprès de la direction pédagogique, de la comptabilité et de l’administration Botangi. Elle ne crée pas de règle par défaut : chaque réponse doit être appuyée par un document ou validée par la personne responsable.
+Cette fiche sert à recueillir les règles auprès de la direction pédagogique, de la comptabilité et de l’administration Botangi. Elle ne crée pas de règle par défaut : chaque réponse doit être appuyée par un document ou validée par la personne responsable. Elle peut être remplie au paramétrage d'une école; ses documents ne sont pas nécessaires pour commencer le socle commun.
 
 **Établissement :** ____________________  **Répondant :** ____________________  **Fonction :** ____________________  **Date :** __________
 
@@ -74,4 +74,4 @@ Les propositions de la colonne centrale proviennent d'une revue interne. Elles n
 
 **Validation administration Botangi / fonction / date :** _______________________________________
 
-La mission 05 ne sera close qu’après inscription des réponses et de leurs sources dans docs/DECISIONS.md. Les valeurs non confirmées restent configurables et ne doivent pas être codées par supposition.
+La Mission 05 porte d'abord sur les règles communes et la capacité de configurer les règles propres à chaque école. Les valeurs et documents détaillés peuvent être fournis lors du paramétrage de l'établissement; ils ne bloquent pas la construction du socle. Une fonction qui dépend d'un paramètre absent ne doit pas produire de résultat par supposition. Les choix financiers requis avant l'activation des paiements doivent être validés avant la mise en service de ces fonctions.
