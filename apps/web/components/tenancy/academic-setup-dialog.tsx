@@ -1,0 +1,252 @@
+'use client'
+
+import { useEffect, useState } from 'react'
+import useSWR from 'swr'
+import { Plus } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { tenancyService, type EstablishmentSummary } from '@/features/tenancy/service'
+import { useAction } from '@/lib/hooks/use-school'
+import type { AcademicStructureKind, AcademicStructureNode } from '@/types/domain'
+const ACADEMIC_KIND_LABELS: Record<AcademicStructureKind, string> = {
+  cycle: 'Cycle',
+  niveau: 'Niveau',
+  section: 'Section',
+  option: 'Option',
+  filiere: 'Filière',
+}
+
+export function AcademicSetupDialog({
+  establishment,
+  onOpenChange,
+}: {
+  establishment: EstablishmentSummary
+  onOpenChange: (open: boolean) => void
+}) {
+  const schoolYears = useSWR(['school-years', establishment.id], () => tenancyService.schoolYears(establishment.id))
+  const [schoolYearId, setSchoolYearId] = useState('')
+  const structure = useSWR(schoolYearId ? ['academic-structure', establishment.id, schoolYearId] : null, () => tenancyService.academicStructure(establishment.id, schoolYearId))
+  const { exec: createYear, pending: creatingYear } = useAction()
+  const { exec: updateYear, pending: updatingYear } = useAction()
+  const { exec: createNode, pending: creatingNode } = useAction()
+  const [yearLabel, setYearLabel] = useState('')
+  const [yearStartDate, setYearStartDate] = useState('')
+  const [yearEndDate, setYearEndDate] = useState('')
+  const [yearIsCurrent, setYearIsCurrent] = useState(false)
+  const [nodeKind, setNodeKind] = useState<AcademicStructureKind>('cycle')
+  const [nodeParentId, setNodeParentId] = useState('__root__')
+  const [nodeLabel, setNodeLabel] = useState('')
+  const [nodePosition, setNodePosition] = useState('0')
+  const years = schoolYears.data ?? []
+  const nodes = structure.data ?? []
+  const selectedYear = years.find((year) => year.id === schoolYearId) ?? null
+  const activeNodes = nodes.filter((node) => node.isActive)
+
+  useEffect(() => {
+    if (years.some((year) => year.id === schoolYearId)) return
+    setSchoolYearId(years.find((year) => year.isCurrent)?.id ?? years[0]?.id ?? '')
+  }, [schoolYearId, years])
+
+  useEffect(() => {
+    setNodeParentId('__root__')
+  }, [schoolYearId])
+
+  const submitYear = async (event: React.FormEvent) => {
+    event.preventDefault()
+    const label = yearLabel.trim()
+    if (!label) return
+
+    const created = await createYear(
+      () => tenancyService.createSchoolYear({
+        establishmentId: establishment.id,
+        label,
+        startDate: yearStartDate || null,
+        endDate: yearEndDate || null,
+        isCurrent: yearIsCurrent,
+      }),
+      { success: 'Année scolaire créée.', revalidate: ['school-years'] },
+    )
+
+    if (created) {
+      setSchoolYearId(created.id)
+      setYearLabel('')
+      setYearStartDate('')
+      setYearEndDate('')
+      setYearIsCurrent(false)
+    }
+  }
+
+  const activateYear = () => {
+    if (!selectedYear) return
+    void updateYear(
+      () => tenancyService.setSchoolYearCurrent(establishment.id, selectedYear.id, !selectedYear.isCurrent),
+      { success: selectedYear.isCurrent ? 'Année scolaire désactivée.' : 'Année scolaire définie comme active.', revalidate: ['school-years'] },
+    )
+  }
+
+  const submitNode = async (event: React.FormEvent) => {
+    event.preventDefault()
+    const label = nodeLabel.trim()
+    if (!schoolYearId || !label) return
+
+    const created = await createNode(
+      () => tenancyService.createAcademicStructureNode({
+        establishmentId: establishment.id,
+        schoolYearId,
+        parentId: nodeParentId === '__root__' ? null : nodeParentId,
+        kind: nodeKind,
+        label,
+        position: Number.parseInt(nodePosition, 10) || 0,
+      }),
+      { success: 'Élément ajouté à la structure.', revalidate: ['academic-structure'] },
+    )
+
+    if (created) setNodeLabel('')
+  }
+
+  const renderNodes = (parentId: string | null, depth = 0): React.ReactNode => nodes
+    .filter((node) => node.parentId === parentId)
+    .map((node) => (
+      <div key={node.id} className="flex flex-col gap-2">
+        <AcademicStructureRow node={node} establishmentId={establishment.id} depth={depth} />
+        {renderNodes(node.id, depth + 1)}
+      </div>
+    ))
+
+  return (
+    <Dialog open onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
+        <DialogHeader>
+          <DialogTitle>Années et structure de {establishment.name}</DialogTitle>
+          <DialogDescription>
+            Configurez les années scolaires, puis construisez la hiérarchie qui correspond à cet établissement : cycles, niveaux, sections, options ou filières.
+          </DialogDescription>
+        </DialogHeader>
+
+        <section className="flex flex-col gap-3 rounded-lg border p-3">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+            <div className="flex flex-1 flex-col gap-2">
+              <Label>Année scolaire sélectionnée</Label>
+              <Select value={schoolYearId} onValueChange={(value) => setSchoolYearId(value ?? '')}>
+                <SelectTrigger className="w-full"><SelectValue placeholder="Choisir une année…" /></SelectTrigger>
+                <SelectContent>
+                  {years.map((year) => (
+                    <SelectItem key={year.id} value={year.id}>{year.label}{year.isCurrent ? ' · Active' : ''}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            {selectedYear && (
+              <Button type="button" variant="outline" disabled={updatingYear} onClick={activateYear}>
+                {selectedYear.isCurrent ? 'Retirer le statut actif' : 'Définir comme année active'}
+              </Button>
+            )}
+          </div>
+          {selectedYear && <p className="text-xs text-muted-foreground">{selectedYear.startDate ?? 'Début non renseigné'} → {selectedYear.endDate ?? 'Fin non renseignée'}</p>}
+          {schoolYears.isLoading && <p className="text-sm text-muted-foreground">Chargement des années…</p>}
+
+          <form onSubmit={submitYear} className="grid gap-3 border-t pt-3 sm:grid-cols-2">
+            <div className="flex flex-col gap-2 sm:col-span-2">
+              <Label htmlFor="school-year-label">Ajouter une année scolaire</Label>
+              <Input id="school-year-label" required maxLength={64} placeholder="Ex. 2026–2027" value={yearLabel} onChange={(event) => setYearLabel(event.target.value)} />
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="school-year-start">Date de début (facultative)</Label>
+              <Input id="school-year-start" type="date" value={yearStartDate} onChange={(event) => setYearStartDate(event.target.value)} />
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="school-year-end">Date de fin (facultative)</Label>
+              <Input id="school-year-end" type="date" value={yearEndDate} onChange={(event) => setYearEndDate(event.target.value)} />
+            </div>
+            <label className="flex items-center gap-2 text-sm sm:col-span-2">
+              <input type="checkbox" checked={yearIsCurrent} onChange={(event) => setYearIsCurrent(event.target.checked)} />
+              Définir cette année comme année active de l’établissement
+            </label>
+            <div className="sm:col-span-2 sm:flex sm:justify-end">
+              <Button type="submit" disabled={creatingYear || !yearLabel.trim()}><Plus />Créer l’année</Button>
+            </div>
+          </form>
+        </section>
+
+        {schoolYearId && (
+          <section className="flex flex-col gap-3 rounded-lg border p-3">
+            <div>
+              <h3 className="font-medium">Structure pédagogique</h3>
+              <p className="text-xs text-muted-foreground">Chaque élément peut être placé sous un parent de la même année.</p>
+            </div>
+            <form onSubmit={submitNode} className="grid gap-3 sm:grid-cols-2">
+              <div className="flex flex-col gap-2">
+                <Label>Type d’élément</Label>
+                <Select value={nodeKind} onValueChange={(value) => setNodeKind(value as AcademicStructureKind)}>
+                  <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {(Object.keys(ACADEMIC_KIND_LABELS) as AcademicStructureKind[]).map((kind) => (
+                      <SelectItem key={kind} value={kind}>{ACADEMIC_KIND_LABELS[kind]}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex flex-col gap-2">
+                <Label>Élément parent (facultatif)</Label>
+                <Select value={nodeParentId} onValueChange={(value) => setNodeParentId(value ?? '__root__')}>
+                  <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__root__">Racine</SelectItem>
+                    {activeNodes.map((node) => (
+                      <SelectItem key={node.id} value={node.id}>{ACADEMIC_KIND_LABELS[node.kind]} · {node.label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="academic-node-label">Libellé</Label>
+                <Input id="academic-node-label" required maxLength={255} value={nodeLabel} onChange={(event) => setNodeLabel(event.target.value)} />
+              </div>
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="academic-node-position">Ordre d’affichage</Label>
+                <Input id="academic-node-position" type="number" min={0} max={65535} value={nodePosition} onChange={(event) => setNodePosition(event.target.value)} />
+              </div>
+              <div className="sm:col-span-2 sm:flex sm:justify-end">
+                <Button type="submit" disabled={creatingNode || !nodeLabel.trim()}><Plus />Ajouter à la structure</Button>
+              </div>
+            </form>
+            {structure.isLoading && <p className="text-sm text-muted-foreground">Chargement de la structure…</p>}
+            {!structure.isLoading && nodes.length === 0 && <p className="text-sm text-muted-foreground">Aucun élément défini pour cette année.</p>}
+            <div className="flex flex-col gap-2">{renderNodes(null)}</div>
+          </section>
+        )}
+
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Fermer</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function AcademicStructureRow({ node, establishmentId, depth }: { node: AcademicStructureNode; establishmentId: string; depth: number }) {
+  const { exec, pending } = useAction()
+  const toggleActive = () => exec(
+    () => tenancyService.setAcademicStructureNodeActive(establishmentId, node.id, !node.isActive),
+    { success: node.isActive ? 'Élément désactivé.' : 'Élément réactivé.', revalidate: ['academic-structure'] },
+  )
+
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3" style={{ marginLeft: `${depth * 1.25}rem` }}>
+      <div className="min-w-0">
+        <p className="font-medium">{node.label}</p>
+        <p className="text-xs text-muted-foreground">{ACADEMIC_KIND_LABELS[node.kind]}</p>
+      </div>
+      <div className="flex items-center gap-2">
+        <Badge variant={node.isActive ? 'secondary' : 'outline'}>{node.isActive ? 'Actif' : 'Désactivé'}</Badge>
+        <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => void toggleActive()}>
+          {node.isActive ? 'Désactiver' : 'Réactiver'}
+        </Button>
+      </div>
+    </div>
+  )
+}

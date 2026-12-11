@@ -15,6 +15,32 @@ export interface Organization {
   createdAt: string
 }
 
+export type EstablishmentProfileOptionField = 'school_type' | 'administrative_status'
+
+export const ESTABLISHMENT_PUBLIC_CONVENTIONNE_STATUS = 'Public - Conventionné'
+
+export const ESTABLISHMENT_MANAGEMENT_NETWORKS = [
+  { code: 'ENC', label: 'Écoles Non Conventionnées / Officielles' },
+  { code: 'ECC', label: 'Écoles Conventionnées Catholiques' },
+  { code: 'ECP', label: 'Écoles Conventionnées Protestantes' },
+  { code: 'ECK', label: 'Écoles Conventionnées Kimbanguistes' },
+  { code: 'ECI', label: 'Écoles Conventionnées Islamiques' },
+  { code: 'ECS', label: 'Écoles Conventionnées Salutistes — Armée du Salut' },
+  { code: 'ECF', label: 'Écoles Conventionnées de la Fraternité' },
+  { code: 'EPA', label: 'Écoles Privées Agréées' },
+] as const
+
+export type EstablishmentManagementNetwork = typeof ESTABLISHMENT_MANAGEMENT_NETWORKS[number]['code']
+
+export interface EstablishmentProfileOption {
+  id: ID
+  organizationId: ID | null
+  organizationName: string | null
+  field: EstablishmentProfileOptionField
+  label: string
+  isActive: boolean
+}
+
 export type SchoolKind = 'maternelle' | 'primaire' | 'secondaire' | 'complexe' | 'itm'
 
 export interface School {
@@ -30,6 +56,7 @@ export interface School {
   phone: string
   directorName: string
   status: 'active' | 'suspendue'
+  profile?: { schoolType: string; administrativeStatus: string | null; managementNetwork: EstablishmentManagementNetwork | null }
   createdAt: string
 }
 
@@ -70,6 +97,27 @@ export interface SchoolYear {
   status: 'en_cours' | 'cloturee' | 'planifiee'
 }
 
+export interface SchoolYearConfiguration {
+  id: ID
+  establishmentId: ID
+  label: string
+  startDate: string | null
+  endDate: string | null
+  isCurrent: boolean
+}
+
+export type AcademicStructureKind = 'cycle' | 'niveau' | 'section' | 'option' | 'filiere'
+
+export interface AcademicStructureNode {
+  id: ID
+  schoolYearId: ID
+  parentId: ID | null
+  kind: AcademicStructureKind
+  label: string
+  position: number
+  isActive: boolean
+}
+
 export interface Period {
   id: ID
   schoolId: ID
@@ -94,6 +142,9 @@ export interface ClassRoom {
   option?: string
   capacity: number
   titularId?: ID
+  schoolYearId?: ID
+  academicStructureNodeId?: ID
+  structureLabel?: string
 }
 
 export interface Subject {

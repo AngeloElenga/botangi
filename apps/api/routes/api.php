@@ -1,6 +1,12 @@
 <?php
 
+use App\Http\Controllers\Api\V1\Platform\AcademicStructureController;
+use App\Http\Controllers\Api\V1\Platform\ClassroomController;
+use App\Http\Controllers\Api\V1\Platform\EstablishmentController;
+use App\Http\Controllers\Api\V1\Platform\EstablishmentProfileController;
+use App\Http\Controllers\Api\V1\Platform\EstablishmentProfileOptionController;
 use App\Http\Controllers\Api\V1\Platform\OrganizationController;
+use App\Http\Controllers\Api\V1\Platform\SchoolYearController;
 use App\Http\Controllers\Api\V1\SessionController;
 use App\Http\Middleware\EnsureActiveUser;
 use Illuminate\Http\JsonResponse;
@@ -31,12 +37,79 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
         Route::get('/auth/me', [SessionController::class, 'show'])->name('auth.me');
         Route::post('/auth/logout', [SessionController::class, 'destroy'])->name('auth.logout');
 
+        Route::prefix('establishments/{establishment}')
+            ->name('establishments.')
+            ->group(function (): void {
+                Route::get('/classes', [ClassroomController::class, 'index'])
+                    ->whereNumber('establishment')
+                    ->middleware('permission:students.view')
+                    ->name('classes.index');
+
+                Route::post('/classes', [ClassroomController::class, 'store'])
+                    ->whereNumber('establishment')
+                    ->middleware('permission:settings.manage')
+                    ->name('classes.store');
+            });
+
+        Route::prefix('establishments/{establishment}')
+            ->name('establishments.')
+            ->middleware('permission:settings.manage')
+            ->group(function (): void {
+                Route::get('/school-years', [SchoolYearController::class, 'index'])
+                    ->whereNumber('establishment')
+                    ->name('school-years.index');
+
+                Route::post('/school-years', [SchoolYearController::class, 'store'])
+                    ->whereNumber('establishment')
+                    ->name('school-years.store');
+
+                Route::patch('/school-years/{schoolYear}', [SchoolYearController::class, 'update'])
+                    ->whereNumber('establishment')
+                    ->whereNumber('schoolYear')
+                    ->name('school-years.update');
+
+                Route::get('/school-years/{schoolYear}/structure', [AcademicStructureController::class, 'index'])
+                    ->whereNumber('establishment')
+                    ->whereNumber('schoolYear')
+                    ->name('school-years.structure.index');
+
+                Route::post('/school-years/{schoolYear}/structure', [AcademicStructureController::class, 'store'])
+                    ->whereNumber('establishment')
+                    ->whereNumber('schoolYear')
+                    ->name('school-years.structure.store');
+
+                Route::patch('/academic-structure-nodes/{node}', [AcademicStructureController::class, 'update'])
+                    ->whereNumber('establishment')
+                    ->whereNumber('node')
+                    ->name('academic-structure-nodes.update');
+            });
+
         Route::prefix('platform')
             ->name('platform.')
             ->middleware('permission:platform.organizations.manage')
             ->group(function (): void {
                 Route::apiResource('organizations', OrganizationController::class)
                     ->only(['index', 'store']);
+
+                Route::get('/establishments', [EstablishmentController::class, 'index'])
+                    ->name('establishments.index');
+
+                Route::post('/establishments', [EstablishmentController::class, 'store'])
+                    ->name('establishments.store');
+
+                Route::post('/establishment-profiles', [EstablishmentProfileController::class, 'store'])
+                    ->name('establishment-profiles.store');
+
+                Route::get('/establishment-profile-options', [EstablishmentProfileOptionController::class, 'index'])
+                    ->name('establishment-profile-options.index');
+
+                Route::post('/establishment-profile-options', [EstablishmentProfileOptionController::class, 'store'])
+                    ->name('establishment-profile-options.store');
+
+                Route::patch('/establishment-profile-options/{option}', [EstablishmentProfileOptionController::class, 'update'])
+                    ->whereNumber('option')
+                    ->name('establishment-profile-options.update');
+
             });
     });
 });

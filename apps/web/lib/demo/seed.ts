@@ -15,6 +15,8 @@ import type {
   Enrollment,
   Evaluation,
   EvaluationType,
+  AcademicStructureNode,
+  EstablishmentProfileOption,
   Expense,
   ExpenseCategory,
   ExpenseStatus,
@@ -30,6 +32,7 @@ import type {
   PlatformPayment,
   School,
   SchoolYear,
+  SchoolYearConfiguration,
   Section,
   StaffFunction,
   StaffMember,
@@ -96,6 +99,23 @@ export function buildSeed(today = new Date()) {
   const organizations: Organization[] = [
     { id: 'org-kiese', name: 'Groupe Scolaire Kiese', kind: 'groupe', ownerName: 'Thérèse Kiese Mbala', city: 'Kinshasa', phone: '+243 81 000 1001', email: 'direction@kiese.cd', status: 'active', createdAt: '2025-06-12' },
     { id: 'org-lumiere', name: 'Complexe Scolaire La Lumière', kind: 'independant', ownerName: 'Pasteur Daniel Ngoy', city: 'Lubumbashi', phone: '+243 99 000 2002', email: 'contact@lumiere.cd', status: 'active', createdAt: '2025-09-01' },
+  ]
+
+  const establishmentProfileOptions: EstablishmentProfileOption[] = [
+    ...[
+      'Maternelle',
+      'Primaire',
+      'Secondaire général',
+      'Secondaire technique et professionnel (ITM, ITI, ITP...)',
+      'Secondaire général, technique et professionnel',
+      'Maternelle et primaire',
+      'Primaire et secondaire',
+      'Maternelle, primaire et secondaire',
+      'Centre de formation professionnelle',
+      'Établissement d’enseignement supérieur et universitaire (ISTM, ISP, Université...)',
+      'Autre',
+    ].map((label, index) => ({ id: `profile-type-${index + 1}`, organizationId: null, organizationName: null, field: 'school_type' as const, label, isActive: true })),
+    ...['Public', 'Public - Conventionné', 'Privé', 'Conventionné', 'Confessionnel', 'Communautaire', 'Autre'].map((label, index) => ({ id: `profile-status-${index + 1}`, organizationId: null, organizationName: null, field: 'administrative_status' as const, label, isActive: true })),
   ]
 
   const schools: School[] = [
@@ -525,12 +545,25 @@ export function buildSeed(today = new Date()) {
     { id: 'u-parent', name: 'Jean-Pierre Mukendi Kabongo', email: 'parent@botangi.cd', memberships: [{ scope: 'guardian', scopeId: 'g-demo', roleId: 'guardian' }], status: 'actif' },
   ]
 
+  const schoolYearConfigurations: SchoolYearConfiguration[] = years.map((year) => ({
+    id: year.id,
+    establishmentId: year.schoolId,
+    label: year.label,
+    startDate: year.startDate,
+    endDate: year.endDate,
+    isCurrent: year.status === 'en_cours',
+  }))
+  const academicStructureNodes: AcademicStructureNode[] = []
+
   return {
     today: TODAY,
     schoolDays: DAYS,
     organizations,
+    establishmentProfileOptions,
     schools,
     years,
+    schoolYearConfigurations,
+    academicStructureNodes,
     periods,
     sections,
     classes,

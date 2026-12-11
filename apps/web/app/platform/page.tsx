@@ -9,58 +9,124 @@ import { RequirePermission } from '@/components/layout/app-shell'
 import { DataTable, type Column } from '@/components/tables/data-table'
 import { Status } from '@/components/common/status-badge'
 import { LoadingBlock, ErrorState } from '@/components/common/states'
-import { tenancyService, type SchoolWithMetrics } from '@/features/tenancy/service'
-import { formatMoney, formatNumber, formatPercent, formatDateTime } from '@/lib/utils/format'
+import { tenancyService, type EstablishmentSummary, type SchoolWithMetrics } from '@/features/tenancy/service'
+import { IS_DEMO } from '@/lib/config/env'
+import { formatMoney, formatNumber, formatPercent, formatDateTime, formatDate } from '@/lib/utils/format'
 import { Button } from '@/components/ui/button'
 
-const columns: Column<SchoolWithMetrics>[] = [
-  { id: 'name', header: 'Établissement', value: (r) => r.name, sortable: true, cell: (r) => <div className="flex flex-col"><span className="font-medium">{r.name}</span><span className="text-xs text-muted-foreground">{r.organizationName}</span></div> },
-  { id: 'city', header: 'Ville', value: (r) => r.city, sortable: true, hideOnMobile: true, cell: (r) => r.city },
-  { id: 'students', header: 'Élèves', align: 'right', value: (r) => r.metrics.students, sortable: true, cell: (r) => <span className="font-mono tabular-nums">{formatNumber(r.metrics.students)}</span> },
-  { id: 'att', header: 'Présence', align: 'right', value: (r) => r.metrics.attendanceRate, sortable: true, hideOnMobile: true, cell: (r) => <span className="font-mono tabular-nums">{formatPercent(r.metrics.attendanceRate)}</span> },
-  { id: 'plan', header: 'Plan', value: (r) => r.subscription?.planName, hideOnMobile: true, cell: (r) => r.subscription?.planName ?? '—' },
-  { id: 'status', header: 'Statut', value: (r) => r.status, cell: (r) => <Status value={r.status} /> },
+const demoColumns: Column<SchoolWithMetrics>[] = [
+  { id: 'name', header: 'Établissement', value: (school) => school.name, sortable: true, cell: (school) => <div className="flex flex-col"><span className="font-medium">{school.name}</span><span className="text-xs text-muted-foreground">{school.organizationName}</span></div> },
+  { id: 'city', header: 'Ville', value: (school) => school.city, sortable: true, hideOnMobile: true, cell: (school) => school.city },
+  { id: 'students', header: 'Élèves', align: 'right', value: (school) => school.metrics.students, sortable: true, cell: (school) => <span className="font-mono tabular-nums">{formatNumber(school.metrics.students)}</span> },
+  { id: 'att', header: 'Présence', align: 'right', value: (school) => school.metrics.attendanceRate, sortable: true, hideOnMobile: true, cell: (school) => <span className="font-mono tabular-nums">{formatPercent(school.metrics.attendanceRate)}</span> },
+  { id: 'plan', header: 'Plan', value: (school) => school.subscription?.planName, hideOnMobile: true, cell: (school) => school.subscription?.planName ?? '—' },
+  { id: 'status', header: 'Statut', value: (school) => school.status, cell: (school) => <Status value={school.status} /> },
+]
+
+const establishmentColumns: Column<EstablishmentSummary>[] = [
+  { id: 'name', header: 'Établissement', value: (establishment) => establishment.name, sortable: true, cell: (establishment) => <span className="font-medium">{establishment.name}</span> },
+  { id: 'organization', header: 'Organisation', value: (establishment) => establishment.organizationName, sortable: true, cell: (establishment) => establishment.organizationName },
+  { id: 'created', header: 'Création', value: (establishment) => establishment.createdAt, cell: (establishment) => formatDate(establishment.createdAt) },
 ]
 
 export default function PlatformDashboard() {
-  const orgs = useSWR(['organizations'], () => tenancyService.organizations())
-  const schools = useSWR(['schools'], () => tenancyService.schoolsWithMetrics())
-  const audit = useSWR(['audit'], () => tenancyService.auditLogs())
+  const organizations = useSWR(['organizations'], () => tenancyService.organizations())
+  const demoSchools = useSWR(IS_DEMO ? ['schools'] : null, () => tenancyService.schoolsWithMetrics())
+  const establishments = useSWR(!IS_DEMO ? ['establishments'] : null, () => tenancyService.establishments())
+  const audit = useSWR(IS_DEMO ? ['audit'] : null, () => tenancyService.auditLogs())
 
   return (
     <RequirePermission permission="platform.dashboard">
       <PageHeader title="Tableau de bord plateforme" description="Vue d'ensemble des organisations clientes, établissements et abonnements BOTANGI." />
-      {orgs.error || schools.error ? (
-        <ErrorState error={orgs.error ?? schools.error} onRetry={() => { orgs.mutate(); schools.mutate() }} />
-      ) : !orgs.data || !schools.data ? (
-        <LoadingBlock rows={3} />
+      {IS_DEMO ? (
+        <DemoDashboard organizations={organizations} schools={demoSchools} audit={audit} />
       ) : (
-        <StatGrid>
-          <StatCard label="Organisations clientes" value={orgs.data.length} icon={Building2} hint={`${orgs.data.filter((o) => o.status === 'active').length} actives`} />
-          <StatCard label="Établissements" value={schools.data.length} icon={School} tone="info" hint={`${schools.data.filter((s) => s.status === 'suspendue').length} suspendus`} />
-          <StatCard label="Élèves actifs" value={formatNumber(schools.data.reduce((s, x) => s + x.metrics.students, 0))} icon={GraduationCap} tone="success" />
-          <StatCard label="Factures BOTANGI impayées" value={orgs.data.some((organization) => organization.outstandingInvoices !== undefined) ? formatMoney(orgs.data.reduce((sum, organization) => sum + (organization.outstandingInvoices ?? 0), 0)) : '—'} icon={CircleDollarSign} tone="warning" />
-        </StatGrid>
+        <PlatformDashboardSummary organizations={organizations} establishments={establishments} />
       )}
+    </RequirePermission>
+  )
+}
+
+function DemoDashboard({
+  organizations,
+  schools,
+  audit,
+}: {
+  organizations: ReturnType<typeof useSWR<Awaited<ReturnType<typeof tenancyService.organizations>>>>
+  schools: ReturnType<typeof useSWR<Awaited<ReturnType<typeof tenancyService.schoolsWithMetrics>>>>
+  audit: ReturnType<typeof useSWR<Awaited<ReturnType<typeof tenancyService.auditLogs>>>>
+}) {
+  if (organizations.error || schools.error) {
+    return <ErrorState error={organizations.error ?? schools.error} onRetry={() => { organizations.mutate(); schools.mutate() }} />
+  }
+
+  if (!organizations.data || !schools.data) {
+    return <LoadingBlock rows={3} />
+  }
+
+  return (
+    <>
+      <StatGrid>
+        <StatCard label="Organisations clientes" value={organizations.data.length} icon={Building2} hint={organizations.data.filter((organization) => organization.status === 'active').length + ' actives'} />
+        <StatCard label="Établissements" value={schools.data.length} icon={School} tone="info" hint={schools.data.filter((school) => school.status === 'suspendue').length + ' suspendus'} />
+        <StatCard label="Élèves actifs" value={formatNumber(schools.data.reduce((sum, school) => sum + school.metrics.students, 0))} icon={GraduationCap} tone="success" />
+        <StatCard label="Factures BOTANGI impayées" value={formatMoney(organizations.data.reduce((sum, organization) => sum + (organization.outstandingInvoices ?? 0), 0))} icon={CircleDollarSign} tone="warning" />
+      </StatGrid>
       <div className="grid gap-6 lg:grid-cols-[1.6fr_1fr]">
         <Section title="Établissements" actions={<Button variant="outline" size="sm" nativeButton={false} render={<Link href="/platform/schools" />}>Tout voir</Button>}>
-          <DataTable data={schools.data} isLoading={schools.isLoading} columns={columns} getRowId={(r) => r.id} pageSize={8} />
+          <DataTable data={schools.data} isLoading={schools.isLoading} columns={demoColumns} getRowId={(school) => school.id} pageSize={8} />
         </Section>
         <Section title="Activité récente" description="Dernières actions tracées">
           {!audit.data ? (
             <LoadingBlock rows={4} />
           ) : (
             <ol className="flex flex-col divide-y">
-              {audit.data.slice(0, 8).map((a) => (
-                <li key={a.id} className="flex flex-col gap-0.5 py-2.5 first:pt-0">
-                  <p className="text-sm"><span className="font-medium">{a.action}</span> — {a.target}</p>
-                  <p className="text-xs text-muted-foreground">{a.actor} · {a.context} · {formatDateTime(a.at)}</p>
+              {audit.data.slice(0, 8).map((entry) => (
+                <li key={entry.id} className="flex flex-col gap-0.5 py-2.5 first:pt-0">
+                  <p className="text-sm"><span className="font-medium">{entry.action}</span> — {entry.target}</p>
+                  <p className="text-xs text-muted-foreground">{entry.actor} · {entry.context} · {formatDateTime(entry.at)}</p>
                 </li>
               ))}
             </ol>
           )}
         </Section>
       </div>
-    </RequirePermission>
+    </>
+  )
+}
+
+function PlatformDashboardSummary({
+  organizations,
+  establishments,
+}: {
+  organizations: ReturnType<typeof useSWR<Awaited<ReturnType<typeof tenancyService.organizations>>>>
+  establishments: ReturnType<typeof useSWR<Awaited<ReturnType<typeof tenancyService.establishments>>>>
+}) {
+  if (organizations.error || establishments.error) {
+    return <ErrorState error={organizations.error ?? establishments.error} onRetry={() => { organizations.mutate(); establishments.mutate() }} />
+  }
+
+  if (!organizations.data || !establishments.data) {
+    return <LoadingBlock rows={3} />
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      <StatGrid>
+        <StatCard label="Organisations clientes" value={organizations.data.length} icon={Building2} />
+        <StatCard label="Établissements" value={establishments.data.length} icon={School} tone="info" />
+        <StatCard label="Élèves actifs" value="—" icon={GraduationCap} tone="success" hint="Le module élèves sera raccordé ensuite." />
+        <StatCard label="Factures BOTANGI impayées" value="—" icon={CircleDollarSign} tone="warning" hint="Le module d’abonnement sera raccordé ensuite." />
+      </StatGrid>
+      <Section title="Établissements" actions={<Button variant="outline" size="sm" nativeButton={false} render={<Link href="/platform/schools" />}>Gérer les établissements</Button>}>
+        <DataTable
+          data={establishments.data}
+          isLoading={establishments.isLoading}
+          columns={establishmentColumns}
+          getRowId={(establishment) => establishment.id}
+          pageSize={8}
+        />
+      </Section>
+    </div>
   )
 }

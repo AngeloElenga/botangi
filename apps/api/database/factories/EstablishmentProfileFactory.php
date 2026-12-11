@@ -17,6 +17,7 @@ class EstablishmentProfileFactory extends Factory
             'establishment_id' => Establishment::factory(),
             'school_type' => fake()->word(),
             'administrative_status' => null,
+            'management_network' => null,
             'valid_from' => null,
             'valid_until' => null,
         ];

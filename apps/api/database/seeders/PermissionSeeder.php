@@ -2,15 +2,39 @@
 
 namespace Database\Seeders;
 
+use App\Models\Permission;
+use App\Models\Role;
 use Illuminate\Database\Seeder;
 
 class PermissionSeeder extends Seeder
 {
-    /**
-     * No permission catalogue is inserted until the API permission contract is finalized.
-     */
     public function run(): void
     {
-        //
+        $permissions = collect([
+            [
+                'code' => 'settings.manage',
+                'name' => 'Gérer les paramètres de l’établissement',
+                'description' => 'Configurer les années scolaires et la structure pédagogique de l’établissement.',
+            ],
+            [
+                'code' => 'students.view',
+                'name' => 'Consulter les classes et les élèves',
+                'description' => 'Consulter les informations scolaires de l’établissement.',
+            ],
+        ])->map(fn (array $permission): Permission => Permission::query()->firstOrCreate(
+            ['code' => $permission['code']],
+            [
+                'name' => $permission['name'],
+                'description' => $permission['description'],
+            ],
+        ));
+
+        $platformAdministratorRole = Role::query()
+            ->where('code', 'platform.super_admin')
+            ->first();
+
+        if ($platformAdministratorRole !== null) {
+            $platformAdministratorRole->permissions()->syncWithoutDetaching($permissions->pluck('id')->all());
+        }
     }
 }

@@ -26,6 +26,16 @@ class Establishment extends Model
         return $this->hasMany(EstablishmentProfile::class);
     }
 
+    public function schoolYears(): HasMany
+    {
+        return $this->hasMany(SchoolYear::class);
+    }
+
+    public function classrooms(): HasMany
+    {
+        return $this->hasMany(Classroom::class);
+    }
+
     public function users(): BelongsToMany
     {
         return $this->belongsToMany(User::class, 'user_establishment_roles')
