@@ -113,6 +113,11 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
                     ->whereNumber('schoolYear')
                     ->name('school-years.structure.index');
 
+                Route::post('/school-years/{schoolYear}/structure/complete-template', [AcademicStructureController::class, 'completeTemplate'])
+                    ->whereNumber('establishment')
+                    ->whereNumber('schoolYear')
+                    ->name('school-years.structure.complete-template');
+
                 Route::post('/school-years/{schoolYear}/structure', [AcademicStructureController::class, 'store'])
                     ->whereNumber('establishment')
                     ->whereNumber('schoolYear')

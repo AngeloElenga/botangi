@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Api\V1\Platform;
 
+use App\Models\AcademicStructureNode;
 use App\Models\Establishment;
 use App\Models\SchoolYear;
 use App\Models\User;
@@ -78,13 +79,24 @@ class SchoolYearControllerTest extends PlatformApiTestCase
 
         $schoolYearId = $response->json('data.id');
 
-        $this->assertSame(8, SchoolYear::findOrFail($schoolYearId)->structureNodes()->count());
+        $this->assertSame(16, SchoolYear::findOrFail($schoolYearId)->structureNodes()->count());
         $this->assertDatabaseHas('academic_structure_nodes', [
             'school_year_id' => $schoolYearId,
             'label' => '7e année',
         ]);
         $this->assertDatabaseHas('academic_structure_nodes', [
             'school_year_id' => $schoolYearId,
+            'label' => 'Biologie-Chimie',
+            'kind' => 'option',
+        ]);
+        $option = AcademicStructureNode::query()
+            ->where('school_year_id', $schoolYearId)
+            ->where('label', 'Biologie-Chimie')
+            ->firstOrFail();
+        $this->assertDatabaseHas('academic_structure_nodes', [
+            'school_year_id' => $schoolYearId,
+            'parent_id' => $option->id,
+            'kind' => 'niveau',
             'label' => '4e année',
         ]);
     }
@@ -101,10 +113,15 @@ class SchoolYearControllerTest extends PlatformApiTestCase
 
         $schoolYearId = $response->json('data.id');
 
-        $this->assertSame(5, SchoolYear::findOrFail($schoolYearId)->structureNodes()->count());
+        $this->assertSame(7, SchoolYear::findOrFail($schoolYearId)->structureNodes()->count());
         $this->assertDatabaseHas('academic_structure_nodes', [
             'school_year_id' => $schoolYearId,
-            'label' => '4e A2',
+            'kind' => 'filiere',
+            'label' => 'Sciences Infirmières',
+        ]);
+        $this->assertDatabaseHas('academic_structure_nodes', [
+            'school_year_id' => $schoolYearId,
+            'label' => '4e année (A2)',
         ]);
         $this->assertDatabaseMissing('academic_structure_nodes', [
             'school_year_id' => $schoolYearId,

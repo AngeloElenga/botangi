@@ -448,6 +448,9 @@ export const studentsService = {
         const node = db.academicStructureNodes.find((item) => item.id === input.academicStructureNodeId && item.schoolYearId === input.schoolYearId && item.isActive)
         if (!schoolYear) throw new Error('Choisissez une année scolaire de cet établissement.')
         if (!node) throw new Error('Choisissez un élément pédagogique actif de cette année.')
+        if (node.kind !== 'niveau' || db.academicStructureNodes.some((item) => item.parentId === node.id && item.schoolYearId === input.schoolYearId && item.isActive)) {
+          throw new Error('Choisissez un niveau de classe actif sans sous-élément.')
+        }
         if (!Number.isInteger(input.capacity) || input.capacity < 1) throw new Error('La capacité doit être un nombre entier supérieur à zéro.')
         const duplicate = db.classes.some((item) => item.schoolYearId === input.schoolYearId && item.academicStructureNodeId === input.academicStructureNodeId && item.name.trim().toLocaleLowerCase() === input.name.trim().toLocaleLowerCase())
         if (duplicate) throw new Error('Une classe portant ce nom existe déjà pour cet élément pédagogique.')

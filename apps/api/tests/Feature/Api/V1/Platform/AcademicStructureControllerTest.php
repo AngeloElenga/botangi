@@ -78,4 +78,47 @@ class AcademicStructureControllerTest extends PlatformApiTestCase
             'label' => $node->label,
         ]);
     }
+
+    public function test_complete_le_modele_pedagogique_sans_modifier_les_elements_existants_et_sans_doublon(): void
+    {
+        $establishment = Establishment::factory()->create();
+        $establishment->schoolProfiles()->create(['school_type' => 'Secondaire général']);
+        $schoolYear = SchoolYear::factory()->for($establishment)->create();
+        $humanities = AcademicStructureNode::factory()->for($schoolYear)->create([
+            'kind' => 'cycle',
+            'label' => 'Humanités générales',
+        ]);
+        $legacyLevel = AcademicStructureNode::factory()->for($schoolYear)->create([
+            'parent_id' => $humanities->id,
+            'kind' => 'niveau',
+            'label' => '1re année',
+        ]);
+        $this->connecterAdministrateurAvec('settings.manage');
+
+        $url = "/api/v1/establishments/{$establishment->id}/school-years/{$schoolYear->id}/structure/complete-template";
+
+        $this->postJson($url)
+            ->assertOk()
+            ->assertJsonPath('data.created_count', 15)
+            ->assertJsonPath('data.template_available', true);
+
+        $this->assertDatabaseHas('academic_structure_nodes', [
+            'id' => $legacyLevel->id,
+            'school_year_id' => $schoolYear->id,
+            'label' => '1re année',
+        ]);
+        $this->assertDatabaseHas('academic_structure_nodes', [
+            'school_year_id' => $schoolYear->id,
+            'kind' => 'option',
+            'label' => 'Biologie-Chimie',
+        ]);
+        $this->assertDatabaseCount('academic_structure_nodes', 17);
+
+        $this->postJson($url)
+            ->assertOk()
+            ->assertJsonPath('data.created_count', 0)
+            ->assertJsonPath('data.template_available', true);
+
+        $this->assertDatabaseCount('academic_structure_nodes', 17);
+    }
 }

@@ -26,6 +26,56 @@ export function CreateClassDialog({ schoolId, selectedSchoolYearId, onOpenChange
   const activeNodes = nodes.filter((node) => node.isActive)
   const selectedYear = schoolYearOptions.find((year) => year.id === schoolYearId)
 
+  const getNodeChain = (node: AcademicStructureNode) => {
+    const chain = [node]
+    let parentId = node.parentId
+
+    while (parentId && chain.length <= nodes.length) {
+      const parent = nodes.find((item) => item.id === parentId)
+      if (!parent) break
+      chain.unshift(parent)
+      parentId = parent.parentId
+    }
+
+    return chain
+  }
+
+  const structurePath = (node: AcademicStructureNode) => getNodeChain(node).map((item) => item.label).join(' › ')
+
+  const rootIdsWithSpecializations = new Set(
+    activeNodes
+      .filter((node) => node.kind === 'option' || node.kind === 'filiere')
+      .map((node) => getNodeChain(node))
+      .filter((chain) => chain.every((item) => item.isActive))
+      .map((chain) => chain[0]?.id)
+      .filter((id): id is string => Boolean(id)),
+  )
+
+  const classLevelNodes = activeNodes
+    .filter((node) => {
+      if (node.kind !== 'niveau') return false
+      if (activeNodes.some((child) => child.parentId === node.id)) return false
+
+      const chain = getNodeChain(node)
+      if (!chain.every((item) => item.isActive)) return false
+      const belongsToSpecialization = chain.some((item) => item.kind === 'option' || item.kind === 'filiere')
+      const rootId = chain[0]?.id
+
+      return belongsToSpecialization || !rootIdsWithSpecializations.has(rootId ?? '')
+    })
+    .sort((left, right) => {
+      const leftChain = getNodeChain(left)
+      const rightChain = getNodeChain(right)
+      const length = Math.min(leftChain.length, rightChain.length)
+
+      for (let index = 0; index < length; index += 1) {
+        const orderDifference = leftChain[index].position - rightChain[index].position
+        if (orderDifference !== 0) return orderDifference
+      }
+
+      return structurePath(left).localeCompare(structurePath(right), 'fr')
+    })
+
   useEffect(() => {
     if (yearInitialized || schoolYearOptions.length === 0) return
     setSchoolYearId(
@@ -40,20 +90,6 @@ export function CreateClassDialog({ schoolId, selectedSchoolYearId, onOpenChange
   useEffect(() => {
     setNodeId('')
   }, [schoolYearId])
-
-  const structurePath = (node: AcademicStructureNode) => {
-    const labels = [node.label]
-    let parentId = node.parentId
-    let depth = 0
-    while (parentId && depth < nodes.length) {
-      const parent = nodes.find((item) => item.id === parentId)
-      if (!parent) break
-      labels.unshift(parent.label)
-      parentId = parent.parentId
-      depth += 1
-    }
-    return labels.join(' › ')
-  }
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
@@ -98,13 +134,13 @@ export function CreateClassDialog({ schoolId, selectedSchoolYearId, onOpenChange
             </div>
             <div className="flex flex-col gap-2">
               <Label>Rattachement pédagogique</Label>
-              <Select value={nodeId} onValueChange={(value) => setNodeId(value ?? '')} disabled={!schoolYearId || activeNodes.length === 0}>
-                <SelectTrigger className="w-full"><SelectValue placeholder="Choisir un niveau, une section, une option…" /></SelectTrigger>
+              <Select value={nodeId} onValueChange={(value) => setNodeId(value ?? '')} disabled={!schoolYearId || classLevelNodes.length === 0}>
+                <SelectTrigger className="w-full"><SelectValue placeholder="Choisir un niveau de classe…" /></SelectTrigger>
                 <SelectContent>
-                  {activeNodes.map((node) => <SelectItem key={node.id} value={node.id}>{structurePath(node)}</SelectItem>)}
+                  {classLevelNodes.map((node) => <SelectItem key={node.id} value={node.id}>{structurePath(node)}</SelectItem>)}
                 </SelectContent>
               </Select>
-              {!structure.isLoading && schoolYearId && activeNodes.length === 0 && <p className="text-xs text-muted-foreground">Aucun élément actif. Ajoutez d’abord un cycle, niveau, section, option ou filière dans les paramètres.</p>}
+              {!structure.isLoading && schoolYearId && classLevelNodes.length === 0 && <p className="text-xs text-muted-foreground">Aucun niveau de classe actif n’est configuré. Ajoutez ou complétez les niveaux dans les paramètres pédagogiques.</p>}
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="flex flex-col gap-2">

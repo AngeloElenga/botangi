@@ -160,6 +160,13 @@ interface ApiAcademicStructureResponse {
   data: ApiAcademicStructureNode
 }
 
+interface ApiAcademicStructureTemplateCompletionResponse {
+  data: {
+    created_count: number
+    template_available: boolean
+  }
+}
+
 interface ApiEstablishmentResponse {
   data: ApiEstablishment
 }
@@ -397,6 +404,20 @@ export const tenancyService = {
         if (!schoolYear) throw new Error('Année scolaire introuvable.')
         return db.academicStructureNodes.filter((node) => node.schoolYearId === schoolYearId)
       },
+    ),
+
+  completeAcademicStructureTemplate: (establishmentId: string, schoolYearId: string) =>
+    run(
+      async () => {
+        const response = await apiClient.post<ApiAcademicStructureTemplateCompletionResponse>(
+          `/v1/establishments/${establishmentId}/school-years/${schoolYearId}/structure/complete-template`,
+        )
+        return {
+          createdCount: response.data.created_count,
+          templateAvailable: response.data.template_available,
+        }
+      },
+      () => ({ createdCount: 0, templateAvailable: false }),
     ),
 
   createAcademicStructureNode: (input: { establishmentId: string; schoolYearId: string; parentId: string | null; kind: AcademicStructureKind; label: string; position: number }) =>

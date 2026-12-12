@@ -15,7 +15,12 @@ class ClassroomControllerTest extends PlatformApiTestCase
     {
         $establishment = Establishment::factory()->create();
         $schoolYear = SchoolYear::factory()->for($establishment)->create();
+        $cycle = AcademicStructureNode::factory()->for($schoolYear)->create([
+            'kind' => 'cycle',
+            'label' => 'Cycle primaire',
+        ]);
         $node = AcademicStructureNode::factory()->for($schoolYear)->create([
+            'parent_id' => $cycle->id,
             'kind' => 'niveau',
             'label' => 'Première',
         ]);
@@ -30,7 +35,7 @@ class ClassroomControllerTest extends PlatformApiTestCase
             ->assertCreated()
             ->assertJsonPath('data.name', 'Première A')
             ->assertJsonPath('data.capacity', 45)
-            ->assertJsonPath('data.structure_label', 'Première');
+            ->assertJsonPath('data.structure_label', 'Cycle primaire > Première');
 
         $this->assertDatabaseHas('classrooms', [
             'establishment_id' => $establishment->id,
@@ -45,7 +50,9 @@ class ClassroomControllerTest extends PlatformApiTestCase
     {
         $establishment = Establishment::factory()->create();
         $schoolYear = SchoolYear::factory()->for($establishment)->create();
-        $node = AcademicStructureNode::factory()->for($schoolYear)->create();
+        $node = AcademicStructureNode::factory()->for($schoolYear)->create([
+            'kind' => 'niveau',
+        ]);
         Classroom::factory()->create([
             'establishment_id' => $establishment->id,
             'school_year_id' => $schoolYear->id,
@@ -109,6 +116,81 @@ class ClassroomControllerTest extends PlatformApiTestCase
             'school_year_id' => $schoolYear->id,
             'academic_structure_node_id' => $node->id,
             'name' => 'Première A',
+            'capacity' => 45,
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['academic_structure_node_id']);
+
+        $this->assertDatabaseCount('classrooms', 0);
+    }
+
+    public function test_refuse_de_rattacher_une_classe_a_un_cycle_parent_avec_422(): void
+    {
+        $establishment = Establishment::factory()->create();
+        $schoolYear = SchoolYear::factory()->for($establishment)->create();
+        $cycle = AcademicStructureNode::factory()->for($schoolYear)->create([
+            'kind' => 'cycle',
+            'label' => 'Humanités générales',
+        ]);
+        $this->connecterAdministrateurAvec('settings.manage');
+
+        $this->postJson("/api/v1/establishments/{$establishment->id}/classes", [
+            'school_year_id' => $schoolYear->id,
+            'academic_structure_node_id' => $cycle->id,
+            'name' => 'Classe erronée',
+            'capacity' => 45,
+        ])
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.academic_structure_node_id.0', 'Choisissez un niveau de classe actif sans sous-élément, rattaché à des éléments parents actifs.');
+
+        $this->assertDatabaseCount('classrooms', 0);
+    }
+
+    public function test_refuse_de_rattacher_une_classe_a_un_niveau_qui_contient_des_sous_elements(): void
+    {
+        $establishment = Establishment::factory()->create();
+        $schoolYear = SchoolYear::factory()->for($establishment)->create();
+        $level = AcademicStructureNode::factory()->for($schoolYear)->create([
+            'kind' => 'niveau',
+            'label' => '1re année',
+        ]);
+        AcademicStructureNode::factory()->for($schoolYear)->create([
+            'parent_id' => $level->id,
+            'kind' => 'option',
+            'label' => 'Option imbriquée',
+        ]);
+        $this->connecterAdministrateurAvec('settings.manage');
+
+        $this->postJson("/api/v1/establishments/{$establishment->id}/classes", [
+            'school_year_id' => $schoolYear->id,
+            'academic_structure_node_id' => $level->id,
+            'name' => 'Classe erronée',
+            'capacity' => 45,
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['academic_structure_node_id']);
+
+        $this->assertDatabaseCount('classrooms', 0);
+    }
+
+    public function test_refuse_de_rattacher_une_classe_si_un_parent_est_desactive(): void
+    {
+        $establishment = Establishment::factory()->create();
+        $schoolYear = SchoolYear::factory()->for($establishment)->create();
+        $cycle = AcademicStructureNode::factory()->for($schoolYear)->create([
+            'kind' => 'cycle',
+            'is_active' => false,
+        ]);
+        $level = AcademicStructureNode::factory()->for($schoolYear)->create([
+            'parent_id' => $cycle->id,
+            'kind' => 'niveau',
+        ]);
+        $this->connecterAdministrateurAvec('settings.manage');
+
+        $this->postJson("/api/v1/establishments/{$establishment->id}/classes", [
+            'school_year_id' => $schoolYear->id,
+            'academic_structure_node_id' => $level->id,
+            'name' => 'Classe avec parent inactif',
             'capacity' => 45,
         ])
             ->assertUnprocessable()

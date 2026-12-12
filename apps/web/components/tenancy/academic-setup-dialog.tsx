@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import useSWR from 'swr'
+import { toast } from 'sonner'
 import { Plus } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -10,6 +11,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { tenancyService, type EstablishmentSummary } from '@/features/tenancy/service'
+import { IS_DEMO } from '@/lib/config/env'
 import { useAction } from '@/lib/hooks/use-school'
 import type { AcademicStructureKind, AcademicStructureNode } from '@/types/domain'
 const ACADEMIC_KIND_LABELS: Record<AcademicStructureKind, string> = {
@@ -33,6 +35,7 @@ export function AcademicSetupDialog({
   const { exec: createYear, pending: creatingYear } = useAction()
   const { exec: updateYear, pending: updatingYear } = useAction()
   const { exec: createNode, pending: creatingNode } = useAction()
+  const { exec: completeTemplate, pending: completingTemplate } = useAction()
   const [yearLabel, setYearLabel] = useState('')
   const [yearStartDate, setYearStartDate] = useState('')
   const [yearEndDate, setYearEndDate] = useState('')
@@ -86,6 +89,25 @@ export function AcademicSetupDialog({
       () => tenancyService.setSchoolYearCurrent(establishment.id, selectedYear.id, !selectedYear.isCurrent),
       { success: selectedYear.isCurrent ? 'Année scolaire désactivée.' : 'Année scolaire définie comme active.', revalidate: ['school-years'] },
     )
+  }
+
+  const completeStarterTemplate = async () => {
+    if (!schoolYearId || !establishment.profile) return
+
+    const result = await completeTemplate(
+      () => tenancyService.completeAcademicStructureTemplate(establishment.id, schoolYearId),
+      { revalidate: ['academic-structure'] },
+    )
+
+    if (!result) return
+    if (!result.templateAvailable) {
+      toast.info('Botangi ne propose pas encore de modèle automatique pour ce type. Configurez sa structure manuellement.')
+      return
+    }
+
+    toast.success(result.createdCount > 0
+      ? `${result.createdCount} éléments manquants ajoutés au modèle de départ.`
+      : 'Le modèle de départ est déjà complet.')
   }
 
   const submitNode = async (event: React.FormEvent) => {
@@ -175,10 +197,18 @@ export function AcademicSetupDialog({
 
         {schoolYearId && (
           <section className="flex flex-col gap-3 rounded-lg border p-3">
-            <div>
-              <h3 className="font-medium">Structure pédagogique</h3>
-              <p className="text-xs text-muted-foreground">Chaque élément peut être placé sous un parent de la même année.</p>
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+              <div>
+                <h3 className="font-medium">Structure pédagogique</h3>
+                <p className="text-xs text-muted-foreground">Chaque élément peut être placé sous un parent de la même année.</p>
+              </div>
+              {!IS_DEMO && (
+                <Button type="button" variant="outline" size="sm" disabled={completingTemplate || !establishment.profile} onClick={() => void completeStarterTemplate()}>
+                  {completingTemplate ? 'Complétion…' : 'Compléter le modèle Botangi'}
+                </Button>
+              )}
             </div>
+            {!IS_DEMO && <p className="text-xs text-muted-foreground">Cette action ajoute les éléments manquants du profil choisi sans supprimer les éléments déjà configurés.</p>}
             <form onSubmit={submitNode} className="grid gap-3 sm:grid-cols-2">
               <div className="flex flex-col gap-2">
                 <Label>Type d’élément</Label>

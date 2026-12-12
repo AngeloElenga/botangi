@@ -7,6 +7,7 @@ use App\Http\Resources\Api\V1\Platform\ClassroomResource;
 use App\Models\AcademicStructureNode;
 use App\Models\Classroom;
 use App\Models\Establishment;
+use App\Models\SchoolYear;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -33,7 +34,7 @@ class ClassroomController extends Controller
 
         return ClassroomResource::collection(
             $schoolYear->classrooms()
-                ->with('academicStructureNode')
+                ->with('academicStructureNode.parent.parent.parent')
                 ->withCount(['studentEnrollments as student_count' => function (Builder $query): void {
                     $query->where('is_current', true)
                         ->whereHas('student', fn (Builder $studentQuery) => $studentQuery->where('status', 'actif'));
@@ -66,6 +67,16 @@ class ClassroomController extends Controller
             ]);
         }
 
+        if (
+            $structureNode->kind !== 'niveau'
+            || $structureNode->children()->where('school_year_id', $schoolYear->id)->where('is_active', true)->exists()
+            || ! $this->hasOnlyActiveAncestors($schoolYear, $structureNode)
+        ) {
+            throw ValidationException::withMessages([
+                'academic_structure_node_id' => ['Choisissez un niveau de classe actif sans sous-élément, rattaché à des éléments parents actifs.'],
+            ]);
+        }
+
         $name = trim($validated['name']);
         $duplicateNameExists = $schoolYear->classrooms()
             ->where('academic_structure_node_id', $structureNode->id)
@@ -86,8 +97,31 @@ class ClassroomController extends Controller
             'capacity' => $validated['capacity'],
         ]);
 
-        return (new ClassroomResource($classroom->load('academicStructureNode')))
+        return (new ClassroomResource($classroom->load('academicStructureNode.parent.parent.parent')))
             ->response()
             ->setStatusCode(Response::HTTP_CREATED);
+    }
+
+    private function hasOnlyActiveAncestors(SchoolYear $schoolYear, AcademicStructureNode $node): bool
+    {
+        $parentId = $node->parent_id;
+        $visitedParentIds = [];
+
+        while ($parentId !== null) {
+            if (isset($visitedParentIds[$parentId])) {
+                return false;
+            }
+
+            $visitedParentIds[$parentId] = true;
+            $parent = $schoolYear->structureNodes()->whereKey($parentId)->first();
+
+            if (! $parent instanceof AcademicStructureNode || ! $parent->is_active) {
+                return false;
+            }
+
+            $parentId = $parent->parent_id;
+        }
+
+        return true;
     }
 }

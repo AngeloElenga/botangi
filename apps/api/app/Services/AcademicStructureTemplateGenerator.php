@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\AcademicStructureNode;
 use App\Models\EstablishmentProfile;
 use App\Models\SchoolYear;
 use Illuminate\Support\Str;
@@ -9,7 +10,7 @@ use Illuminate\Support\Str;
 class AcademicStructureTemplateGenerator
 {
     /**
-     * @var array<string, list<array{label: string, levels: list<string>}>>
+     * @var array<string, list<array{label: string, levels?: list<string>, branches?: list<array<string, mixed>>}>>
      */
     private const TEMPLATES = [
         'primaire' => [
@@ -25,13 +26,54 @@ class AcademicStructureTemplateGenerator
             ],
             [
                 'label' => 'Humanités générales',
-                'levels' => ['1re année', '2e année', '3e année', '4e année'],
+                'branches' => [
+                    [
+                        'kind' => 'section',
+                        'label' => 'Scientifique',
+                        'position' => 0,
+                        'children' => [
+                            [
+                                'kind' => 'option',
+                                'label' => 'Biologie-Chimie',
+                                'position' => 0,
+                                'levels' => ['1re année', '2e année', '3e année', '4e année'],
+                            ],
+                        ],
+                    ],
+                    [
+                        'kind' => 'section',
+                        'label' => 'Pédagogique',
+                        'position' => 1,
+                        'children' => [
+                            [
+                                'kind' => 'option',
+                                'label' => 'Pédagogie générale',
+                                'position' => 0,
+                                'levels' => ['1re année', '2e année', '3e année', '4e année'],
+                            ],
+                        ],
+                    ],
+                ],
             ],
         ],
         'itm_a2' => [
             [
-                'label' => 'Humanités techniques — A2',
-                'levels' => ['1re A2', '2e A2', '3e A2', '4e A2'],
+                'label' => 'Humanités techniques (ITM)',
+                'branches' => [
+                    [
+                        'kind' => 'section',
+                        'label' => 'Sciences de Santé',
+                        'position' => 0,
+                        'children' => [
+                            [
+                                'kind' => 'filiere',
+                                'label' => 'Sciences Infirmières',
+                                'position' => 0,
+                                'levels' => ['1re année (A2)', '2e année (A2)', '3e année (A2)', '4e année (A2)'],
+                            ],
+                        ],
+                    ],
+                ],
             ],
         ],
     ];
@@ -42,39 +84,122 @@ class AcademicStructureTemplateGenerator
             return 0;
         }
 
-        $templateKeys = $this->templateKeysFor($profile->school_type);
+        return $this->generateTemplate($schoolYear, $profile);
+    }
 
-        if ($templateKeys === []) {
+    /**
+     * Append missing starter nodes without deleting or changing the establishment's current structure.
+     */
+    public function completeFor(SchoolYear $schoolYear, ?EstablishmentProfile $profile): int
+    {
+        if ($profile === null) {
             return 0;
         }
 
+        return $this->generateTemplate($schoolYear, $profile);
+    }
+
+    public function hasTemplateFor(?EstablishmentProfile $profile): bool
+    {
+        return $profile !== null && $this->templateKeysFor($profile->school_type) !== [];
+    }
+
+    private function generateTemplate(SchoolYear $schoolYear, EstablishmentProfile $profile): int
+    {
+        $templateKeys = $this->templateKeysFor($profile->school_type);
         $createdCount = 0;
 
         foreach ($templateKeys as $templateKey) {
             foreach (self::TEMPLATES[$templateKey] as $cyclePosition => $cycleTemplate) {
-                $cycle = $schoolYear->structureNodes()->create([
-                    'parent_id' => null,
-                    'kind' => 'cycle',
-                    'label' => $cycleTemplate['label'],
-                    'position' => $cyclePosition,
-                    'is_active' => true,
-                ]);
-                $createdCount++;
+                [$cycle, $wasCreated] = $this->ensureNode(
+                    $schoolYear,
+                    null,
+                    'cycle',
+                    $cycleTemplate['label'],
+                    $cyclePosition,
+                );
+                $createdCount += (int) $wasCreated;
 
-                foreach ($cycleTemplate['levels'] as $levelPosition => $levelLabel) {
-                    $schoolYear->structureNodes()->create([
-                        'parent_id' => $cycle->id,
-                        'kind' => 'niveau',
-                        'label' => $levelLabel,
-                        'position' => $levelPosition,
-                        'is_active' => true,
-                    ]);
-                    $createdCount++;
+                foreach ($cycleTemplate['levels'] ?? [] as $levelPosition => $levelLabel) {
+                    [, $wasCreated] = $this->ensureNode(
+                        $schoolYear,
+                        $cycle->id,
+                        'niveau',
+                        $levelLabel,
+                        $levelPosition,
+                    );
+                    $createdCount += (int) $wasCreated;
+                }
+
+                foreach ($cycleTemplate['branches'] ?? [] as $branch) {
+                    $createdCount += $this->createBranch($schoolYear, $cycle->id, $branch);
                 }
             }
         }
 
         return $createdCount;
+    }
+
+    /**
+     * @param  array{kind: string, label: string, position: int, levels?: list<string>, children?: list<array<string, mixed>>}  $branch
+     */
+    private function createBranch(SchoolYear $schoolYear, int $parentId, array $branch): int
+    {
+        [$node, $wasCreated] = $this->ensureNode(
+            $schoolYear,
+            $parentId,
+            $branch['kind'],
+            $branch['label'],
+            $branch['position'],
+        );
+        $createdCount = (int) $wasCreated;
+
+        foreach ($branch['levels'] ?? [] as $levelPosition => $levelLabel) {
+            [, $levelWasCreated] = $this->ensureNode(
+                $schoolYear,
+                $node->id,
+                'niveau',
+                $levelLabel,
+                $levelPosition,
+            );
+            $createdCount += (int) $levelWasCreated;
+        }
+
+        foreach ($branch['children'] ?? [] as $child) {
+            $createdCount += $this->createBranch($schoolYear, $node->id, $child);
+        }
+
+        return $createdCount;
+    }
+
+    /** @return array{AcademicStructureNode, bool} */
+    private function ensureNode(
+        SchoolYear $schoolYear,
+        ?int $parentId,
+        string $kind,
+        string $label,
+        int $position,
+    ): array {
+        $node = $schoolYear->structureNodes()
+            ->where('parent_id', $parentId)
+            ->where('kind', $kind)
+            ->whereRaw('LOWER(label) = ?', [mb_strtolower($label)])
+            ->first();
+
+        if ($node instanceof AcademicStructureNode) {
+            return [$node, false];
+        }
+
+        return [
+            $schoolYear->structureNodes()->create([
+                'parent_id' => $parentId,
+                'kind' => $kind,
+                'label' => $label,
+                'position' => $position,
+                'is_active' => true,
+            ]),
+            true,
+        ];
     }
 
     /** @return list<string> */

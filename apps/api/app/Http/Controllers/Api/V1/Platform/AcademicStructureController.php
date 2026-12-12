@@ -7,9 +7,11 @@ use App\Http\Resources\Api\V1\Platform\AcademicStructureNodeResource;
 use App\Models\AcademicStructureNode;
 use App\Models\Establishment;
 use App\Models\SchoolYear;
+use App\Services\AcademicStructureTemplateGenerator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
@@ -26,6 +28,34 @@ class AcademicStructureController extends Controller
             ->get();
 
         return AcademicStructureNodeResource::collection($nodes);
+    }
+
+    public function completeTemplate(
+        Establishment $establishment,
+        SchoolYear $schoolYear,
+        AcademicStructureTemplateGenerator $templateGenerator,
+    ): JsonResponse {
+        abort_unless((string) $schoolYear->establishment_id === (string) $establishment->id, Response::HTTP_NOT_FOUND);
+
+        [$createdCount, $templateAvailable] = DB::transaction(function () use ($establishment, $schoolYear, $templateGenerator): array {
+            $lockedSchoolYear = $establishment->schoolYears()
+                ->whereKey($schoolYear->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $profile = $establishment->schoolProfiles()->latest('id')->first();
+
+            return [
+                $templateGenerator->completeFor($lockedSchoolYear, $profile),
+                $templateGenerator->hasTemplateFor($profile),
+            ];
+        });
+
+        return response()->json([
+            'data' => [
+                'created_count' => $createdCount,
+                'template_available' => $templateAvailable,
+            ],
+        ]);
     }
 
     /**
