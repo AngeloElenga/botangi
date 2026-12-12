@@ -201,10 +201,10 @@ function ConfigureProfileDialog({
 
   return (
     <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent className="sm:max-w-lg">
         <form onSubmit={submit} className="flex flex-col gap-4">
           <DialogHeader>
-            <DialogTitle>Profil de {establishment.name}</DialogTitle>
+            <DialogTitle className="leading-snug">Profil de {establishment.name}</DialogTitle>
             <DialogDescription>
               Choisissez le type d’établissement et son statut administratif.
             </DialogDescription>

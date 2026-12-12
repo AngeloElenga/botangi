@@ -1,8 +1,7 @@
 'use client'
 
 import { Suspense, useState } from 'react'
-import Link from 'next/link'
-import { useSearchParams } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { Loader2 } from 'lucide-react'
 import { AuthLayout } from '@/components/auth/auth-layout'
 import { Button } from '@/components/ui/button'
@@ -12,11 +11,11 @@ import { authService } from '@/lib/auth/auth-service'
 
 function ResetForm() {
   const params = useSearchParams()
+  const router = useRouter()
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
-  const [done, setDone] = useState(false)
   const token = params.get('token') ?? ''
   const email = params.get('email') ?? ''
 
@@ -28,21 +27,13 @@ function ResetForm() {
     setError(null)
     try {
       await authService.resetPassword({ token, email, password })
-      setDone(true)
+      router.replace('/login?passwordReset=success')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Réinitialisation impossible.')
     } finally {
       setPending(false)
     }
   }
-
-  if (done)
-    return (
-      <div className="flex flex-col gap-4">
-        <p className="text-sm">Votre mot de passe a été mis à jour.</p>
-        <Button nativeButton={false} render={<Link href="/login" />}>Se connecter</Button>
-      </div>
-    )
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-4" noValidate>

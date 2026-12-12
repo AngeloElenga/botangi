@@ -27,6 +27,7 @@ export function LoginForm() {
   const [show, setShow] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
+  const passwordReset = params.get('passwordReset') === 'success'
 
   useEffect(() => {
     if (status === 'authenticated') router.replace(params.get('next') || defaultHref)
@@ -53,6 +54,11 @@ export function LoginForm() {
 
   return (
     <div className="flex flex-col gap-6">
+      {passwordReset && (
+        <p role="status" className="rounded-md border border-success/30 bg-success/10 px-3 py-2 text-sm text-success">
+          Votre mot de passe a été réinitialisé. Vous pouvez maintenant vous connecter.
+        </p>
+      )}
       <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
         <div className="flex flex-col gap-2">
           <Label htmlFor="email">Adresse e-mail</Label>
