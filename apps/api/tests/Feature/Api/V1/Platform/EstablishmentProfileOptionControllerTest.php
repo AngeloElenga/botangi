@@ -4,20 +4,13 @@ namespace Tests\Feature\Api\V1\Platform;
 
 use App\Models\EstablishmentProfileOption;
 use App\Models\Organization;
-use App\Models\Permission;
-use App\Models\Role;
-use App\Models\User;
-use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
-use Tests\TestCase;
 
-class EstablishmentProfileOptionControllerTest extends TestCase
+class EstablishmentProfileOptionControllerTest extends PlatformApiTestCase
 {
-    use LazilyRefreshDatabase;
-
     public function test_cree_une_option_personnalisee_en_nettoyant_les_espaces(): void
     {
         $organization = Organization::factory()->create();
-        $this->connecterAdministrateurPlateforme();
+        $this->connecterAdministrateurAvec('platform.organizations.manage');
 
         $response = $this->postJson('/api/v1/platform/establishment-profile-options', [
             'organization_id' => $organization->id,
@@ -48,7 +41,7 @@ class EstablishmentProfileOptionControllerTest extends TestCase
             'field' => EstablishmentProfileOption::SCHOOL_TYPE,
             'label' => 'Complexe scolaire',
         ]);
-        $this->connecterAdministrateurPlateforme();
+        $this->connecterAdministrateurAvec('platform.organizations.manage');
 
         $this->postJson('/api/v1/platform/establishment-profile-options', [
             'organization_id' => $organization->id,
@@ -70,7 +63,7 @@ class EstablishmentProfileOptionControllerTest extends TestCase
             'field' => EstablishmentProfileOption::SCHOOL_TYPE,
             'label' => 'École technique',
         ]);
-        $this->connecterAdministrateurPlateforme();
+        $this->connecterAdministrateurAvec('platform.organizations.manage');
 
         $response = $this->postJson('/api/v1/platform/establishment-profile-options', [
             'organization_id' => $secondOrganization->id,
@@ -89,7 +82,7 @@ class EstablishmentProfileOptionControllerTest extends TestCase
     public function test_desactive_une_option_sans_la_supprimer(): void
     {
         $option = EstablishmentProfileOption::factory()->create();
-        $this->connecterAdministrateurPlateforme();
+        $this->connecterAdministrateurAvec('platform.organizations.manage');
 
         $response = $this->patchJson(
             "/api/v1/platform/establishment-profile-options/{$option->id}",
@@ -110,7 +103,7 @@ class EstablishmentProfileOptionControllerTest extends TestCase
 
     public function test_refuse_un_champ_de_profil_inconnu_avec_422(): void
     {
-        $this->connecterAdministrateurPlateforme();
+        $this->connecterAdministrateurAvec('platform.organizations.manage');
 
         $this->postJson('/api/v1/platform/establishment-profile-options', [
             'field' => 'filiere',
@@ -134,22 +127,5 @@ class EstablishmentProfileOptionControllerTest extends TestCase
             'id' => $option->id,
             'is_active' => true,
         ]);
-    }
-
-    private function connecterAdministrateurPlateforme(): void
-    {
-        $user = User::factory()->create(['is_active' => true]);
-        $role = Role::factory()->create(['scope' => Role::SCOPE_PLATFORM]);
-        $permission = Permission::factory()->create([
-            'code' => 'platform.organizations.manage',
-        ]);
-
-        $role->permissions()->attach($permission);
-        $user->platformRoles()->attach($role, [
-            'valid_from' => now()->subMinute(),
-            'valid_until' => null,
-            'revoked_at' => null,
-        ]);
-        $this->actingAs($user, 'sanctum');
     }
 }

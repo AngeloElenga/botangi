@@ -3,17 +3,11 @@
 namespace Tests\Feature\Api\V1\Platform;
 
 use App\Models\Establishment;
-use App\Models\Permission;
-use App\Models\Role;
 use App\Models\SchoolYear;
 use App\Models\User;
-use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
-use Tests\TestCase;
 
-class SchoolYearControllerTest extends TestCase
+class SchoolYearControllerTest extends PlatformApiTestCase
 {
-    use LazilyRefreshDatabase;
-
     public function test_cree_une_annee_courante_et_archive_la_precedente(): void
     {
         $establishment = Establishment::factory()->create();
@@ -116,20 +110,5 @@ class SchoolYearControllerTest extends TestCase
             'establishment_id' => $establishment->id,
             'label' => '2026-2027',
         ]);
-    }
-
-    private function connecterAdministrateurAvec(string $permissionCode): void
-    {
-        $user = User::factory()->create(['is_active' => true]);
-        $role = Role::factory()->create(['scope' => Role::SCOPE_PLATFORM]);
-        $permission = Permission::factory()->create(['code' => $permissionCode]);
-
-        $role->permissions()->attach($permission);
-        $user->platformRoles()->attach($role, [
-            'valid_from' => now()->subMinute(),
-            'valid_until' => null,
-            'revoked_at' => null,
-        ]);
-        $this->actingAs($user, 'sanctum');
     }
 }
