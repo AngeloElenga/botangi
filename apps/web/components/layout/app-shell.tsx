@@ -26,7 +26,7 @@ export function AppShell({ space, children }: { space: Space; children: React.Re
       {allowed && <AppSidebar space={space} />}
       <SidebarInset>
         <Topbar space={space} />
-        <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 p-4 md:p-6">
+        <main className="mx-auto flex w-full min-w-0 max-w-7xl flex-1 flex-col gap-6 p-4 md:p-6">
           {!allowed ? (
             <ForbiddenState message="Votre compte n'a pas accès à cet espace." />
           ) : space === 'school' && !activeSchool ? (
