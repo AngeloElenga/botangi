@@ -153,6 +153,7 @@ export function AcademicSetupDialog({
             <div className="flex flex-col gap-2 sm:col-span-2">
               <Label htmlFor="school-year-label">Ajouter une année scolaire</Label>
               <Input id="school-year-label" required maxLength={64} placeholder="Ex. 2026–2027" value={yearLabel} onChange={(event) => setYearLabel(event.target.value)} />
+              <p className="text-xs text-muted-foreground">Botangi propose les niveaux de base reconnus pour le profil de l’établissement. Les filières, options et cours restent configurables pour cette école et cette année.</p>
             </div>
             <div className="flex flex-col gap-2">
               <Label htmlFor="school-year-start">Date de début (facultative)</Label>
@@ -215,7 +216,7 @@ export function AcademicSetupDialog({
               </div>
             </form>
             {structure.isLoading && <p className="text-sm text-muted-foreground">Chargement de la structure…</p>}
-            {!structure.isLoading && nodes.length === 0 && <p className="text-sm text-muted-foreground">Aucun élément défini pour cette année.</p>}
+            {!structure.isLoading && nodes.length === 0 && <p className="text-sm text-muted-foreground">Aucun modèle de départ n’est défini pour ce profil. Ajoutez les cycles, niveaux, sections, options ou filières de l’établissement.</p>}
             <div className="flex flex-col gap-2">{renderNodes(null)}</div>
           </section>
         )}

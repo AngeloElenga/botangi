@@ -7,15 +7,17 @@ use App\Http\Resources\Api\V1\Platform\EstablishmentProfileResource;
 use App\Models\Establishment;
 use App\Models\EstablishmentProfile;
 use App\Models\EstablishmentProfileOption;
+use App\Services\AcademicStructureTemplateGenerator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\Response;
 
 class EstablishmentProfileController extends Controller
 {
-    public function store(Request $request): JsonResponse
+    public function store(Request $request, AcademicStructureTemplateGenerator $templateGenerator): JsonResponse
     {
         $validated = $request->validate([
             'establishment_id' => ['required', 'integer', 'exists:establishments,id'],
@@ -53,18 +55,41 @@ class EstablishmentProfileController extends Controller
                 Rule::in(array_keys(EstablishmentProfile::MANAGEMENT_NETWORKS)),
             ],
         ]);
-        $wasCreated = $profile === null;
         $profileData = [
             'school_type' => $validated['school_type'],
             'administrative_status' => $validated['administrative_status'] ?? null,
             'management_network' => $validated['management_network'] ?? null,
         ];
 
-        if ($profile === null) {
-            $profile = $establishment->schoolProfiles()->create($profileData);
-        } else {
-            $profile->update($profileData);
-        }
+        [$profile, $wasCreated] = DB::transaction(function () use (
+            $establishment,
+            $profileData,
+            $templateGenerator,
+        ): array {
+            $lockedEstablishment = Establishment::query()
+                ->whereKey($establishment->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $currentProfile = $lockedEstablishment->schoolProfiles()->latest('id')->first();
+            $wasCreated = $currentProfile === null;
+
+            if ($currentProfile === null) {
+                $currentProfile = $lockedEstablishment->schoolProfiles()->create($profileData);
+            } else {
+                $currentProfile->update($profileData);
+            }
+
+            foreach (
+                $lockedEstablishment->schoolYears()
+                    ->where('is_current', true)
+                    ->lockForUpdate()
+                    ->get() as $schoolYear
+            ) {
+                $templateGenerator->generateFor($schoolYear, $currentProfile);
+            }
+
+            return [$currentProfile, $wasCreated];
+        });
 
         return (new EstablishmentProfileResource($profile))
             ->response()

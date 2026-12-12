@@ -206,7 +206,7 @@ function ConfigureProfileDialog({
           <DialogHeader>
             <DialogTitle className="leading-snug">Profil de {establishment.name}</DialogTitle>
             <DialogDescription>
-              Choisissez le type d’établissement et son statut administratif.
+              Choisissez le type d’établissement et son statut administratif. Botangi propose une structure lors de la création d’une année; si le profil est ajouté après coup, seule l’année active encore vide est préremplie.
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-2">

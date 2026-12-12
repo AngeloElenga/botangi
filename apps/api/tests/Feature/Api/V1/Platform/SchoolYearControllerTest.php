@@ -40,6 +40,106 @@ class SchoolYearControllerTest extends PlatformApiTestCase
         ]);
     }
 
+    public function test_genere_les_six_niveaux_primaires_a_la_creation_de_l_annee(): void
+    {
+        $establishment = Establishment::factory()->create();
+        $establishment->schoolProfiles()->create(['school_type' => 'Primaire']);
+        $this->connecterAdministrateurAvec('settings.manage');
+
+        $response = $this->postJson("/api/v1/establishments/{$establishment->id}/school-years", [
+            'label' => '2026-2027',
+        ])->assertCreated();
+
+        $schoolYearId = $response->json('data.id');
+
+        $this->assertDatabaseCount('academic_structure_nodes', 7);
+        $this->assertDatabaseHas('academic_structure_nodes', [
+            'school_year_id' => $schoolYearId,
+            'kind' => 'cycle',
+            'label' => 'Enseignement primaire',
+            'parent_id' => null,
+        ]);
+        $this->assertDatabaseHas('academic_structure_nodes', [
+            'school_year_id' => $schoolYearId,
+            'kind' => 'niveau',
+            'label' => '6e année',
+        ]);
+    }
+
+    public function test_genere_le_cteb_et_les_humanites_generales_pour_un_profil_secondaire_general(): void
+    {
+        $establishment = Establishment::factory()->create();
+        $establishment->schoolProfiles()->create(['school_type' => 'Secondaire général']);
+        $this->connecterAdministrateurAvec('settings.manage');
+
+        $response = $this->postJson("/api/v1/establishments/{$establishment->id}/school-years", [
+            'label' => '2026-2027',
+        ])->assertCreated();
+
+        $schoolYearId = $response->json('data.id');
+
+        $this->assertSame(8, SchoolYear::findOrFail($schoolYearId)->structureNodes()->count());
+        $this->assertDatabaseHas('academic_structure_nodes', [
+            'school_year_id' => $schoolYearId,
+            'label' => '7e année',
+        ]);
+        $this->assertDatabaseHas('academic_structure_nodes', [
+            'school_year_id' => $schoolYearId,
+            'label' => '4e année',
+        ]);
+    }
+
+    public function test_genere_quatre_niveaux_a2_sans_ajouter_le_cteb_pour_un_profil_itm(): void
+    {
+        $establishment = Establishment::factory()->create();
+        $establishment->schoolProfiles()->create(['school_type' => 'Institut technique médical (ITM)']);
+        $this->connecterAdministrateurAvec('settings.manage');
+
+        $response = $this->postJson("/api/v1/establishments/{$establishment->id}/school-years", [
+            'label' => '2026-2027',
+        ])->assertCreated();
+
+        $schoolYearId = $response->json('data.id');
+
+        $this->assertSame(5, SchoolYear::findOrFail($schoolYearId)->structureNodes()->count());
+        $this->assertDatabaseHas('academic_structure_nodes', [
+            'school_year_id' => $schoolYearId,
+            'label' => '4e A2',
+        ]);
+        $this->assertDatabaseMissing('academic_structure_nodes', [
+            'school_year_id' => $schoolYearId,
+            'label' => '7e année',
+        ]);
+    }
+
+    public function test_ne_devine_pas_les_niveaux_d_un_profil_technique_generique(): void
+    {
+        $establishment = Establishment::factory()->create();
+        $establishment->schoolProfiles()->create([
+            'school_type' => 'Secondaire technique et professionnel (ITM, ITI, ITP...)',
+        ]);
+        $this->connecterAdministrateurAvec('settings.manage');
+
+        $this->postJson("/api/v1/establishments/{$establishment->id}/school-years", [
+            'label' => '2026-2027',
+        ])->assertCreated();
+
+        $this->assertDatabaseCount('academic_structure_nodes', 0);
+    }
+
+    public function test_ne_genere_pas_de_niveaux_pour_un_type_personnalise_inconnu(): void
+    {
+        $establishment = Establishment::factory()->create();
+        $establishment->schoolProfiles()->create(['school_type' => 'Parcours expérimental propre à l’école']);
+        $this->connecterAdministrateurAvec('settings.manage');
+
+        $this->postJson("/api/v1/establishments/{$establishment->id}/school-years", [
+            'label' => '2026-2027',
+        ])->assertCreated();
+
+        $this->assertDatabaseCount('academic_structure_nodes', 0);
+    }
+
     public function test_refuse_une_periode_inversee_avec_422_sans_modifier_la_base(): void
     {
         $establishment = Establishment::factory()->create();

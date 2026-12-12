@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\Api\V1\Platform\SchoolYearResource;
 use App\Models\Establishment;
 use App\Models\SchoolYear;
+use App\Services\AcademicStructureTemplateGenerator;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -28,8 +29,11 @@ class SchoolYearController extends Controller
         );
     }
 
-    public function store(Request $request, Establishment $establishment): JsonResponse
-    {
+    public function store(
+        Request $request,
+        Establishment $establishment,
+        AcademicStructureTemplateGenerator $templateGenerator,
+    ): JsonResponse {
         $validated = $request->validate([
             'label' => [
                 'required',
@@ -45,7 +49,7 @@ class SchoolYearController extends Controller
         ]);
         $this->validateDateRange($validated['start_date'] ?? null, $validated['end_date'] ?? null);
 
-        $schoolYear = DB::transaction(function () use ($establishment, $validated): SchoolYear {
+        $schoolYear = DB::transaction(function () use ($establishment, $validated, $templateGenerator): SchoolYear {
             $lockedEstablishment = Establishment::query()
                 ->whereKey($establishment->id)
                 ->lockForUpdate()
@@ -56,12 +60,17 @@ class SchoolYearController extends Controller
                 $lockedEstablishment->schoolYears()->update(['is_current' => false]);
             }
 
-            return $lockedEstablishment->schoolYears()->create([
+            $schoolYear = $lockedEstablishment->schoolYears()->create([
                 'label' => trim($validated['label']),
                 'start_date' => $validated['start_date'] ?? null,
                 'end_date' => $validated['end_date'] ?? null,
                 'is_current' => $isCurrent,
             ]);
+
+            $profile = $lockedEstablishment->schoolProfiles()->latest('id')->first();
+            $templateGenerator->generateFor($schoolYear, $profile);
+
+            return $schoolYear;
         });
 
         return (new SchoolYearResource($schoolYear))
