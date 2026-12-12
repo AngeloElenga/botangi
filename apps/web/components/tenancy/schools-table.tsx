@@ -25,7 +25,7 @@ export function SchoolsTable({ organizationId, canManage, canSuspend }: { organi
   const { data, isLoading, error, mutate } = useSWR(['schools', organizationId ?? 'all'], () => tenancyService.schoolsWithMetrics(organizationId))
   const [creating, setCreating] = useState(false)
   const [suspending, setSuspending] = useState<SchoolWithMetrics | null>(null)
-  const { exec } = useAction()
+  const { exec, pending } = useAction()
 
   const columns: Column<SchoolWithMetrics>[] = [
     { id: 'name', header: 'Établissement', value: (r) => r.name, sortable: true, cell: (r) => <div className="flex flex-col"><span className="font-medium">{r.name}</span><span className="font-mono text-xs text-muted-foreground">{r.code} · {KIND[r.kind] ?? r.kind}</span></div> },
@@ -53,7 +53,7 @@ export function SchoolsTable({ organizationId, canManage, canSuspend }: { organi
                 {r.status === 'active' ? (
                   <DropdownMenuItem variant="destructive" onSelect={() => setSuspending(r)}>Suspendre</DropdownMenuItem>
                 ) : (
-                  <DropdownMenuItem onSelect={() => exec(() => tenancyService.setSchoolStatus(r.id, 'active'), { success: 'Établissement réactivé.', revalidate: ['schools'] })}>Réactiver</DropdownMenuItem>
+                  <DropdownMenuItem disabled={pending} onSelect={() => exec(() => tenancyService.setSchoolStatus(r.id, 'active'), { success: 'Établissement réactivé.', revalidate: ['schools'] })}>Réactiver</DropdownMenuItem>
                 )}
               </DropdownMenuContent>
             </DropdownMenu>
@@ -138,7 +138,7 @@ function CreateSchoolDialog({ open, onOpenChange, organizationId }: { open: bool
             <div className="flex flex-col gap-2"><Label htmlFor="s-phone">Téléphone</Label><Input id="s-phone" value={form.phone} onChange={set('phone')} /></div>
           </div>
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Annuler</Button>
+            <Button type="button" variant="outline" disabled={pending} onClick={() => onOpenChange(false)}>Annuler</Button>
             <Button type="submit" disabled={pending}>Créer</Button>
           </DialogFooter>
         </form>

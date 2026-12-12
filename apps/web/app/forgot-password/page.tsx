@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import Link from 'next/link'
 import { Loader2, MailCheck } from 'lucide-react'
 import { AuthLayout } from '@/components/auth/auth-layout'
@@ -13,11 +13,14 @@ export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('')
   const [sent, setSent] = useState(false)
   const [pending, setPending] = useState(false)
+  const pendingRef = useRef(false)
   const [error, setError] = useState<string | null>(null)
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (pendingRef.current) return
     if (!/^\S+@\S+\.\S+$/.test(email)) return setError('Adresse e-mail invalide.')
+    pendingRef.current = true
     setPending(true)
     setError(null)
     try {
@@ -26,6 +29,7 @@ export default function ForgotPasswordPage() {
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Envoi impossible.')
     } finally {
+      pendingRef.current = false
       setPending(false)
     }
   }

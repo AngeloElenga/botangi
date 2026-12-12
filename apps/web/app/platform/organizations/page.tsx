@@ -87,7 +87,7 @@ function CreateOrgDialog({ open, onOpenChange }: { open: boolean; onOpenChange: 
             />
           </div>
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Annuler</Button>
+            <Button type="button" variant="outline" disabled={pending} onClick={() => onOpenChange(false)}>Annuler</Button>
             <Button type="submit" disabled={pending}>Créer</Button>
           </DialogFooter>
         </form>

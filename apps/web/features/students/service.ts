@@ -290,7 +290,7 @@ export const studentsService = {
       },
     ),
 
-  create: (schoolId: string, input: StudentInput) =>
+  create: (schoolId: string, input: StudentInput, idempotencyKey: string) =>
     run(
       async () => {
         const response = await apiClient.post<ApiStudentResponse>(`/v1/establishments/${schoolId}/students`, {
@@ -311,7 +311,7 @@ export const studentsService = {
             email: input.guardian.email,
             relation: input.guardian.relation,
           },
-        })
+        }, { headers: { 'Idempotency-Key': idempotencyKey } })
         return mapApiStudent(response.data)
       },
       () => {

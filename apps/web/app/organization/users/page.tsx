@@ -83,7 +83,7 @@ function InviteDialog({ open, onOpenChange, organizationId }: { open: boolean; o
             </div>
           )}
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Annuler</Button>
+            <Button type="button" variant="outline" disabled={pending} onClick={() => onOpenChange(false)}>Annuler</Button>
             <Button type="submit" disabled={pending || !role || (role.scope === 'school' && !form.scopeId)}>Inviter</Button>
           </DialogFooter>
         </form>

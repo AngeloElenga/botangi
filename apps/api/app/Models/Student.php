@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['establishment_id', 'matricule', 'numero_officiel_etat', 'last_name', 'post_name', 'first_name', 'gender', 'birth_date', 'birth_place', 'address', 'status'])]
+#[Fillable(['establishment_id', 'matricule', 'registration_key', 'registration_fingerprint', 'numero_officiel_etat', 'last_name', 'post_name', 'first_name', 'gender', 'birth_date', 'birth_place', 'address', 'status'])]
 class Student extends Model
 {
     public const STATUSES = ['actif', 'suspendu', 'transfere', 'radie'];

@@ -164,7 +164,7 @@ function CreateEstablishmentDialog({ open, onOpenChange }: { open: boolean; onOp
             <p id="establishment-matricule-prefix-help" className="text-xs text-muted-foreground">3 ou 4 lettres. Botangi en suggère un à partir du nom; vous pouvez le modifier.</p>
           </div>
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Annuler</Button>
+            <Button type="button" variant="outline" disabled={pending} onClick={() => onOpenChange(false)}>Annuler</Button>
             <Button type="submit" disabled={pending || !organizationId || !/^[A-Z]{3,4}$/.test(matriculePrefix)}>Créer</Button>
           </DialogFooter>
         </form>
@@ -295,7 +295,7 @@ function ConfigureProfileDialog({
           )}
           {optionsLoading && <p className="text-xs text-muted-foreground">Chargement des choix…</p>}
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Annuler</Button>
+            <Button type="button" variant="outline" disabled={pending} onClick={() => onOpenChange(false)}>Annuler</Button>
             <Button type="submit" disabled={pending || optionsLoading || !schoolType.trim() || schoolTypeOptions.length === 0 || (requiresManagementNetwork && !managementNetwork)}>Enregistrer le profil</Button>
           </DialogFooter>
         </form>
@@ -395,7 +395,7 @@ function ManageProfileOptionsDialog({ open, onOpenChange }: { open: boolean; onO
           ))}
         </div>
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Fermer</Button>
+            <Button type="button" variant="outline" disabled={pending} onClick={() => onOpenChange(false)}>Fermer</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

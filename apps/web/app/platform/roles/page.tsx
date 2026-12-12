@@ -140,7 +140,7 @@ function AssignRoleDialog({ open, onOpenChange, roles }: { open: boolean; onOpen
             </Select>
           </div>
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Annuler</Button>
+            <Button type="button" variant="outline" disabled={pending} onClick={() => onOpenChange(false)}>Annuler</Button>
             <Button type="submit" disabled={pending || !form.roleId || !form.scopeId}>Enregistrer</Button>
           </DialogFooter>
         </form>

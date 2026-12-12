@@ -112,7 +112,7 @@ export function CreateClassDialog({ schoolId, selectedSchoolYearId, onOpenChange
   const canSubmit = Boolean(name.trim() && schoolYearId && nodeId && Number.isInteger(Number(capacity)) && Number(capacity) > 0)
 
   return (
-    <Dialog open onOpenChange={onOpenChange}>
+    <Dialog open onOpenChange={(open) => { if (open || !pending) onOpenChange(open) }}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Créer une classe</DialogTitle>
@@ -155,7 +155,7 @@ export function CreateClassDialog({ schoolId, selectedSchoolYearId, onOpenChange
           </form>
         )}
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Annuler</Button>
+          <Button type="button" variant="outline" disabled={pending} onClick={() => onOpenChange(false)}>Annuler</Button>
           {schoolYearOptions.length > 0 && <Button type="submit" form="create-class-form" disabled={!canSubmit || pending || structure.isLoading}>Créer la classe</Button>}
         </DialogFooter>
       </DialogContent>

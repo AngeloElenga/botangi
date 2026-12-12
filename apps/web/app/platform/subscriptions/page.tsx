@@ -18,7 +18,7 @@ type Row = Subscription & { schoolName: string; organizationName: string }
 export default function SubscriptionsPage() {
   const plans = useSWR(['plans'], () => tenancyService.plans())
   const subs = useSWR(['subscriptions'], () => tenancyService.subscriptions())
-  const { exec } = useAction()
+  const { exec, pending } = useAction()
 
   const columns: Column<Row>[] = [
     { id: 'school', header: 'Établissement', value: (r) => r.schoolName, sortable: true, cell: (r) => <div className="flex flex-col"><span className="font-medium">{r.schoolName}</span><span className="text-xs text-muted-foreground">{r.organizationName}</span></div> },
@@ -26,7 +26,7 @@ export default function SubscriptionsPage() {
       id: 'plan', header: 'Plan', value: (r) => plans.data?.find((p) => p.id === r.planId)?.name,
       cell: (r) => (
         <Select value={r.planId} onValueChange={(v) => exec(() => tenancyService.changePlan(r.id, v), { success: 'Plan modifié.', revalidate: ['subscriptions'] })}>
-          <SelectTrigger size="sm" className="w-40" aria-label={`Plan de ${r.schoolName}`}><SelectValue /></SelectTrigger>
+          <SelectTrigger size="sm" className="w-40" aria-label={`Plan de ${r.schoolName}`} disabled={pending}><SelectValue /></SelectTrigger>
           <SelectContent>{plans.data?.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}</SelectContent>
         </Select>
       ),

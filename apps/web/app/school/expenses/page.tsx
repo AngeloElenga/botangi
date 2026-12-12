@@ -80,7 +80,7 @@ function CreateDialog({ onClose }: { onClose: () => void }) {
     if (ok) onClose()
   }
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
+    <Dialog open onOpenChange={(open) => { if (!open && !pending) onClose() }}>
       <DialogContent>
         <DialogHeader><DialogTitle>Nouvelle dépense</DialogTitle><DialogDescription>Joignez la pièce justificative (facture, bon) si disponible.</DialogDescription></DialogHeader>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -113,7 +113,7 @@ function ExpenseDialog({ expense: e, onClose }: { expense: ExpenseRow; onClose: 
   const payValue = Number(payAmount)
 
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
+    <Dialog open onOpenChange={(open) => { if (!open && !pending) onClose() }}>
       <DialogContent className="max-h-[90vh] overflow-y-auto">
         <DialogHeader><DialogTitle className="flex flex-wrap items-center gap-2">{e.reference}<Status value={e.status} /></DialogTitle><DialogDescription>{e.description} — {e.beneficiary}</DialogDescription></DialogHeader>
         <dl className="grid grid-cols-2 gap-3 text-sm">

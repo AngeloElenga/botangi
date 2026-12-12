@@ -83,7 +83,7 @@ function StatusDialog({ row, date, onClose }: { row: StaffPresenceRow; date: str
     if (ok !== undefined) onClose()
   }
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
+    <Dialog open onOpenChange={(open) => { if (!open && !pending) onClose() }}>
       <DialogContent>
         <DialogHeader><DialogTitle>{row.staffName}</DialogTitle><DialogDescription>Absence, retard, congé ou permission. Le motif est conservé.</DialogDescription></DialogHeader>
         <div className="flex flex-col gap-2"><Label>Statut</Label>
@@ -92,7 +92,7 @@ function StatusDialog({ row, date, onClose }: { row: StaffPresenceRow; date: str
           </Select>
         </div>
         <div className="flex flex-col gap-2"><Label htmlFor="sp-reason">Motif</Label><Textarea id="sp-reason" value={reason} onChange={(e) => setReason(e.target.value)} /></div>
-        <DialogFooter><Button variant="outline" onClick={onClose}>Annuler</Button><Button disabled={pending} onClick={submit}>Enregistrer</Button></DialogFooter>
+        <DialogFooter><Button variant="outline" disabled={pending} onClick={onClose}>Annuler</Button><Button disabled={pending} onClick={submit}>Enregistrer</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   )

@@ -146,7 +146,7 @@ function ChangeClassDialog({ studentId, currentClassId, onClose }: { studentId: 
     if (ok) onClose()
   }
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
+    <Dialog open onOpenChange={(open) => { if (!open && !pending) onClose() }}>
       <DialogContent>
         <DialogHeader><DialogTitle>Changer de classe</DialogTitle><DialogDescription>Les frais déjà payés sont conservés ; l&apos;historique est tracé.</DialogDescription></DialogHeader>
         <div className="flex flex-col gap-2"><Label>Nouvelle classe</Label>
@@ -155,7 +155,7 @@ function ChangeClassDialog({ studentId, currentClassId, onClose }: { studentId: 
           </Select>
         </div>
         <div className="flex flex-col gap-2"><Label htmlFor="cc-note">Motif</Label><Textarea id="cc-note" value={note} onChange={(e) => setNote(e.target.value)} /></div>
-        <DialogFooter><Button variant="outline" onClick={onClose}>Annuler</Button><Button disabled={!classId || pending} onClick={submit}>Confirmer</Button></DialogFooter>
+        <DialogFooter><Button variant="outline" disabled={pending} onClick={onClose}>Annuler</Button><Button disabled={!classId || pending} onClick={submit}>Confirmer</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   )
@@ -171,7 +171,7 @@ function StatusDialog({ studentId, current, onClose }: { studentId: string; curr
     if (ok) onClose()
   }
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
+    <Dialog open onOpenChange={(open) => { if (!open && !pending) onClose() }}>
       <DialogContent>
         <DialogHeader><DialogTitle>Modifier le statut</DialogTitle><DialogDescription>Un élève radié ou transféré n&apos;apparaît plus dans les appels.</DialogDescription></DialogHeader>
         <div className="flex flex-col gap-2"><Label>Statut</Label>
@@ -180,7 +180,7 @@ function StatusDialog({ studentId, current, onClose }: { studentId: string; curr
           </Select>
         </div>
         <div className="flex flex-col gap-2"><Label htmlFor="st-reason">Motif (obligatoire)</Label><Textarea id="st-reason" value={reason} onChange={(e) => setReason(e.target.value)} /></div>
-        <DialogFooter><Button variant="outline" onClick={onClose}>Annuler</Button><Button disabled={status === current || reason.trim().length < 3 || pending} onClick={submit}>Enregistrer</Button></DialogFooter>
+        <DialogFooter><Button variant="outline" disabled={pending} onClick={onClose}>Annuler</Button><Button disabled={status === current || reason.trim().length < 3 || pending} onClick={submit}>Enregistrer</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   )

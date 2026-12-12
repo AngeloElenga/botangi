@@ -113,7 +113,7 @@ function RecordPaymentDialog({ open, onOpenChange, organizationId }: { open: boo
           </div>
           <div className="flex flex-col gap-2"><Label htmlFor="pp-ref">Référence</Label><Input id="pp-ref" required value={reference} onChange={(e) => setReference(e.target.value)} /></div>
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Annuler</Button>
+            <Button type="button" variant="outline" disabled={pending} onClick={() => onOpenChange(false)}>Annuler</Button>
             <Button type="submit" disabled={pending || !org}>Enregistrer</Button>
           </DialogFooter>
         </form>

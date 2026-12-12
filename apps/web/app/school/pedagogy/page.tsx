@@ -75,7 +75,7 @@ function GradeSheet({ evaluationId, onClose }: { evaluationId: string; onClose: 
   }
 
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
+    <Dialog open onOpenChange={(open) => { if (!open && !pending) onClose() }}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>{ev?.label ?? 'Fiche de cotes'}</DialogTitle>
@@ -98,7 +98,7 @@ function GradeSheet({ evaluationId, onClose }: { evaluationId: string; onClose: 
         )}
         <DialogFooter>
           {invalid && <span className="mr-auto self-center text-xs text-destructive">Certaines notes dépassent le maximum.</span>}
-          <Button variant="outline" onClick={onClose}>Fermer</Button>
+          <Button variant="outline" disabled={pending} onClick={onClose}>Fermer</Button>
           {!locked && <><Button variant="outline" disabled={pending || invalid} onClick={save}>Enregistrer</Button><Button disabled={pending || invalid} onClick={validate}>Valider</Button></>}
         </DialogFooter>
       </DialogContent>
@@ -127,7 +127,7 @@ function CreateEvaluation({ onClose }: { onClose: () => void }) {
     </div>
   )
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
+    <Dialog open onOpenChange={(open) => { if (!open && !pending) onClose() }}>
       <DialogContent>
         <DialogHeader><DialogTitle>Nouvelle évaluation</DialogTitle><DialogDescription>Interrogation, devoir ou examen pour une classe et un cours.</DialogDescription></DialogHeader>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -139,7 +139,7 @@ function CreateEvaluation({ onClose }: { onClose: () => void }) {
           <div className="flex flex-col gap-2"><Label htmlFor="ev-max">Noté sur</Label><Input id="ev-max" type="number" min={1} value={f.maxScore} onChange={(e) => setF({ ...f, maxScore: e.target.value })} /></div>
           <div className="flex flex-col gap-2"><Label htmlFor="ev-date">Date</Label><Input id="ev-date" type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></div>
         </div>
-        <DialogFooter><Button variant="outline" onClick={onClose}>Annuler</Button><Button disabled={!valid || pending} onClick={submit}>Créer</Button></DialogFooter>
+        <DialogFooter><Button variant="outline" disabled={pending} onClick={onClose}>Annuler</Button><Button disabled={!valid || pending} onClick={submit}>Créer</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   )

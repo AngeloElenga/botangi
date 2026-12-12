@@ -8,6 +8,8 @@ use App\Models\Permission;
 use App\Models\Role;
 use App\Models\StudentEnrollment;
 use App\Models\User;
+use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
 use Tests\Feature\Api\V1\Platform\PlatformApiTestCase;
 
 class EstablishmentStudentControllerTest extends PlatformApiTestCase
@@ -18,16 +20,13 @@ class EstablishmentStudentControllerTest extends PlatformApiTestCase
         $classroom = $this->creerClasseCourante($establishment);
         $this->connecterAdministrateurAvec('students.manage');
 
-        $this->postJson(
-            "/api/v1/establishments/{$establishment->id}/students",
-            $this->donneesInscription($classroom, ['numero_officiel_etat' => 'TENASOSP-2026-01842']),
-        )
+        $this->inscrire($establishment, $this->donneesInscription($classroom, ['numero_officiel_etat' => 'TENASOSP-2026-01842']))
             ->assertCreated()
             ->assertJsonPath('data.matricule', 'CSB-26-0001')
             ->assertJsonPath('data.numero_officiel_etat', 'TENASOSP-2026-01842');
 
-        $this->postJson(
-            "/api/v1/establishments/{$establishment->id}/students",
+        $this->inscrire(
+            $establishment,
             $this->donneesInscription($classroom, [
                 'last_name' => 'KABUYA',
                 'first_name' => 'Samuel',
@@ -50,23 +49,81 @@ class EstablishmentStudentControllerTest extends PlatformApiTestCase
         $this->assertDatabaseCount('students', 2);
     }
 
+    public function test_rejoue_une_inscription_sans_creer_un_second_eleve_parent_ou_mouvement(): void
+    {
+        $establishment = Establishment::factory()->create(['matricule_prefix' => 'CSB']);
+        $classroom = $this->creerClasseCourante($establishment);
+        $this->connecterAdministrateurAvec('students.manage');
+        $idempotencyKey = (string) Str::uuid();
+        $input = $this->donneesInscription($classroom);
+
+        $firstResponse = $this->inscrire($establishment, $input, $idempotencyKey)->assertCreated();
+        $studentId = $firstResponse->json('data.id');
+
+        $this->inscrire($establishment, $input, $idempotencyKey)
+            ->assertOk()
+            ->assertJsonPath('data.id', $studentId)
+            ->assertJsonPath('data.matricule', 'CSB-26-0001');
+
+        $this->assertDatabaseCount('students', 1);
+        $this->assertDatabaseCount('student_enrollments', 1);
+        $this->assertDatabaseCount('guardians', 1);
+        $this->assertDatabaseHas('student_matricule_counters', [
+            'establishment_id' => $establishment->id,
+            'entry_year' => 2026,
+            'last_number' => 1,
+        ]);
+    }
+
+    public function test_refuse_de_reutiliser_une_cle_d_inscription_avec_des_donnees_differentes(): void
+    {
+        $establishment = Establishment::factory()->create(['matricule_prefix' => 'CSB']);
+        $classroom = $this->creerClasseCourante($establishment);
+        $this->connecterAdministrateurAvec('students.manage');
+        $idempotencyKey = (string) Str::uuid();
+
+        $this->inscrire($establishment, $this->donneesInscription($classroom), $idempotencyKey)->assertCreated();
+
+        $this->inscrire(
+            $establishment,
+            $this->donneesInscription($classroom, ['first_name' => 'Samuel']),
+            $idempotencyKey,
+        )
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['idempotency_key']);
+
+        $this->assertDatabaseCount('students', 1);
+        $this->assertDatabaseCount('student_enrollments', 1);
+    }
+
+    public function test_refuse_une_inscription_sans_cle_d_idempotence(): void
+    {
+        $establishment = Establishment::factory()->create(['matricule_prefix' => 'CSB']);
+        $classroom = $this->creerClasseCourante($establishment);
+        $this->connecterAdministrateurAvec('students.manage');
+
+        $this->postJson(
+            "/api/v1/establishments/{$establishment->id}/students",
+            $this->donneesInscription($classroom),
+        )
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['idempotency_key']);
+
+        $this->assertDatabaseCount('students', 0);
+        $this->assertDatabaseCount('student_enrollments', 0);
+    }
+
     public function test_accepte_un_ancien_matricule_sans_consumer_le_compteur_botangi(): void
     {
         $establishment = Establishment::factory()->create(['matricule_prefix' => 'ITM']);
         $classroom = $this->creerClasseCourante($establishment);
         $this->connecterAdministrateurAvec('students.manage');
 
-        $this->postJson(
-            "/api/v1/establishments/{$establishment->id}/students",
-            $this->donneesInscription($classroom, ['matricule' => 'KIESE-2020-098']),
-        )
+        $this->inscrire($establishment, $this->donneesInscription($classroom, ['matricule' => 'KIESE-2020-098']))
             ->assertCreated()
             ->assertJsonPath('data.matricule', 'KIESE-2020-098');
 
-        $this->postJson(
-            "/api/v1/establishments/{$establishment->id}/students",
-            $this->donneesInscription($classroom, ['first_name' => 'Samuel']),
-        )
+        $this->inscrire($establishment, $this->donneesInscription($classroom, ['first_name' => 'Samuel']))
             ->assertCreated()
             ->assertJsonPath('data.matricule', 'ITM-26-0001');
 
@@ -87,16 +144,14 @@ class EstablishmentStudentControllerTest extends PlatformApiTestCase
         $classroom = $this->creerClasseCourante($establishment);
         $this->connecterAdministrateurAvecPermissions(['students.manage', 'students.view', 'guardians.view']);
 
-        $created = $this->postJson(
-            "/api/v1/establishments/{$establishment->id}/students",
-            $this->donneesInscription($classroom, ['numero_officiel_etat' => 'EXETAT-2026-12345678901234']),
-        )->assertCreated();
+        $created = $this->inscrire($establishment, $this->donneesInscription($classroom, ['numero_officiel_etat' => 'EXETAT-2026-12345678901234']))
+            ->assertCreated();
         $studentId = $created->json('data.id');
 
         $otherEstablishment = Establishment::factory()->create(['matricule_prefix' => 'ITM']);
         $otherClassroom = $this->creerClasseCourante($otherEstablishment);
-        $this->postJson(
-            "/api/v1/establishments/{$otherEstablishment->id}/students",
+        $this->inscrire(
+            $otherEstablishment,
             $this->donneesInscription($otherClassroom, [
                 'last_name' => 'MUTOMBO',
                 'guardian' => [
@@ -139,8 +194,8 @@ class EstablishmentStudentControllerTest extends PlatformApiTestCase
         $this->connecterAdministrateurAvec('students.manage');
         $input = $this->donneesInscription($classroom, ['matricule' => 'KIESE-2020-098']);
 
-        $this->postJson("/api/v1/establishments/{$establishment->id}/students", $input)->assertCreated();
-        $this->postJson("/api/v1/establishments/{$establishment->id}/students", $input)
+        $this->inscrire($establishment, $input)->assertCreated();
+        $this->inscrire($establishment, $input)
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['matricule']);
 
@@ -153,12 +208,9 @@ class EstablishmentStudentControllerTest extends PlatformApiTestCase
         $classroom = $this->creerClasseCourante($establishment, 1);
         $this->connecterAdministrateurAvec('students.manage');
 
-        $this->postJson("/api/v1/establishments/{$establishment->id}/students", $this->donneesInscription($classroom))
+        $this->inscrire($establishment, $this->donneesInscription($classroom))
             ->assertCreated();
-        $this->postJson(
-            "/api/v1/establishments/{$establishment->id}/students",
-            $this->donneesInscription($classroom, ['first_name' => 'Samuel']),
-        )
+        $this->inscrire($establishment, $this->donneesInscription($classroom, ['first_name' => 'Samuel']))
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['class_id']);
 
@@ -174,10 +226,7 @@ class EstablishmentStudentControllerTest extends PlatformApiTestCase
         $foreignClassroom = $this->creerClasseCourante($otherEstablishment);
         $this->connecterAdministrateurAvec('students.manage');
 
-        $this->postJson(
-            "/api/v1/establishments/{$establishment->id}/students",
-            $this->donneesInscription($foreignClassroom),
-        )
+        $this->inscrire($establishment, $this->donneesInscription($foreignClassroom))
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['class_id']);
 
@@ -191,10 +240,9 @@ class EstablishmentStudentControllerTest extends PlatformApiTestCase
         $targetClassroom = $this->creerAutreClasseDansL_anneeCourante($establishment);
         $this->connecterAdministrateurAvecPermissions(['students.manage', 'students.view']);
 
-        $studentId = $this->postJson(
-            "/api/v1/establishments/{$establishment->id}/students",
-            $this->donneesInscription($currentClassroom),
-        )->assertCreated()->json('data.id');
+        $studentId = $this->inscrire($establishment, $this->donneesInscription($currentClassroom))
+            ->assertCreated()
+            ->json('data.id');
         StudentEnrollment::query()->where('student_id', $studentId)->update([
             'enrolled_at' => '2026-09-01',
         ]);
@@ -233,10 +281,9 @@ class EstablishmentStudentControllerTest extends PlatformApiTestCase
         $establishment = Establishment::factory()->create(['matricule_prefix' => 'CSB']);
         $classroom = $this->creerClasseCourante($establishment);
         $this->connecterAdministrateurAvec('students.manage');
-        $studentId = $this->postJson(
-            "/api/v1/establishments/{$establishment->id}/students",
-            $this->donneesInscription($classroom),
-        )->assertCreated()->json('data.id');
+        $studentId = $this->inscrire($establishment, $this->donneesInscription($classroom))
+            ->assertCreated()
+            ->json('data.id');
 
         $this->postJson(
             "/api/v1/establishments/{$establishment->id}/students/{$studentId}/status",
@@ -334,5 +381,15 @@ class EstablishmentStudentControllerTest extends PlatformApiTestCase
                 'relation' => 'mere',
             ],
         ], $overrides);
+    }
+
+    /** @param array<string, mixed> $data */
+    private function inscrire(Establishment $establishment, array $data, ?string $idempotencyKey = null): TestResponse
+    {
+        return $this->postJson(
+            "/api/v1/establishments/{$establishment->id}/students",
+            $data,
+            ['Idempotency-Key' => $idempotencyKey ?? (string) Str::uuid()],
+        );
     }
 }

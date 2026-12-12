@@ -32,10 +32,7 @@ export function AcademicSetupDialog({
   const schoolYears = useSWR(['school-years', establishment.id], () => tenancyService.schoolYears(establishment.id))
   const [schoolYearId, setSchoolYearId] = useState('')
   const structure = useSWR(schoolYearId ? ['academic-structure', establishment.id, schoolYearId] : null, () => tenancyService.academicStructure(establishment.id, schoolYearId))
-  const { exec: createYear, pending: creatingYear } = useAction()
-  const { exec: updateYear, pending: updatingYear } = useAction()
-  const { exec: createNode, pending: creatingNode } = useAction()
-  const { exec: completeTemplate, pending: completingTemplate } = useAction()
+  const { exec, pending } = useAction()
   const [yearLabel, setYearLabel] = useState('')
   const [yearStartDate, setYearStartDate] = useState('')
   const [yearEndDate, setYearEndDate] = useState('')
@@ -63,7 +60,7 @@ export function AcademicSetupDialog({
     const label = yearLabel.trim()
     if (!label) return
 
-    const created = await createYear(
+    const created = await exec(
       () => tenancyService.createSchoolYear({
         establishmentId: establishment.id,
         label,
@@ -85,7 +82,7 @@ export function AcademicSetupDialog({
 
   const activateYear = () => {
     if (!selectedYear) return
-    void updateYear(
+    void exec(
       () => tenancyService.setSchoolYearCurrent(establishment.id, selectedYear.id, !selectedYear.isCurrent),
       { success: selectedYear.isCurrent ? 'Année scolaire désactivée.' : 'Année scolaire définie comme active.', revalidate: ['school-years'] },
     )
@@ -94,7 +91,7 @@ export function AcademicSetupDialog({
   const completeStarterTemplate = async () => {
     if (!schoolYearId || !establishment.profile) return
 
-    const result = await completeTemplate(
+    const result = await exec(
       () => tenancyService.completeAcademicStructureTemplate(establishment.id, schoolYearId),
       { revalidate: ['academic-structure'] },
     )
@@ -115,7 +112,7 @@ export function AcademicSetupDialog({
     const label = nodeLabel.trim()
     if (!schoolYearId || !label) return
 
-    const created = await createNode(
+    const created = await exec(
       () => tenancyService.createAcademicStructureNode({
         establishmentId: establishment.id,
         schoolYearId,
@@ -140,7 +137,7 @@ export function AcademicSetupDialog({
     ))
 
   return (
-    <Dialog open onOpenChange={onOpenChange}>
+    <Dialog open onOpenChange={(open) => { if (open || !pending) onOpenChange(open) }}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>Années et structure de {establishment.name}</DialogTitle>
@@ -163,7 +160,7 @@ export function AcademicSetupDialog({
               </Select>
             </div>
             {selectedYear && (
-              <Button type="button" variant="outline" disabled={updatingYear} onClick={activateYear}>
+              <Button type="button" variant="outline" disabled={pending} onClick={activateYear}>
                 {selectedYear.isCurrent ? 'Retirer le statut actif' : 'Définir comme année active'}
               </Button>
             )}
@@ -190,7 +187,7 @@ export function AcademicSetupDialog({
               Définir cette année comme année active de l’établissement
             </label>
             <div className="sm:col-span-2 sm:flex sm:justify-end">
-              <Button type="submit" disabled={creatingYear || !yearLabel.trim()}><Plus />Créer l’année</Button>
+              <Button type="submit" disabled={pending || !yearLabel.trim()}><Plus />Créer l’année</Button>
             </div>
           </form>
         </section>
@@ -203,8 +200,8 @@ export function AcademicSetupDialog({
                 <p className="text-xs text-muted-foreground">Chaque élément peut être placé sous un parent de la même année.</p>
               </div>
               {!IS_DEMO && (
-                <Button type="button" variant="outline" size="sm" disabled={completingTemplate || !establishment.profile} onClick={() => void completeStarterTemplate()}>
-                  {completingTemplate ? 'Complétion…' : 'Compléter le modèle Botangi'}
+                <Button type="button" variant="outline" size="sm" disabled={pending || !establishment.profile} onClick={() => void completeStarterTemplate()}>
+                  {pending ? 'Traitement…' : 'Compléter le modèle Botangi'}
                 </Button>
               )}
             </div>
@@ -242,7 +239,7 @@ export function AcademicSetupDialog({
                 <Input id="academic-node-position" type="number" min={0} max={65535} value={nodePosition} onChange={(event) => setNodePosition(event.target.value)} />
               </div>
               <div className="sm:col-span-2 sm:flex sm:justify-end">
-                <Button type="submit" disabled={creatingNode || !nodeLabel.trim()}><Plus />Ajouter à la structure</Button>
+                <Button type="submit" disabled={pending || !nodeLabel.trim()}><Plus />Ajouter à la structure</Button>
               </div>
             </form>
             {structure.isLoading && <p className="text-sm text-muted-foreground">Chargement de la structure…</p>}
@@ -252,7 +249,7 @@ export function AcademicSetupDialog({
         )}
 
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Fermer</Button>
+          <Button type="button" variant="outline" disabled={pending} onClick={() => onOpenChange(false)}>Fermer</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

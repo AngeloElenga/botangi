@@ -85,13 +85,13 @@ function RollSheet({ classId, date, editable }: { classId: string; date: string;
     <Section
       title={`Appel du ${formatDate(date)}`}
       description="P = présent · R = retard · A = absent · D = départ anticipé"
-      actions={editable && <Button variant="outline" size="sm" onClick={() => setAll('present')}>Tous présents</Button>}
+      actions={editable && <Button variant="outline" size="sm" disabled={pending} onClick={() => setAll('present')}>Tous présents</Button>}
     >
       <ul className="flex flex-col divide-y">
         {entries.map((e, i) => (
           <li key={e.studentId} className="flex flex-wrap items-center justify-between gap-3 py-2">
             <div className="flex min-w-0 flex-col"><span className="truncate text-sm font-medium">{e.name}</span><span className="font-mono text-xs text-muted-foreground">{e.matricule}</span></div>
-            <ToggleGroup variant="outline" size="sm" value={e.status ? [e.status] : []} disabled={!editable}
+            <ToggleGroup variant="outline" size="sm" value={e.status ? [e.status] : []} disabled={!editable || pending}
               onValueChange={(v: string[]) => v[0] && setEntries(entries.map((x, j) => (j === i ? { ...x, status: v[0] as StudentAttendanceStatus } : x)))} aria-label={`Statut de ${e.name}`}>
               {OPTIONS.map((o) => <ToggleGroupItem key={o.value} value={o.value} aria-label={o.value} className="w-9 font-mono data-[pressed]:bg-primary data-[pressed]:text-primary-foreground">{o.label}</ToggleGroupItem>)}
             </ToggleGroup>

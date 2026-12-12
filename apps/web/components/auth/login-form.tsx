@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Eye, EyeOff, Loader2 } from 'lucide-react'
@@ -27,6 +27,7 @@ export function LoginForm() {
   const [show, setShow] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
+  const pendingRef = useRef(false)
   const passwordReset = params.get('passwordReset') === 'success'
 
   useEffect(() => {
@@ -35,11 +36,13 @@ export function LoginForm() {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (pendingRef.current) return
     setError(null)
     if (!email.trim() || !password) {
       setError('Renseignez votre e-mail et votre mot de passe.')
       return
     }
+    pendingRef.current = true
     setPending(true)
     try {
       const session = await login(email, password)
@@ -48,6 +51,7 @@ export function LoginForm() {
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Connexion impossible.')
     } finally {
+      pendingRef.current = false
       setPending(false)
     }
   }
@@ -71,7 +75,7 @@ export function LoginForm() {
           </div>
           <div className="relative">
             <Input id="password" type={show ? 'text' : 'password'} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className="pr-10" aria-invalid={!!error} />
-            <button type="button" onClick={() => setShow((v) => !v)} className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-muted-foreground hover:text-foreground" aria-label={show ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}>
+            <button type="button" disabled={pending} onClick={() => setShow((v) => !v)} className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-muted-foreground hover:text-foreground" aria-label={show ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}>
               {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
             </button>
           </div>
@@ -83,12 +87,12 @@ export function LoginForm() {
         </Button>
       </form>
 
-      {IS_DEMO && <DemoAccounts onPick={(mail) => { setEmail(mail); setPassword(authService.demoPassword); setError(null) }} />}
+      {IS_DEMO && <DemoAccounts disabled={pending} onPick={(mail) => { setEmail(mail); setPassword(authService.demoPassword); setError(null) }} />}
     </div>
   )
 }
 
-function DemoAccounts({ onPick }: { onPick: (email: string) => void }) {
+function DemoAccounts({ disabled, onPick }: { disabled: boolean; onPick: (email: string) => void }) {
   const accounts = authService.demoAccounts()
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-dashed bg-muted/40 p-4">
@@ -101,7 +105,7 @@ function DemoAccounts({ onPick }: { onPick: (email: string) => void }) {
       <ul className="flex max-h-56 flex-col gap-1 overflow-y-auto">
         {accounts.map((a) => (
           <li key={a.email}>
-            <button type="button" onClick={() => onPick(a.email)} className="flex w-full items-center justify-between gap-3 rounded-md px-2 py-1.5 text-left text-sm hover:bg-background">
+            <button type="button" disabled={disabled} onClick={() => onPick(a.email)} className="flex w-full items-center justify-between gap-3 rounded-md px-2 py-1.5 text-left text-sm hover:bg-background">
               <span className="flex min-w-0 flex-col">
                 <span className="truncate font-medium">{a.name}</span>
                 <span className="truncate font-mono text-xs text-muted-foreground">{a.email}</span>

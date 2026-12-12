@@ -117,7 +117,7 @@ function CollectDialog({ initialStudentId, onClose }: { initialStudentId: string
   }
 
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
+    <Dialog open onOpenChange={(open) => { if (!open && !pending) onClose() }}>
       <DialogContent>
         <DialogHeader><DialogTitle>Encaisser un paiement</DialogTitle><DialogDescription>Le paiement partiel est accepté. La caisse doit être ouverte.</DialogDescription></DialogHeader>
         <div className="flex flex-col gap-4">
@@ -146,7 +146,7 @@ function CollectDialog({ initialStudentId, onClose }: { initialStudentId: string
             {channel !== 'especes' && <div className="flex flex-col gap-2"><Label htmlFor="pay-ref">Référence de transaction</Label><Input id="pay-ref" value={reference} onChange={(e) => setReference(e.target.value)} className="font-mono" /></div>}
           </div>
         </div>
-        <DialogFooter><Button variant="outline" onClick={onClose}>Annuler</Button><Button disabled={!valid || pending} onClick={submit}>Encaisser {value > 0 ? formatMoney(value) : ''}</Button></DialogFooter>
+        <DialogFooter><Button variant="outline" disabled={pending} onClick={onClose}>Annuler</Button><Button disabled={!valid || pending} onClick={submit}>Encaisser {value > 0 ? formatMoney(value) : ''}</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   )
@@ -163,7 +163,7 @@ function FeeDialog({ onClose }: { onClose: () => void }) {
     if (ok) onClose()
   }
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
+    <Dialog open onOpenChange={(open) => { if (!open && !pending) onClose() }}>
       <DialogContent>
         <DialogHeader><DialogTitle>Nouveau frais</DialogTitle><DialogDescription>Appliqué à tous les élèves actifs de l&apos;établissement.</DialogDescription></DialogHeader>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -174,7 +174,7 @@ function FeeDialog({ onClose }: { onClose: () => void }) {
           <div className="flex flex-col gap-2 sm:col-span-2"><Label htmlFor="fee-label">Libellé</Label><Input id="fee-label" value={f.label} onChange={(e) => setF({ ...f, label: e.target.value })} /></div>
           <div className="flex flex-col gap-2"><Label htmlFor="fee-amount">Montant (USD)</Label><Input id="fee-amount" inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></div>
         </div>
-        <DialogFooter><Button variant="outline" onClick={onClose}>Annuler</Button><Button disabled={!valid || pending} onClick={submit}>Créer</Button></DialogFooter>
+        <DialogFooter><Button variant="outline" disabled={pending} onClick={onClose}>Annuler</Button><Button disabled={!valid || pending} onClick={submit}>Créer</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   )
@@ -189,11 +189,11 @@ function CancelDialog({ payment, actor, onClose }: { payment: PaymentRow; actor:
     if (ok !== undefined) onClose()
   }
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
+    <Dialog open onOpenChange={(open) => { if (!open && !pending) onClose() }}>
       <DialogContent>
         <DialogHeader><DialogTitle>Annuler le reçu {payment.receiptNo}</DialogTitle><DialogDescription>{formatMoney(payment.amount)} — {payment.studentName}. Une écriture de sortie sera passée en caisse.</DialogDescription></DialogHeader>
         <div className="flex flex-col gap-2"><Label htmlFor="cancel-reason">Motif (obligatoire)</Label><Textarea id="cancel-reason" value={reason} onChange={(e) => setReason(e.target.value)} /></div>
-        <DialogFooter><Button variant="outline" onClick={onClose}>Retour</Button><Button variant="destructive" disabled={reason.trim().length < 5 || pending} onClick={submit}>Confirmer l&apos;annulation</Button></DialogFooter>
+        <DialogFooter><Button variant="outline" disabled={pending} onClick={onClose}>Retour</Button><Button variant="destructive" disabled={reason.trim().length < 5 || pending} onClick={submit}>Confirmer l&apos;annulation</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   )

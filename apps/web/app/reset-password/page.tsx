@@ -1,6 +1,6 @@
 'use client'
 
-import { Suspense, useState } from 'react'
+import { Suspense, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Loader2 } from 'lucide-react'
 import { AuthLayout } from '@/components/auth/auth-layout'
@@ -16,13 +16,16 @@ function ResetForm() {
   const [confirm, setConfirm] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
+  const pendingRef = useRef(false)
   const token = params.get('token') ?? ''
   const email = params.get('email') ?? ''
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (pendingRef.current) return
     if (password.length < 12) return setError('Le mot de passe doit contenir au moins 12 caractères.')
     if (password !== confirm) return setError('Les mots de passe ne correspondent pas.')
+    pendingRef.current = true
     setPending(true)
     setError(null)
     try {
@@ -31,6 +34,7 @@ function ResetForm() {
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Réinitialisation impossible.')
     } finally {
+      pendingRef.current = false
       setPending(false)
     }
   }

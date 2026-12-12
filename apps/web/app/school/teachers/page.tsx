@@ -18,7 +18,7 @@ export default function TeachersPage() {
   const days = attendanceService.schoolDays()
   const [date, setDate] = useState(attendanceService.today())
   const { data, error, isLoading, mutate } = useSWR(schoolId ? ['sessions', schoolId, date] : null, () => attendanceService.sessions(schoolId, date))
-  const { exec } = useAction()
+  const { exec, pending } = useAction()
   const rows = data ?? []
   const editable = can('staff.presence')
 
@@ -29,7 +29,7 @@ export default function TeachersPage() {
     { id: 'teacher', header: 'Enseignant', value: (r) => r.teacherName, sortable: true, cell: (r) => r.teacherName },
     { id: 'status', header: 'Présence au cours', value: (r) => r.teacherStatus, cell: (r) => editable ? (
       <Select value={r.teacherStatus} onValueChange={(v) => exec(() => attendanceService.setSessionStatus(schoolId, r.id, v as CourseSession['teacherStatus'], actor), { success: 'Cours mis à jour.', revalidate: ['sessions', 'metrics'] })}>
-        <SelectTrigger size="sm" className="w-40" aria-label={`Statut du cours ${r.subjectName}`}><SelectValue /></SelectTrigger>
+        <SelectTrigger size="sm" className="w-40" aria-label={`Statut du cours ${r.subjectName}`} disabled={pending}><SelectValue /></SelectTrigger>
         <SelectContent><SelectItem value="tenue">Tenu</SelectItem><SelectItem value="retard">Retard</SelectItem><SelectItem value="absent">Absent</SelectItem><SelectItem value="non_renseignee">Non renseigné</SelectItem></SelectContent>
       </Select>
     ) : <Status value={r.teacherStatus} /> },

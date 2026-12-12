@@ -43,6 +43,25 @@ class EstablishmentStudentController extends Controller
 
     public function store(Request $request, Establishment $establishment): JsonResponse
     {
+        $idempotencyKey = trim((string) $request->header('Idempotency-Key'));
+
+        if (! Str::isUuid($idempotencyKey)) {
+            throw ValidationException::withMessages([
+                'idempotency_key' => ['La requête doit inclure une clé Idempotency-Key UUID.'],
+            ]);
+        }
+
+        $registrationFingerprint = hash('sha256', serialize($request->all()));
+        $existingRegistration = $establishment->students()
+            ->where('registration_key', $idempotencyKey)
+            ->first();
+
+        if ($existingRegistration instanceof Student) {
+            $student = $this->loadIdempotentRegistration($establishment, $existingRegistration, $registrationFingerprint);
+
+            return (new StudentResource($student))->response();
+        }
+
         $validated = $request->validate([
             'matricule' => [
                 'nullable',
@@ -68,11 +87,23 @@ class EstablishmentStudentController extends Controller
             'guardian.relation' => ['required', Rule::in(['pere', 'mere', 'tuteur', 'autre'])],
         ]);
 
-        $student = DB::transaction(function () use ($establishment, $validated): Student {
+        [$student, $wasCreated] = DB::transaction(function () use ($establishment, $validated, $idempotencyKey, $registrationFingerprint): array {
             $lockedEstablishment = Establishment::query()
                 ->whereKey($establishment->id)
                 ->lockForUpdate()
                 ->firstOrFail();
+
+            $existingRegistration = $lockedEstablishment->students()
+                ->where('registration_key', $idempotencyKey)
+                ->first();
+
+            if ($existingRegistration instanceof Student) {
+                return [
+                    $this->loadIdempotentRegistration($lockedEstablishment, $existingRegistration, $registrationFingerprint),
+                    false,
+                ];
+            }
+
             $schoolYear = $lockedEstablishment->schoolYears()
                 ->where('is_current', true)
                 ->lockForUpdate()
@@ -124,6 +155,8 @@ class EstablishmentStudentController extends Controller
             $guardian = $this->resolveGuardian($validated['guardian'], $lockedEstablishment);
             $student = $lockedEstablishment->students()->create([
                 'matricule' => $matricule,
+                'registration_key' => $idempotencyKey,
+                'registration_fingerprint' => $registrationFingerprint,
                 'numero_officiel_etat' => $validated['numero_officiel_etat'] ?? null,
                 'last_name' => mb_strtoupper(trim($validated['last_name'])),
                 'post_name' => isset($validated['post_name']) ? mb_strtoupper(trim($validated['post_name'])) : null,
@@ -153,12 +186,30 @@ class EstablishmentStudentController extends Controller
             $student->load('guardians');
             $student->setRelation('currentEnrollment', $enrollment->load('classroom'));
 
-            return $student;
+            return [$student, true];
         }, 3);
 
         return (new StudentResource($student))
             ->response()
-            ->setStatusCode(Response::HTTP_CREATED);
+            ->setStatusCode($wasCreated ? Response::HTTP_CREATED : Response::HTTP_OK);
+    }
+
+    private function loadIdempotentRegistration(
+        Establishment $establishment,
+        Student $student,
+        string $registrationFingerprint,
+    ): Student {
+        if (! hash_equals((string) $student->registration_fingerprint, $registrationFingerprint)) {
+            throw ValidationException::withMessages([
+                'idempotency_key' => ['Cette clé a déjà été utilisée pour des données différentes. Rechargez le formulaire avant de recommencer.'],
+            ]);
+        }
+
+        $student->load(['guardians', 'enrollments.classroom']);
+        $currentYearId = $establishment->schoolYears()->where('is_current', true)->value('id');
+        $this->attachCurrentEnrollment($student, $currentYearId);
+
+        return $student;
     }
 
     public function changeClass(Request $request, Establishment $establishment, Student $student): JsonResponse

@@ -73,13 +73,13 @@ function CloseDialog({ box, onClose }: { box: CashboxRow; onClose: () => void })
     if (ok !== undefined) onClose()
   }
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
+    <Dialog open onOpenChange={(open) => { if (!open && !pending) onClose() }}>
       <DialogContent>
         <DialogHeader><DialogTitle>Clôturer {box.name}</DialogTitle><DialogDescription>Solde théorique : {formatMoney(box.balance)}</DialogDescription></DialogHeader>
         <div className="flex flex-col gap-2"><Label htmlFor="cl-count">Montant compté</Label><Input id="cl-count" inputMode="decimal" value={counted} onChange={(e) => setCounted(e.target.value)} className="font-mono" /></div>
         {needsNote && <p className={`text-sm font-medium ${diff < 0 ? 'text-destructive' : 'text-warning-foreground'}`}>Écart de {diff > 0 ? '+' : ''}{formatMoney(diff)}</p>}
         <div className="flex flex-col gap-2"><Label htmlFor="cl-note">Observation{needsNote ? ' (obligatoire en cas d’écart)' : ''}</Label><Textarea id="cl-note" value={note} onChange={(e) => setNote(e.target.value)} /></div>
-        <DialogFooter><Button variant="outline" onClick={onClose}>Annuler</Button><Button disabled={pending || Number.isNaN(Number(counted)) || (needsNote && !note.trim())} onClick={submit}>Clôturer</Button></DialogFooter>
+        <DialogFooter><Button variant="outline" disabled={pending} onClick={onClose}>Annuler</Button><Button disabled={pending || Number.isNaN(Number(counted)) || (needsNote && !note.trim())} onClick={submit}>Clôturer</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   )

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -29,15 +29,20 @@ interface ConfirmDialogProps {
 export function ConfirmDialog({ open, onOpenChange, title, description, confirmLabel = 'Confirmer', destructive, reasonLabel, onConfirm }: ConfirmDialogProps) {
   const [reason, setReason] = useState('')
   const [pending, setPending] = useState(false)
+  const pendingRef = useRef(false)
   const needsReason = Boolean(reasonLabel)
 
   const handleConfirm = async () => {
+    if (pendingRef.current) return
+
+    pendingRef.current = true
     setPending(true)
     try {
       await onConfirm(needsReason ? reason.trim() : undefined)
       setReason('')
       onOpenChange(false)
     } finally {
+      pendingRef.current = false
       setPending(false)
     }
   }

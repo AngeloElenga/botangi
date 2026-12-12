@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import useSWR from 'swr'
 import { PageHeader, Section } from '@/components/layout/page-header'
@@ -15,12 +15,26 @@ import { useAction, useSchool } from '@/lib/hooks/use-school'
 
 const RELATIONS = { pere: 'Père', mere: 'Mère', tuteur: 'Tuteur', autre: 'Autre' } as const
 
+function createIdempotencyKey(): string {
+  const bytes = new Uint8Array(16)
+  if (typeof globalThis.crypto !== 'undefined' && globalThis.crypto.getRandomValues) {
+    globalThis.crypto.getRandomValues(bytes)
+  } else {
+    bytes.forEach((_, index) => { bytes[index] = Math.floor(Math.random() * 256) })
+  }
+  bytes[6] = (bytes[6] & 0x0f) | 0x40
+  bytes[8] = (bytes[8] & 0x3f) | 0x80
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
+}
+
 export default function NewStudentPage() {
   const router = useRouter()
   const { schoolId } = useSchool()
   const classes = useSWR(schoolId ? ['classes', schoolId] : null, () => studentsService.classes(schoolId))
   const guardians = useSWR(schoolId ? ['guardians', schoolId] : null, () => studentsService.guardians(schoolId))
   const { exec, pending } = useAction()
+  const registrationKey = useRef<string | null>(null)
   const [mode, setMode] = useState<'new' | 'existing'>('new')
   const [manualMatricule, setManualMatricule] = useState(false)
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -56,7 +70,9 @@ export default function NewStudentPage() {
       matricule: manualMatricule ? form.matricule : undefined,
       guardian: mode === 'existing' ? { ...form.guardian, fullName: '', phone: '' } : { ...form.guardian, existingId: undefined },
     }
-    const created = await exec(() => studentsService.create(schoolId, payload), { success: 'Élève inscrit.', revalidate: ['students', 'classes', 'guardians', 'metrics'] })
+    const idempotencyKey = registrationKey.current ?? createIdempotencyKey()
+    registrationKey.current = idempotencyKey
+    const created = await exec(() => studentsService.create(schoolId, payload, idempotencyKey), { success: 'Élève inscrit.', revalidate: ['students', 'classes', 'guardians', 'metrics'] })
     if (created) router.push(`/school/students/${created.id}`)
   }
 
@@ -66,6 +82,7 @@ export default function NewStudentPage() {
     <RequirePermission permission="students.manage">
       <PageHeader title="Inscrire un élève" description="Botangi attribue le matricule interne à la validation. Le numéro officiel d’État pourra être ajouté lorsqu’il sera délivré." />
       <form onSubmit={submit} noValidate className="flex flex-col gap-6">
+        <fieldset disabled={pending} className="contents">
         <Section title="Identification scolaire">
           <div className="flex flex-col gap-4">
             <label className="flex items-start gap-2 text-sm">
@@ -145,9 +162,10 @@ export default function NewStudentPage() {
             </div>
           </div>
         </Section>
+        </fieldset>
         <div className="flex justify-end gap-2">
-          <Button type="button" variant="outline" onClick={() => router.back()}>Annuler</Button>
-          <Button type="submit" disabled={pending}>Valider l&apos;inscription</Button>
+          <Button type="button" variant="outline" disabled={pending} onClick={() => router.back()}>Annuler</Button>
+          <Button type="submit" disabled={pending}>{pending ? 'Inscription en cours…' : 'Valider l’inscription'}</Button>
         </div>
       </form>
     </RequirePermission>

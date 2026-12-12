@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useAuth } from '@/lib/auth/auth-context'
 import { revalidate } from '@/lib/api/run'
@@ -22,7 +22,11 @@ export function useSchool() {
  */
 export function useAction() {
   const [pending, setPending] = useState(false)
+  const pendingRef = useRef(false)
   const exec = async <T,>(fn: () => Promise<T>, opts: { success?: string; revalidate?: string[] } = {}): Promise<T | undefined> => {
+    if (pendingRef.current) return undefined
+
+    pendingRef.current = true
     setPending(true)
     try {
       const result = await fn()
@@ -33,6 +37,7 @@ export function useAction() {
       toast.error(error instanceof Error ? error.message : 'Une erreur est survenue.')
       return undefined
     } finally {
+      pendingRef.current = false
       setPending(false)
     }
   }
