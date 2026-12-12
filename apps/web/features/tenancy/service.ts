@@ -38,6 +38,32 @@ function mapApiOrganization(organization: ApiOrganization): OrganizationSummary 
   }
 }
 
+interface ApiPlatformUser {
+  id: string
+  name: string
+  email: string
+  status: 'actif' | 'desactive'
+  context_label: string
+  role_label: string
+  memberships: { scope: 'platform' | 'organization' | 'school'; scope_id: string | null; role_id: string }[]
+}
+
+function mapApiPlatformUser(user: ApiPlatformUser): User & { contextLabel: string; roleLabel: string } {
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    status: user.status,
+    contextLabel: user.context_label,
+    roleLabel: user.role_label,
+    memberships: user.memberships.map((membership) => ({
+      scope: membership.scope,
+      scopeId: membership.scope_id,
+      roleId: membership.role_id,
+    })),
+  }
+}
+
 export interface EstablishmentSummary {
   id: string
   organizationId: string
@@ -650,11 +676,21 @@ export const tenancyService = {
 
   auditLogs: () => run(() => apiClient.get<AuditLog[]>('/platform/audit-logs'), () => demoDb().auditLogs),
 
-  roles: () => run(() => apiClient.get<Role[]>('/roles'), () => DEMO_ROLES),
+  roles: () =>
+    run(
+      async () => {
+        const response = await apiClient.get<{ data: Role[] }>('/v1/platform/roles')
+        return response.data
+      },
+      () => DEMO_ROLES,
+    ),
 
   users: (organizationId?: string) =>
     run(
-      () => apiClient.get<(User & { contextLabel: string; roleLabel: string })[]>('/users', { query: { organization_id: organizationId } }),
+      async () => {
+        const response = await apiClient.get<{ data: ApiPlatformUser[] }>('/v1/platform/users', { query: { organization_id: organizationId } })
+        return response.data.map(mapApiPlatformUser)
+      },
       () => {
         const db = demoDb()
         const orgSchoolIds = organizationId ? db.schools.filter((s) => s.organizationId === organizationId).map((s) => s.id) : null
@@ -672,6 +708,51 @@ export const tenancyService = {
                     : 'Compte parent global'
             return { ...u, contextLabel, roleLabel: DEMO_ROLES.find((r) => r.id === m.roleId)?.label ?? m.roleId }
           })
+      },
+    ),
+
+  assignUser: (input: { name: string; email: string; password: string; passwordConfirmation: string; roleId: string; scope: 'organization' | 'school'; scopeId: string }) =>
+    run(
+      async () => {
+        const response = await apiClient.post<{ data: ApiPlatformUser }>('/v1/platform/users', {
+          name: input.name,
+          email: input.email,
+          password: input.password.trim() || null,
+          password_confirmation: input.passwordConfirmation.trim() || null,
+          role_id: input.roleId,
+          scope: input.scope === 'school' ? 'establishment' : 'organization',
+          scope_id: input.scopeId,
+        })
+        return mapApiPlatformUser(response.data)
+      },
+      () => {
+        const db = demoDb()
+        const email = input.email.trim().toLowerCase()
+        const user = db.users.find((item) => item.email.toLowerCase() === email)
+        const role = DEMO_ROLES.find((item) => item.id === input.roleId && item.scope === input.scope)
+        if (!role) throw new Error('Choisissez un rôle correspondant au contexte.')
+        if (input.scope === 'school' && !db.schools.some((school) => school.id === input.scopeId)) throw new Error('Établissement introuvable.')
+        if (input.scope === 'organization' && !db.organizations.some((organization) => organization.id === input.scopeId)) throw new Error('Organisation introuvable.')
+        if (user) {
+          if (user.memberships.some((membership) => membership.scope === input.scope && membership.scopeId === input.scopeId && membership.roleId === role.id)) {
+            throw new Error('Cet utilisateur possède déjà ce rôle dans ce contexte.')
+          }
+          user.memberships.push({ scope: input.scope, scopeId: input.scopeId, roleId: role.id })
+        } else {
+          if (input.password.length < 12) throw new Error('Le mot de passe initial doit contenir au moins 12 caractères.')
+          db.users.push({
+            id: demoId('u'),
+            name: input.name.trim(),
+            email,
+            memberships: [{ scope: input.scope, scopeId: input.scopeId, roleId: role.id }],
+            status: 'actif',
+          })
+        }
+        const actor = user?.name ?? input.name.trim()
+        audit(actor, 'Rôle attribué', `${role.label} — ${email}`, input.scope === 'school'
+          ? db.schools.find((school) => school.id === input.scopeId)?.name ?? ''
+          : db.organizations.find((organization) => organization.id === input.scopeId)?.name ?? '')
+        return user ?? db.users[db.users.length - 1]
       },
     ),
 

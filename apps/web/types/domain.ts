@@ -6,7 +6,7 @@ export type PaymentChannel = 'especes' | 'banque' | 'mobile_money'
 export interface Organization {
   id: ID
   name: string
-  kind: 'groupe' | 'independant'
+  kind: 'groupe' | 'independant' | 'autre'
   ownerName: string
   city: string
   phone: string
@@ -41,7 +41,7 @@ export interface EstablishmentProfileOption {
   isActive: boolean
 }
 
-export type SchoolKind = 'maternelle' | 'primaire' | 'secondaire' | 'complexe' | 'itm'
+export type SchoolKind = 'maternelle' | 'primaire' | 'secondaire' | 'complexe' | 'itm' | 'autre'
 
 export interface School {
   id: ID

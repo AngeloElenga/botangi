@@ -2,7 +2,7 @@ import { apiClient, ApiError } from '@/lib/api/client'
 import { IS_DEMO } from '@/lib/config/env'
 import { demoDb, demoDelay } from '@/lib/demo/db'
 import { DEMO_ROLES } from '@/lib/demo/roles'
-import type { Organization, Role, School, Scope, User } from '@/types/domain'
+import type { EstablishmentManagementNetwork, Organization, Role, School, Scope, User } from '@/types/domain'
 
 export interface SessionPayload {
   user: User
@@ -13,6 +13,21 @@ export interface SessionPayload {
 }
 
 type ApiScope = 'platform' | 'organization' | 'establishment'
+
+interface ApiSessionOrganization {
+  id: string
+  name: string
+  created_at: string
+}
+
+interface ApiSessionSchool {
+  id: string
+  organization_id: string
+  name: string
+  matricule_prefix: string | null
+  created_at: string
+  profile: { school_type: string; administrative_status: string | null; management_network: EstablishmentManagementNetwork | null } | null
+}
 
 interface ApiSessionResponse {
   data: {
@@ -27,6 +42,8 @@ interface ApiSessionResponse {
         role_id: string
       }>
     }
+    organizations: ApiSessionOrganization[]
+    schools: ApiSessionSchool[]
     roles: Array<{
       id: string
       code: string
@@ -67,8 +84,37 @@ function mapApiSession(response: ApiSessionResponse): SessionPayload {
       description: role.description ?? '',
       permissions: role.permissions,
     })),
-    organizations: [],
-    schools: [],
+    organizations: response.data.organizations.map((organization) => ({
+      id: organization.id,
+      name: organization.name,
+      kind: 'autre',
+      ownerName: '',
+      city: '',
+      phone: '',
+      email: '',
+      status: 'active',
+      createdAt: organization.created_at,
+    })),
+    schools: response.data.schools.map((school) => ({
+      id: school.id,
+      organizationId: school.organization_id,
+      name: school.name,
+      shortName: school.name,
+      code: school.matricule_prefix ?? `ETB${school.id}`,
+      kind: 'autre',
+      city: '',
+      commune: '',
+      address: '',
+      phone: '',
+      directorName: '',
+      status: 'active',
+      profile: school.profile ? {
+        schoolType: school.profile.school_type,
+        administrativeStatus: school.profile.administrative_status,
+        managementNetwork: school.profile.management_network,
+      } : undefined,
+      createdAt: school.created_at,
+    })),
     guardianId: null,
   }
 }

@@ -31,6 +31,21 @@ class PermissionSeeder extends Seeder
                 'name' => 'Consulter les parents et tuteurs',
                 'description' => 'Consulter les responsables liés aux élèves de l’établissement.',
             ],
+            [
+                'code' => 'org.users.manage',
+                'name' => 'Gérer les utilisateurs de l’organisation',
+                'description' => 'Attribuer des rôles aux utilisateurs de l’organisation.',
+            ],
+            [
+                'code' => 'org.schools.view',
+                'name' => 'Consulter les établissements',
+                'description' => 'Consulter les établissements d’une organisation.',
+            ],
+            [
+                'code' => 'org.schools.manage',
+                'name' => 'Gérer les établissements',
+                'description' => 'Gérer les établissements d’une organisation.',
+            ],
         ])->map(fn (array $permission): Permission => Permission::query()->firstOrCreate(
             ['code' => $permission['code']],
             [

@@ -84,7 +84,7 @@ function ContextSwitcher({ space }: { space: Space }) {
               </span>
               <span className="flex min-w-0 flex-1 flex-col text-left leading-tight">
                 <span className="truncate text-sm font-medium">{activeOrganization?.name}</span>
-                <span className="truncate text-xs text-sidebar-foreground/60">{activeOrganization?.kind === 'groupe' ? 'Groupe scolaire' : 'École indépendante'}</span>
+                <span className="truncate text-xs text-sidebar-foreground/60">{activeOrganization?.kind === 'groupe' ? 'Groupe scolaire' : activeOrganization?.kind === 'independant' ? 'École indépendante' : 'Organisation'}</span>
               </span>
               <ChevronsUpDown className="ml-auto size-4 opacity-60" />
             </SidebarMenuButton>

@@ -2,15 +2,84 @@
 
 namespace Database\Seeders;
 
+use App\Models\Permission;
+use App\Models\Role;
 use Illuminate\Database\Seeder;
 
 class RoleSeeder extends Seeder
 {
     /**
-     * No predefined roles are inserted: each installation configures its access policy deliberately.
+     * Seed the standard organization and establishment roles.
      */
     public function run(): void
     {
-        //
+        $definitions = [
+            [
+                'code' => 'organization.manager',
+                'name' => 'Gestionnaire d’organisation',
+                'scope' => Role::SCOPE_ORGANIZATION,
+                'description' => 'Gère les établissements et les accès de son organisation.',
+                'permissions' => [
+                    'org.users.manage',
+                    'org.schools.view',
+                    'org.schools.manage',
+                    'settings.manage',
+                    'students.view',
+                    'students.manage',
+                    'guardians.view',
+                ],
+            ],
+            [
+                'code' => 'establishment.director',
+                'name' => 'Directeur d’établissement',
+                'scope' => Role::SCOPE_ESTABLISHMENT,
+                'description' => 'Gère les paramètres et les dossiers scolaires de son établissement.',
+                'permissions' => [
+                    'settings.manage',
+                    'students.view',
+                    'students.manage',
+                    'guardians.view',
+                ],
+            ],
+            [
+                'code' => 'establishment.secretary',
+                'name' => 'Secrétaire',
+                'scope' => Role::SCOPE_ESTABLISHMENT,
+                'description' => 'Inscrit les élèves et consulte les dossiers de son établissement.',
+                'permissions' => [
+                    'students.view',
+                    'students.manage',
+                    'guardians.view',
+                ],
+            ],
+            [
+                'code' => 'establishment.viewer',
+                'name' => 'Consultation scolaire',
+                'scope' => Role::SCOPE_ESTABLISHMENT,
+                'description' => 'Consulte les élèves, les classes et les responsables de son établissement.',
+                'permissions' => [
+                    'students.view',
+                    'guardians.view',
+                ],
+            ],
+        ];
+
+        foreach ($definitions as $definition) {
+            $permissionIds = Permission::query()
+                ->whereIn('code', $definition['permissions'])
+                ->pluck('id')
+                ->all();
+
+            $role = Role::query()->updateOrCreate(
+                ['scope' => $definition['scope'], 'code' => $definition['code']],
+                [
+                    'name' => $definition['name'],
+                    'description' => $definition['description'],
+                    'is_system' => true,
+                ],
+            );
+
+            $role->permissions()->sync($permissionIds);
+        }
     }
 }

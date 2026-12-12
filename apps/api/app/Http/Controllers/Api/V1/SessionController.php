@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Api\V1\AuthSessionResource;
+use App\Models\Establishment;
+use App\Models\Organization;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
@@ -106,6 +108,42 @@ class SessionController extends Controller
             ->values()
             ->all();
 
+        $membershipCollection = collect($memberships);
+        $organizationIds = $membershipCollection
+            ->where('scope', Role::SCOPE_ORGANIZATION)
+            ->pluck('scope_id')
+            ->filter()
+            ->map(fn (string $id): int => (int) $id);
+        $establishmentIds = $membershipCollection
+            ->where('scope', Role::SCOPE_ESTABLISHMENT)
+            ->pluck('scope_id')
+            ->filter()
+            ->map(fn (string $id): int => (int) $id);
+        $hasPlatformAccess = $membershipCollection->contains('scope', Role::SCOPE_PLATFORM);
+        $establishmentsQuery = Establishment::query()
+            ->with('schoolProfiles')
+            ->orderBy('name');
+
+        if (! $hasPlatformAccess) {
+            $establishmentsQuery->where(function (Builder $query) use ($establishmentIds, $organizationIds): void {
+                $query->whereIn('id', $establishmentIds)
+                    ->orWhereIn('organization_id', $organizationIds);
+            });
+        }
+
+        $establishments = $establishmentsQuery->get();
+        $organizationIds = $organizationIds
+            ->merge($establishments->pluck('organization_id'))
+            ->unique()
+            ->values();
+        $organizationsQuery = Organization::query()->orderBy('name');
+
+        if (! $hasPlatformAccess) {
+            $organizationsQuery->whereIn('id', $organizationIds);
+        }
+
+        $organizations = $organizationsQuery->get();
+
         return new AuthSessionResource([
             'user' => [
                 'id' => (string) $user->getKey(),
@@ -115,6 +153,27 @@ class SessionController extends Controller
                 'memberships' => $memberships,
             ],
             'roles' => array_values($rolePayloads),
+            'organizations' => $organizations->map(fn (Organization $organization): array => [
+                'id' => (string) $organization->getKey(),
+                'name' => $organization->name,
+                'created_at' => $organization->created_at->toISOString(),
+            ])->values()->all(),
+            'schools' => $establishments->map(function (Establishment $establishment): array {
+                $profile = $establishment->schoolProfiles->first();
+
+                return [
+                    'id' => (string) $establishment->getKey(),
+                    'organization_id' => (string) $establishment->organization_id,
+                    'name' => $establishment->name,
+                    'matricule_prefix' => $establishment->matricule_prefix,
+                    'created_at' => $establishment->created_at->toISOString(),
+                    'profile' => $profile === null ? null : [
+                        'school_type' => $profile->school_type,
+                        'administrative_status' => $profile->administrative_status,
+                        'management_network' => $profile->management_network,
+                    ],
+                ];
+            })->values()->all(),
         ]);
     }
 

@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\V1\Platform\EstablishmentController;
 use App\Http\Controllers\Api\V1\Platform\EstablishmentProfileController;
 use App\Http\Controllers\Api\V1\Platform\EstablishmentProfileOptionController;
 use App\Http\Controllers\Api\V1\Platform\OrganizationController;
+use App\Http\Controllers\Api\V1\Platform\PlatformUserController;
 use App\Http\Controllers\Api\V1\Platform\SchoolYearController;
 use App\Http\Controllers\Api\V1\SessionController;
 use App\Http\Middleware\EnsureActiveUser;
@@ -121,6 +122,15 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
                     ->whereNumber('establishment')
                     ->whereNumber('node')
                     ->name('academic-structure-nodes.update');
+            });
+
+        Route::prefix('platform')
+            ->name('platform.')
+            ->middleware('permission:platform.users.manage')
+            ->group(function (): void {
+                Route::get('/roles', [PlatformUserController::class, 'roles'])->name('roles.index');
+                Route::get('/users', [PlatformUserController::class, 'index'])->name('users.index');
+                Route::post('/users', [PlatformUserController::class, 'store'])->name('users.store');
             });
 
         Route::prefix('platform')
