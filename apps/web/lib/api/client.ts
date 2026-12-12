@@ -45,7 +45,11 @@ function readCookie(name: string) {
 }
 
 function buildUrl(path: string, query?: Query) {
-  const url = new URL(`${API_URL}/api${path.startsWith('/') ? path : `/${path}`}`)
+  const apiPath = `${API_URL}/api${path.startsWith('/') ? path : `/${path}`}`
+  const baseUrl = API_URL.startsWith('/')
+    ? (typeof window === 'undefined' ? 'http://localhost' : window.location.origin)
+    : undefined
+  const url = new URL(apiPath, baseUrl)
   if (query) {
     for (const [key, value] of Object.entries(query)) {
       if (value !== undefined && value !== null && value !== '') url.searchParams.set(key, String(value))
