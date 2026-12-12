@@ -146,7 +146,7 @@ class SessionController extends Controller
         $status = Password::reset([
             'email' => $email,
             'password' => $validated['password'],
-            'password_confirmation' => $validated['password_confirmation'],
+            'password_confirmation' => $validated['password'],
             'token' => $validated['token'],
             'is_active' => true,
         ], function (User $user) use ($validated): void {
