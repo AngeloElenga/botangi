@@ -12,9 +12,10 @@ import { studentsService } from '@/features/students/service'
 import { useAction } from '@/lib/hooks/use-school'
 import type { AcademicStructureNode } from '@/types/domain'
 
-export function CreateClassDialog({ schoolId, onOpenChange }: { schoolId: string; onOpenChange: (open: boolean) => void }) {
+export function CreateClassDialog({ schoolId, selectedSchoolYearId, onOpenChange }: { schoolId: string; selectedSchoolYearId: string; onOpenChange: (open: boolean) => void }) {
   const years = useSWR(['school-years', schoolId], () => tenancyService.schoolYears(schoolId))
-  const [schoolYearId, setSchoolYearId] = useState('')
+  const [schoolYearId, setSchoolYearId] = useState(selectedSchoolYearId)
+  const [yearInitialized, setYearInitialized] = useState(false)
   const structure = useSWR(schoolYearId ? ['academic-structure', schoolId, schoolYearId] : null, () => tenancyService.academicStructure(schoolId, schoolYearId))
   const [nodeId, setNodeId] = useState('')
   const [name, setName] = useState('')
@@ -26,9 +27,15 @@ export function CreateClassDialog({ schoolId, onOpenChange }: { schoolId: string
   const selectedYear = schoolYearOptions.find((year) => year.id === schoolYearId)
 
   useEffect(() => {
-    if (schoolYearOptions.some((year) => year.id === schoolYearId)) return
-    setSchoolYearId(schoolYearOptions.find((year) => year.isCurrent)?.id ?? schoolYearOptions[0]?.id ?? '')
-  }, [schoolYearId, schoolYearOptions])
+    if (yearInitialized || schoolYearOptions.length === 0) return
+    setSchoolYearId(
+      schoolYearOptions.find((year) => year.id === selectedSchoolYearId)?.id
+        ?? schoolYearOptions.find((year) => year.isCurrent)?.id
+        ?? schoolYearOptions[0]?.id
+        ?? '',
+    )
+    setYearInitialized(true)
+  }, [schoolYearOptions, selectedSchoolYearId, yearInitialized])
 
   useEffect(() => {
     setNodeId('')

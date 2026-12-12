@@ -103,10 +103,13 @@ export default function NewStudentPage() {
             <div className="flex flex-col gap-2 sm:col-span-2"><Label htmlFor="ad">Adresse</Label><Input id="ad" value={form.address} onChange={set('address')} placeholder="Avenue, quartier, commune" /></div>
             <div className="flex flex-col gap-2">
               <Label>Classe</Label>
-              <Select value={form.classId} onValueChange={(v) => setForm({ ...form, classId: v })}>
+              <Select value={form.classId} onValueChange={(v) => setForm({ ...form, classId: v })} disabled={classes.isLoading || (classes.data?.length ?? 0) === 0}>
                 <SelectTrigger className="w-full" aria-invalid={!!errors.classId}><SelectValue placeholder="Choisir…" /></SelectTrigger>
                 <SelectContent>{classes.data?.map((c) => <SelectItem key={c.id} value={c.id} disabled={c.studentCount >= c.capacity}>{c.name} ({c.studentCount}/{c.capacity})</SelectItem>)}</SelectContent>
               </Select>
+              {!classes.isLoading && !classes.error && (classes.data?.length ?? 0) === 0 && (
+                <p className="text-xs text-muted-foreground">Aucune classe n’est créée pour l’année active. Un directeur doit créer l’année, vérifier sa structure, puis créer les classes dans Classes et inscriptions.</p>
+              )}
               {err('classId')}
             </div>
           </div>

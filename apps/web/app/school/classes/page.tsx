@@ -5,6 +5,7 @@ import useSWR from 'swr'
 import { Plus } from 'lucide-react'
 import { PageHeader, Section } from '@/components/layout/page-header'
 import { RequirePermission } from '@/components/layout/app-shell'
+import { EmptyState } from '@/components/common/states'
 import { DataTable, type Column } from '@/components/tables/data-table'
 import { Progress } from '@/components/ui/progress'
 import { Button } from '@/components/ui/button'
@@ -39,6 +40,8 @@ export default function ClassesPage() {
 
   const classes = useSWR(schoolId ? ['classes', schoolId, schoolYearId] : null, () => studentsService.classes(schoolId, schoolYearId || undefined))
   const enrollments = useSWR(schoolId ? ['enrollments', schoolId] : null, () => studentsService.enrollments(schoolId))
+  const noSchoolYears = !years.isLoading && !years.error && (years.data?.length ?? 0) === 0
+  const noClasses = !years.isLoading && !years.error && !classes.isLoading && !classes.error && (classes.data?.length ?? 0) === 0
 
   return (
     <RequirePermission permission="students.view">
@@ -53,7 +56,24 @@ export default function ClassesPage() {
           {can('settings.manage') && <Button onClick={() => setCreating(true)}><Plus />Nouvelle classe</Button>}
         </div>}
       />
-      <DataTable data={classes.data} isLoading={classes.isLoading} error={classes.error} onRetry={classes.mutate} columns={columns} getRowId={(r) => r.id} exportName="classes" />
+      {noSchoolYears ? (
+        <EmptyState
+          title="Aucune année scolaire configurée"
+          description="Les classes dépendent d’une année scolaire. Un administrateur doit d’abord créer l’année et vérifier la structure de l’établissement dans Plateforme → Établissements → Années et structure."
+        />
+      ) : noClasses ? (
+        <EmptyState
+          title="Aucune classe pour cette année"
+          description={can('settings.manage')
+            ? 'Les niveaux, options et filières forment la structure. Les classes concrètes (par exemple 1re A ou 1re B) se créent séparément ici, avec leur capacité.'
+            : 'Les niveaux et options ne sont pas des classes. Demande à un directeur d’établissement de créer les classes et leurs capacités. Pour inscrire des élèves, elles doivent appartenir à l’année scolaire active.'}
+          action={can('settings.manage') && years.data && years.data.length > 0
+            ? <Button onClick={() => setCreating(true)}><Plus />Créer la première classe</Button>
+            : undefined}
+        />
+      ) : (
+        <DataTable data={classes.data} isLoading={classes.isLoading} error={classes.error} onRetry={classes.mutate} columns={columns} getRowId={(r) => r.id} exportName="classes" />
+      )}
       <Section title="Derniers mouvements">
         <ul className="flex flex-col divide-y text-sm">
           {(enrollments.data ?? []).slice(0, 12).map((e) => (
@@ -64,7 +84,7 @@ export default function ClassesPage() {
           ))}
         </ul>
       </Section>
-      {creating && <CreateClassDialog schoolId={schoolId} onOpenChange={setCreating} />}
+      {creating && <CreateClassDialog schoolId={schoolId} selectedSchoolYearId={schoolYearId} onOpenChange={setCreating} />}
     </RequirePermission>
   )
 }
