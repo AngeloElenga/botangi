@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable(['establishment_id', 'school_year_id', 'academic_structure_node_id', 'name', 'capacity'])]
 class Classroom extends Model
@@ -27,6 +28,11 @@ class Classroom extends Model
     public function academicStructureNode(): BelongsTo
     {
         return $this->belongsTo(AcademicStructureNode::class);
+    }
+
+    public function studentEnrollments(): HasMany
+    {
+        return $this->hasMany(StudentEnrollment::class);
     }
 
     protected function casts(): array

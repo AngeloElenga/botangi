@@ -14,13 +14,16 @@ class EstablishmentControllerTest extends PlatformApiTestCase
         $this->postJson('/api/v1/platform/establishments', [
             'organization_id' => $organization->id,
             'name' => 'École Alpha',
+            'matricule_prefix' => 'EAL',
         ])
             ->assertCreated()
-            ->assertJsonPath('data.name', 'École Alpha');
+            ->assertJsonPath('data.name', 'École Alpha')
+            ->assertJsonPath('data.matricule_prefix', 'EAL');
 
         $this->assertDatabaseHas('establishments', [
             'organization_id' => $organization->id,
             'name' => 'École Alpha',
+            'matricule_prefix' => 'EAL',
         ]);
     }
 
@@ -31,6 +34,7 @@ class EstablishmentControllerTest extends PlatformApiTestCase
         $this->postJson('/api/v1/platform/establishments', [
             'organization_id' => 999999,
             'name' => 'École Alpha',
+            'matricule_prefix' => 'EAL',
         ])
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['organization_id']);

@@ -22,7 +22,7 @@ class ClassroomResource extends JsonResource
             'structure_label' => $this->academicStructureNode->label,
             'name' => $this->name,
             'capacity' => (int) $this->capacity,
-            'student_count' => 0,
+            'student_count' => (int) ($this->student_count ?? 0),
         ];
     }
 }

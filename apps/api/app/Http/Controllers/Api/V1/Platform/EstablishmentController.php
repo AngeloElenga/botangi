@@ -34,11 +34,15 @@ class EstablishmentController extends Controller
         $validated = $request->validate([
             'organization_id' => ['required', 'integer', 'exists:organizations,id'],
             'name' => ['required', 'string', 'max:255'],
+            'matricule_prefix' => ['required', 'string', 'regex:/^[A-Za-z]{3,4}$/'],
         ]);
 
         $organization = Organization::query()->findOrFail($validated['organization_id']);
         $establishment = $organization->establishments()
-            ->create(['name' => $validated['name']])
+            ->create([
+                'name' => trim($validated['name']),
+                'matricule_prefix' => strtoupper($validated['matricule_prefix']),
+            ])
             ->load([
                 'organization:id,name',
                 'schoolProfiles' => function (HasMany $query): void {

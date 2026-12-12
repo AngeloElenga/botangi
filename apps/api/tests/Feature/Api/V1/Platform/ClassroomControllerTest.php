@@ -6,6 +6,8 @@ use App\Models\AcademicStructureNode;
 use App\Models\Classroom;
 use App\Models\Establishment;
 use App\Models\SchoolYear;
+use App\Models\Student;
+use App\Models\StudentEnrollment;
 
 class ClassroomControllerTest extends PlatformApiTestCase
 {
@@ -62,6 +64,36 @@ class ClassroomControllerTest extends PlatformApiTestCase
             ->assertJsonPath('errors.name.0', 'Une classe portant ce nom existe déjà pour cet élément pédagogique.');
 
         $this->assertDatabaseCount('classrooms', 1);
+    }
+
+    public function test_retourne_l_effectif_actif_et_courant_de_chaque_classe(): void
+    {
+        $establishment = Establishment::factory()->create();
+        $schoolYear = SchoolYear::factory()->for($establishment)->create(['is_current' => true]);
+        $classroom = Classroom::factory()->for($schoolYear)->create([
+            'establishment_id' => $establishment->id,
+        ]);
+        $actif = Student::factory()->for($establishment)->create(['status' => 'actif']);
+        $inactif = Student::factory()->for($establishment)->create(['status' => 'suspendu']);
+        StudentEnrollment::factory()->create([
+            'establishment_id' => $establishment->id,
+            'student_id' => $actif->id,
+            'school_year_id' => $schoolYear->id,
+            'classroom_id' => $classroom->id,
+            'is_current' => true,
+        ]);
+        StudentEnrollment::factory()->create([
+            'establishment_id' => $establishment->id,
+            'student_id' => $inactif->id,
+            'school_year_id' => $schoolYear->id,
+            'classroom_id' => $classroom->id,
+            'is_current' => true,
+        ]);
+        $this->connecterAdministrateurAvec('students.view');
+
+        $this->getJson("/api/v1/establishments/{$establishment->id}/classes")
+            ->assertOk()
+            ->assertJsonPath('data.0.student_count', 1);
     }
 
     public function test_refuse_un_element_inactif_avec_422(): void

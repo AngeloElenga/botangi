@@ -21,6 +21,16 @@ class PermissionSeeder extends Seeder
                 'name' => 'Consulter les classes et les élèves',
                 'description' => 'Consulter les informations scolaires de l’établissement.',
             ],
+            [
+                'code' => 'students.manage',
+                'name' => 'Gérer les élèves et les inscriptions',
+                'description' => 'Créer les dossiers des élèves et valider leur inscription dans l’établissement.',
+            ],
+            [
+                'code' => 'guardians.view',
+                'name' => 'Consulter les parents et tuteurs',
+                'description' => 'Consulter les responsables liés aux élèves de l’établissement.',
+            ],
         ])->map(fn (array $permission): Permission => Permission::query()->firstOrCreate(
             ['code' => $permission['code']],
             [

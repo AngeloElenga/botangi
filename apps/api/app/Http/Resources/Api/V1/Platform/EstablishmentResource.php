@@ -8,7 +8,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 class EstablishmentResource extends JsonResource
 {
     /**
-     * @return array{id: string, organization_id: string, organization_name: string, name: string, timezone: string|null, profile: array{school_type: string, administrative_status: string|null, management_network: string|null}|null, created_at: string}
+     * @return array{id: string, organization_id: string, organization_name: string, name: string, timezone: string|null, matricule_prefix: string|null, profile: array{school_type: string, administrative_status: string|null, management_network: string|null}|null, created_at: string}
      */
     public function toArray(Request $request): array
     {
@@ -20,6 +20,7 @@ class EstablishmentResource extends JsonResource
             'organization_name' => $this->organization->name,
             'name' => $this->name,
             'timezone' => $this->timezone,
+            'matricule_prefix' => $this->matricule_prefix,
             'profile' => $profile === null
                 ? null
                 : [

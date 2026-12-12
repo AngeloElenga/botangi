@@ -28,7 +28,7 @@ export default function StudentsPage() {
     { id: 'name', header: 'Nom, post-nom, prénom', value: (r) => `${r.lastName} ${r.postName} ${r.firstName}`, sortable: true, cell: (r) => <Link href={`/school/students/${r.id}`} className="font-medium hover:text-primary hover:underline">{r.lastName} {r.postName} {r.firstName}</Link> },
     { id: 'gender', header: 'Sexe', value: (r) => r.gender, hideOnMobile: true, cell: (r) => r.gender },
     { id: 'class', header: 'Classe', value: (r) => r.className, sortable: true, cell: (r) => r.className },
-    ...(can('finance.view') ? [{ id: 'balance', header: 'Solde dû', align: 'right' as const, value: (r: StudentRow) => r.balance, sortable: true, cell: (r: StudentRow) => <span className={r.balance > 0 ? 'font-mono text-destructive' : 'font-mono text-muted-foreground'}>{formatMoney(r.balance)}</span> }] : []),
+    ...(can('finance.view') ? [{ id: 'balance', header: 'Solde dû', align: 'right' as const, value: (r: StudentRow) => r.balance ?? -1, sortable: true, cell: (r: StudentRow) => r.balance === null ? <span className="text-muted-foreground">—</span> : <span className={r.balance > 0 ? 'font-mono text-destructive' : 'font-mono text-muted-foreground'}>{formatMoney(r.balance)}</span> }] : []),
     { id: 'status', header: 'Statut', value: (r) => r.status, cell: (r) => <Status value={r.status} /> },
   ]
 

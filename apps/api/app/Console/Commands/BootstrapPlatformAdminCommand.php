@@ -113,6 +113,16 @@ class BootstrapPlatformAdminCommand extends Command
                     'name' => 'Consultation scolaire',
                     'description' => 'Consulter les classes et les informations scolaires des établissements.',
                 ],
+                [
+                    'code' => 'students.manage',
+                    'name' => 'Gestion des élèves',
+                    'description' => 'Créer les dossiers des élèves et valider leur inscription dans les établissements.',
+                ],
+                [
+                    'code' => 'guardians.view',
+                    'name' => 'Consultation des parents',
+                    'description' => 'Consulter les responsables liés aux élèves des établissements.',
+                ],
             ])->map(fn (array $permission): Permission => Permission::query()->firstOrCreate(
                 ['code' => $permission['code']],
                 [

@@ -22,9 +22,10 @@ export default function NewStudentPage() {
   const guardians = useSWR(schoolId ? ['guardians', schoolId] : null, () => studentsService.guardians(schoolId))
   const { exec, pending } = useAction()
   const [mode, setMode] = useState<'new' | 'existing'>('new')
+  const [manualMatricule, setManualMatricule] = useState(false)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [form, setForm] = useState<StudentInput>({
-    lastName: '', postName: '', firstName: '', gender: 'F', birthDate: '', birthPlace: '', address: '', classId: '',
+    matricule: '', officialStateId: '', lastName: '', postName: '', firstName: '', gender: 'F', birthDate: '', birthPlace: '', address: '', classId: '',
     guardian: { fullName: '', phone: '', email: '', relation: 'mere' },
   })
   const set = (k: keyof StudentInput) => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [k]: e.target.value })
@@ -37,6 +38,7 @@ export default function NewStudentPage() {
     if (!form.birthDate) e.birthDate = 'La date de naissance est obligatoire.'
     else if (new Date(form.birthDate) > new Date()) e.birthDate = 'Date invalide.'
     if (!form.classId) e.classId = 'Choisissez une classe.'
+    if (manualMatricule && !form.matricule?.trim()) e.matricule = 'Saisissez le matricule historique à conserver.'
     if (mode === 'existing' && !form.guardian.existingId) e.guardian = 'Choisissez un parent existant.'
     if (mode === 'new') {
       if (!form.guardian.fullName.trim()) e.gName = 'Nom du parent obligatoire.'
@@ -49,7 +51,11 @@ export default function NewStudentPage() {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!validate()) return
-    const payload: StudentInput = mode === 'existing' ? { ...form, guardian: { ...form.guardian, fullName: '', phone: '' } } : { ...form, guardian: { ...form.guardian, existingId: undefined } }
+    const payload: StudentInput = {
+      ...form,
+      matricule: manualMatricule ? form.matricule : undefined,
+      guardian: mode === 'existing' ? { ...form.guardian, fullName: '', phone: '' } : { ...form.guardian, existingId: undefined },
+    }
     const created = await exec(() => studentsService.create(schoolId, payload), { success: 'Élève inscrit.', revalidate: ['students', 'classes', 'guardians', 'metrics'] })
     if (created) router.push(`/school/students/${created.id}`)
   }
@@ -58,8 +64,28 @@ export default function NewStudentPage() {
 
   return (
     <RequirePermission permission="students.manage">
-      <PageHeader title="Inscrire un élève" description="Le matricule et les frais applicables à la classe sont générés automatiquement." />
+      <PageHeader title="Inscrire un élève" description="Botangi attribue le matricule interne à la validation. Le numéro officiel d’État pourra être ajouté lorsqu’il sera délivré." />
       <form onSubmit={submit} noValidate className="flex flex-col gap-6">
+        <Section title="Identification scolaire">
+          <div className="flex flex-col gap-4">
+            <label className="flex items-start gap-2 text-sm">
+              <input type="checkbox" checked={manualMatricule} onChange={(event) => setManualMatricule(event.target.checked)} />
+              <span>Reprise d’historique : conserver un matricule déjà attribué par l’établissement.</span>
+            </label>
+            {manualMatricule && (
+              <div className="flex max-w-md flex-col gap-2">
+                <Label htmlFor="student-matricule">Ancien matricule</Label>
+                <Input id="student-matricule" required maxLength={64} value={form.matricule ?? ''} onChange={set('matricule')} aria-invalid={!!errors.matricule} />
+                {err('matricule')}
+              </div>
+            )}
+            <div className="flex max-w-md flex-col gap-2">
+              <Label htmlFor="student-official-id">Numéro officiel d’État (facultatif)</Label>
+              <Input id="student-official-id" maxLength={64} placeholder="TENAFEP, TENASOSP, EXETAT, ESU…" value={form.officialStateId ?? ''} onChange={set('officialStateId')} />
+              <p className="text-xs text-muted-foreground">Ce numéro est distinct du matricule interne BOTANGI et peut être complété plus tard.</p>
+            </div>
+          </div>
+        </Section>
         <Section title="Identité de l'élève">
           <div className="grid gap-4 sm:grid-cols-3">
             <div className="flex flex-col gap-2"><Label htmlFor="ln">Nom</Label><Input id="ln" value={form.lastName} onChange={set('lastName')} aria-invalid={!!errors.lastName} className="uppercase" />{err('lastName')}</div>

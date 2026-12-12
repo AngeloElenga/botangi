@@ -44,6 +44,7 @@ export interface EstablishmentSummary {
   organizationName: string
   name: string
   timezone: string | null
+  matriculePrefix: string | null
   profile: { schoolType: string; administrativeStatus: string | null; managementNetwork: EstablishmentManagementNetwork | null } | null
   createdAt: string
 }
@@ -60,6 +61,7 @@ interface ApiEstablishment {
   organization_name: string
   name: string
   timezone: string | null
+  matricule_prefix: string | null
   profile: ApiEstablishmentProfile | null
   created_at: string
 }
@@ -143,6 +145,7 @@ function mapApiEstablishment(establishment: ApiEstablishment): EstablishmentSumm
     organizationName: establishment.organization_name,
     name: establishment.name,
     timezone: establishment.timezone,
+    matriculePrefix: establishment.matricule_prefix,
     profile: establishment.profile ? {
       schoolType: establishment.profile.school_type,
       administrativeStatus: establishment.profile.administrative_status,
@@ -236,6 +239,7 @@ export const tenancyService = {
           organizationName: db.organizations.find((organization) => organization.id === school.organizationId)?.name ?? '',
           name: school.name,
           timezone: null,
+          matriculePrefix: school.code || null,
           profile: school.profile ?? null,
           createdAt: school.createdAt,
         }))
@@ -418,12 +422,13 @@ export const tenancyService = {
       },
     ),
 
-  createEstablishment: (input: { organizationId: string; name: string }) =>
+  createEstablishment: (input: { organizationId: string; name: string; matriculePrefix: string }) =>
     run(
       async () => {
         const response = await apiClient.post<ApiEstablishmentResponse>('/v1/platform/establishments', {
           organization_id: input.organizationId,
           name: input.name,
+          matricule_prefix: input.matriculePrefix,
         })
         return mapApiEstablishment(response.data)
       },
@@ -438,7 +443,7 @@ export const tenancyService = {
           organizationId: input.organizationId,
           name: input.name,
           shortName: input.name,
-          code: '',
+          code: input.matriculePrefix,
           kind: 'complexe',
           city: '',
           commune: '',
@@ -456,6 +461,7 @@ export const tenancyService = {
           organizationName: organization.name,
           name: school.name,
           timezone: null,
+          matriculePrefix: input.matriculePrefix,
           profile: school.profile ?? null,
           createdAt: school.createdAt,
         }

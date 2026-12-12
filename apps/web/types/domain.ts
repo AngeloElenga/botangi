@@ -161,6 +161,7 @@ export interface Student {
   id: ID
   schoolId: ID
   matricule: string
+  officialStateId?: string | null
   lastName: string
   postName: string
   firstName: string
@@ -200,6 +201,7 @@ export interface Enrollment {
   yearId: ID
   type: 'inscription' | 'reinscription' | 'transfert_entrant' | 'changement_classe'
   date: string
+  isCurrent?: boolean
   note?: string
 }
 

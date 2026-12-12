@@ -85,6 +85,8 @@ function CreateEstablishmentDialog({ open, onOpenChange }: { open: boolean; onOp
   const { exec, pending } = useAction()
   const [organizationId, setOrganizationId] = useState('')
   const [name, setName] = useState('')
+  const [matriculePrefix, setMatriculePrefix] = useState('')
+  const [prefixCustomized, setPrefixCustomized] = useState(false)
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
@@ -92,13 +94,15 @@ function CreateEstablishmentDialog({ open, onOpenChange }: { open: boolean; onOp
     if (!organizationId || !trimmedName) return
 
     const created = await exec(
-      () => tenancyService.createEstablishment({ organizationId, name: trimmedName }),
+      () => tenancyService.createEstablishment({ organizationId, name: trimmedName, matriculePrefix }),
       { success: 'Établissement créé.', revalidate: ['establishments', 'organizations'] },
     )
 
     if (created) {
       setOrganizationId('')
       setName('')
+      setMatriculePrefix('')
+      setPrefixCustomized(false)
       onOpenChange(false)
     }
   }
@@ -110,7 +114,7 @@ function CreateEstablishmentDialog({ open, onOpenChange }: { open: boolean; onOp
           <DialogHeader>
             <DialogTitle>Nouvel établissement</DialogTitle>
             <DialogDescription>
-              Choisissez son organisation et son nom. Vous pourrez ensuite sélectionner son profil scolaire.
+              Choisissez son organisation, son nom et le préfixe qui figurera sur les matricules internes des élèves.
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-2">
@@ -134,17 +138,49 @@ function CreateEstablishmentDialog({ open, onOpenChange }: { open: boolean; onOp
               required
               maxLength={255}
               value={name}
-              onChange={(event) => setName(event.target.value)}
+              onChange={(event) => {
+                const value = event.target.value
+                setName(value)
+                if (!prefixCustomized) setMatriculePrefix(suggestMatriculePrefix(value))
+              }}
             />
+          </div>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="establishment-matricule-prefix">Préfixe des matricules</Label>
+            <Input
+              id="establishment-matricule-prefix"
+              required
+              minLength={3}
+              maxLength={4}
+              pattern="[A-Za-z]{3,4}"
+              placeholder="Ex. CSB"
+              value={matriculePrefix}
+              onChange={(event) => {
+                setPrefixCustomized(true)
+                setMatriculePrefix(event.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4))
+              }}
+              aria-describedby="establishment-matricule-prefix-help"
+            />
+            <p id="establishment-matricule-prefix-help" className="text-xs text-muted-foreground">3 ou 4 lettres. Botangi en suggère un à partir du nom; vous pouvez le modifier.</p>
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Annuler</Button>
-            <Button type="submit" disabled={pending || !organizationId}>Créer</Button>
+            <Button type="submit" disabled={pending || !organizationId || !/^[A-Z]{3,4}$/.test(matriculePrefix)}>Créer</Button>
           </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
   )
+}
+
+function suggestMatriculePrefix(name: string): string {
+  const normalizedName = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
+  const words = normalizedName.match(/[A-Z0-9]+/g) ?? []
+  let prefix = words.slice(0, 4).map((word) => word[0]).join('')
+
+  if (prefix.length < 3) prefix = words.join('').slice(0, 4)
+
+  return prefix.length >= 3 ? prefix.slice(0, 4) : prefix.padEnd(3, 'X')
 }
 
 function ConfigureProfileDialog({

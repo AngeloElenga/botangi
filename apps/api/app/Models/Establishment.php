@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['organization_id', 'name', 'timezone'])]
+#[Fillable(['organization_id', 'name', 'timezone', 'matricule_prefix'])]
 class Establishment extends Model
 {
     /** @use HasFactory<EstablishmentFactory> */
@@ -29,6 +29,21 @@ class Establishment extends Model
     public function schoolYears(): HasMany
     {
         return $this->hasMany(SchoolYear::class);
+    }
+
+    public function students(): HasMany
+    {
+        return $this->hasMany(Student::class);
+    }
+
+    public function studentEnrollments(): HasMany
+    {
+        return $this->hasMany(StudentEnrollment::class);
+    }
+
+    public function studentMatriculeCounters(): HasMany
+    {
+        return $this->hasMany(StudentMatriculeCounter::class);
     }
 
     public function classrooms(): HasMany

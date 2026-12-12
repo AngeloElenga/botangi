@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\V1\EstablishmentStudentController;
 use App\Http\Controllers\Api\V1\Platform\AcademicStructureController;
 use App\Http\Controllers\Api\V1\Platform\ClassroomController;
 use App\Http\Controllers\Api\V1\Platform\EstablishmentController;
@@ -49,6 +50,44 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
                     ->whereNumber('establishment')
                     ->middleware('permission:settings.manage')
                     ->name('classes.store');
+
+                Route::get('/students', [EstablishmentStudentController::class, 'index'])
+                    ->whereNumber('establishment')
+                    ->middleware('permission:students.view')
+                    ->name('students.index');
+
+                Route::post('/students', [EstablishmentStudentController::class, 'store'])
+                    ->whereNumber('establishment')
+                    ->middleware('permission:students.manage')
+                    ->name('students.store');
+
+                Route::get('/students/{student}', [EstablishmentStudentController::class, 'show'])
+                    ->whereNumber('establishment')
+                    ->whereNumber('student')
+                    ->middleware('permission:students.view')
+                    ->name('students.show');
+
+                Route::post('/students/{student}/class-change', [EstablishmentStudentController::class, 'changeClass'])
+                    ->whereNumber('establishment')
+                    ->whereNumber('student')
+                    ->middleware('permission:students.manage')
+                    ->name('students.class-change');
+
+                Route::post('/students/{student}/status', [EstablishmentStudentController::class, 'updateStatus'])
+                    ->whereNumber('establishment')
+                    ->whereNumber('student')
+                    ->middleware('permission:students.manage')
+                    ->name('students.status');
+
+                Route::get('/guardians', [EstablishmentStudentController::class, 'guardians'])
+                    ->whereNumber('establishment')
+                    ->middleware('permission:guardians.view')
+                    ->name('guardians.index');
+
+                Route::get('/enrollments', [EstablishmentStudentController::class, 'enrollments'])
+                    ->whereNumber('establishment')
+                    ->middleware('permission:students.view')
+                    ->name('enrollments.index');
             });
 
         Route::prefix('establishments/{establishment}')

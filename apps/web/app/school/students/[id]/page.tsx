@@ -53,7 +53,7 @@ export default function StudentDetailPage({ params }: { params: Promise<{ id: st
         <StatCard label="Statut" value={<Status value={s.status} />} />
         <StatCard label="Présence" value={formatPercent(att.length ? (ok / att.length) * 100 : NaN)} hint={`${att.filter((a) => a.status === 'absent').length} absences sur ${att.length} jours`} tone="success" />
         <StatCard label="Retards" value={att.filter((a) => a.status === 'retard').length} tone="warning" />
-        {can('finance.view') && <StatCard label="Solde dû" value={formatMoney(data.balance)} tone={data.balance > 0 ? 'danger' : 'success'} />}
+        {can('finance.view') && <StatCard label="Solde dû" value={data.balance === null ? 'Non disponible' : formatMoney(data.balance)} tone={data.balance === null ? 'info' : data.balance > 0 ? 'danger' : 'success'} />}
       </StatGrid>
       <Tabs defaultValue="identity">
         <TabsList className="flex-wrap">
@@ -68,6 +68,7 @@ export default function StudentDetailPage({ params }: { params: Promise<{ id: st
             <dl className="grid gap-4 text-sm sm:grid-cols-3">
               <Item label="Sexe" value={s.gender === 'F' ? 'Féminin' : 'Masculin'} />
               <Item label="Né(e) le" value={`${formatDate(s.birthDate)} à ${s.birthPlace || '—'}`} />
+              <Item label="Numéro officiel d’État" value={s.officialStateId || 'Pas encore attribué'} />
               <Item label="Adresse" value={s.address || '—'} />
             </dl>
           </Section>

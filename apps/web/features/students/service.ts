@@ -1,12 +1,138 @@
 import { apiClient } from '@/lib/api/client'
 import { run } from '@/lib/api/run'
 import { demoDb, demoId, nowIso } from '@/lib/demo/db'
-import type { ClassRoom, Enrollment, Guardian, GuardianLink, Section, Student, StudentStatus } from '@/types/domain'
+import type { ClassRoom, Enrollment, Guardian, GuardianLink, Section, Student, StudentAttendance, StudentCharge, StudentPayment, StudentStatus } from '@/types/domain'
 
 export interface StudentRow extends Student {
   className: string
   primaryGuardian?: string
-  balance: number
+  balance: number | null
+}
+
+interface ApiStudent {
+  id: string
+  establishment_id: string
+  matricule: string
+  numero_officiel_etat: string | null
+  last_name: string
+  post_name: string | null
+  first_name: string
+  gender: 'M' | 'F'
+  birth_date: string | null
+  birth_place: string | null
+  address: string | null
+  class_id: string | null
+  class_name: string | null
+  school_year_id: string | null
+  status: StudentStatus
+  guardian_ids: string[]
+  primary_guardian: string | null
+  enrolled_at: string | null
+  balance: number | null
+}
+
+interface ApiStudentCollection {
+  data: ApiStudent[]
+}
+
+interface ApiStudentResponse {
+  data: ApiStudent
+}
+
+function mapApiStudent(student: ApiStudent): Student {
+  return {
+    id: student.id,
+    schoolId: student.establishment_id,
+    matricule: student.matricule,
+    officialStateId: student.numero_officiel_etat,
+    lastName: student.last_name,
+    postName: student.post_name ?? '',
+    firstName: student.first_name,
+    gender: student.gender,
+    birthDate: student.birth_date ?? '',
+    birthPlace: student.birth_place ?? '',
+    address: student.address ?? '',
+    classId: student.class_id ?? '',
+    status: student.status,
+    guardianIds: student.guardian_ids,
+    enrolledAt: student.enrolled_at ?? '',
+  }
+}
+
+interface ApiGuardian {
+  id: string
+  user_id: string | null
+  full_name: string
+  phone: string
+  email: string | null
+  profession: string | null
+  address: string | null
+  relation?: GuardianLink['relation']
+  is_primary?: boolean
+  children?: { id: string; name: string; class_name: string }[]
+}
+
+interface ApiStudentDetailResponse {
+  data: {
+    student: ApiStudent
+    class_name: string
+    guardians: ApiGuardian[]
+    enrollments: (ApiEnrollment & { class_name: string })[]
+    attendance: StudentAttendance[]
+    charges: (StudentCharge & { label: string; paid: number })[]
+    payments: StudentPayment[]
+    balance: number | null
+  }
+}
+
+interface ApiEnrollment {
+  id: string
+  student_id: string
+  school_id: string
+  class_id: string
+  year_id: string
+  type: Enrollment['type']
+  is_current: boolean
+  date: string
+  note: string | null
+  student_name?: string
+  class_name?: string
+}
+
+interface ApiEnrollmentCollection {
+  data: ApiEnrollment[]
+}
+
+interface ApiGuardianCollection {
+  data: ApiGuardian[]
+}
+
+function mapApiGuardian(guardian: ApiGuardian): Guardian {
+  return {
+    id: guardian.id,
+    userId: guardian.user_id ?? undefined,
+    fullName: guardian.full_name,
+    phone: guardian.phone,
+    email: guardian.email ?? undefined,
+    profession: guardian.profession ?? undefined,
+    address: guardian.address ?? '',
+  }
+}
+
+function mapApiEnrollment(enrollment: ApiEnrollment): Enrollment & { className: string; studentName?: string } {
+  return {
+    id: enrollment.id,
+    studentId: enrollment.student_id,
+    schoolId: enrollment.school_id,
+    classId: enrollment.class_id,
+    yearId: enrollment.year_id,
+    type: enrollment.type,
+    isCurrent: enrollment.is_current,
+    date: enrollment.date,
+    note: enrollment.note ?? undefined,
+    className: enrollment.class_name ?? '',
+    studentName: enrollment.student_name,
+  }
 }
 
 export interface ClassRow extends ClassRoom {
@@ -62,6 +188,8 @@ export interface GuardianRow extends Guardian {
 }
 
 export interface StudentInput {
+  matricule?: string
+  officialStateId?: string
   lastName: string
   postName: string
   firstName: string
@@ -86,16 +214,21 @@ function studentBalance(studentId: string) {
 }
 
 /**
- * Endpoint hypotheses:
- *  GET/POST /schools/{id}/students   GET/PATCH /schools/{id}/students/{studentId}
- *  POST /schools/{id}/students/{studentId}/transfer|class-change|status
- *  GET /schools/{id}/guardians  GET /schools/{id}/enrollments
- * Implemented class endpoints: GET/POST /establishments/{id}/classes
+ * The student, guardian, enrollment, and class requests below use the versioned Laravel API.
+ * Demo data remains available when the API is not configured.
  */
 export const studentsService = {
   list: (schoolId: string) =>
     run(
-      () => apiClient.get<StudentRow[]>(`/schools/${schoolId}/students`),
+      async () => {
+        const response = await apiClient.get<ApiStudentCollection>(`/v1/establishments/${schoolId}/students`)
+        return response.data.map((student) => ({
+          ...mapApiStudent(student),
+          className: student.class_name ?? '',
+          primaryGuardian: student.primary_guardian ?? undefined,
+          balance: student.balance,
+        }))
+      },
       (): StudentRow[] => {
         const db = demoDb()
         return db.students
@@ -114,7 +247,23 @@ export const studentsService = {
 
   get: (schoolId: string, studentId: string) =>
     run(
-      () => apiClient.get<StudentDetail>(`/schools/${schoolId}/students/${studentId}`),
+      async () => {
+        const response = await apiClient.get<ApiStudentDetailResponse>(`/v1/establishments/${schoolId}/students/${studentId}`)
+        return {
+          student: mapApiStudent(response.data.student),
+          className: response.data.class_name,
+          guardians: response.data.guardians.map((guardian) => ({
+            ...mapApiGuardian(guardian),
+            relation: guardian.relation ?? 'autre',
+            isPrimary: guardian.is_primary ?? false,
+          })),
+          enrollments: response.data.enrollments.map(mapApiEnrollment),
+          attendance: response.data.attendance,
+          charges: response.data.charges,
+          payments: response.data.payments,
+          balance: response.data.balance,
+        }
+      },
       (): StudentDetail => {
         const db = demoDb()
         const student = db.students.find((s) => s.id === studentId && s.schoolId === schoolId)
@@ -143,7 +292,28 @@ export const studentsService = {
 
   create: (schoolId: string, input: StudentInput) =>
     run(
-      () => apiClient.post<Student>(`/schools/${schoolId}/students`, input),
+      async () => {
+        const response = await apiClient.post<ApiStudentResponse>(`/v1/establishments/${schoolId}/students`, {
+          matricule: input.matricule?.trim() || null,
+          numero_officiel_etat: input.officialStateId?.trim() || null,
+          last_name: input.lastName,
+          post_name: input.postName,
+          first_name: input.firstName,
+          gender: input.gender,
+          birth_date: input.birthDate,
+          birth_place: input.birthPlace,
+          address: input.address,
+          class_id: input.classId,
+          guardian: {
+            existing_id: input.guardian.existingId ?? null,
+            full_name: input.guardian.fullName,
+            phone: input.guardian.phone,
+            email: input.guardian.email,
+            relation: input.guardian.relation,
+          },
+        })
+        return mapApiStudent(response.data)
+      },
       () => {
         const db = demoDb()
         const school = db.schools.find((s) => s.id === schoolId)!
@@ -151,12 +321,17 @@ export const studentsService = {
         if (!klass) throw new Error('Classe invalide pour cet établissement.')
         const count = db.students.filter((s) => s.schoolId === schoolId && s.classId === klass.id && s.status === 'actif').length
         if (count >= klass.capacity) throw new Error(`La classe ${klass.name} a atteint sa capacité (${klass.capacity}).`)
-        const seq = db.students.filter((s) => s.schoolId === schoolId).length + 1
         const year = db.years.find((y) => y.schoolId === schoolId && y.status === 'en_cours')!
+        const seq = db.enrollments.filter((enrollment) => enrollment.schoolId === schoolId && enrollment.yearId === year.id).length + 1
+        const manualMatricule = input.matricule?.trim()
+        if (manualMatricule && db.students.some((student) => student.schoolId === schoolId && student.matricule === manualMatricule)) {
+          throw new Error('Ce matricule existe déjà dans cet établissement.')
+        }
         const student: Student = {
           id: demoId('st'),
           schoolId,
-          matricule: `${school.code}-${year.label.slice(2, 4)}-${String(seq).padStart(4, '0')}`,
+          matricule: input.matricule?.trim() || `${school.code}-${year.label.slice(2, 4)}-${String(seq).padStart(4, '0')}`,
+          officialStateId: input.officialStateId?.trim() || null,
           lastName: input.lastName.trim().toUpperCase(),
           postName: input.postName.trim().toUpperCase(),
           firstName: input.firstName.trim(),
@@ -194,7 +369,10 @@ export const studentsService = {
 
   changeClass: (schoolId: string, studentId: string, classId: string, note: string) =>
     run(
-      () => apiClient.post<Student>(`/schools/${schoolId}/students/${studentId}/class-change`, { class_id: classId, note }),
+      async () => {
+        const response = await apiClient.post<ApiStudentResponse>(`/v1/establishments/${schoolId}/students/${studentId}/class-change`, { class_id: classId, note })
+        return mapApiStudent(response.data)
+      },
       () => {
         const db = demoDb()
         const st = db.students.find((s) => s.id === studentId && s.schoolId === schoolId)!
@@ -210,7 +388,10 @@ export const studentsService = {
 
   setStatus: (schoolId: string, studentId: string, status: StudentStatus, reason: string) =>
     run(
-      () => apiClient.post<Student>(`/schools/${schoolId}/students/${studentId}/status`, { status, reason }),
+      async () => {
+        const response = await apiClient.post<ApiStudentResponse>(`/v1/establishments/${schoolId}/students/${studentId}/status`, { status, reason })
+        return mapApiStudent(response.data)
+      },
       () => {
         const db = demoDb()
         const st = db.students.find((s) => s.id === studentId && s.schoolId === schoolId)!
@@ -292,7 +473,10 @@ export const studentsService = {
 
   enrollments: (schoolId: string) =>
     run(
-      () => apiClient.get<(Enrollment & { studentName: string; className: string })[]>(`/schools/${schoolId}/enrollments`),
+      async () => {
+        const response = await apiClient.get<ApiEnrollmentCollection>(`/v1/establishments/${schoolId}/enrollments`)
+        return response.data.map(mapApiEnrollment)
+      },
       () => {
         const db = demoDb()
         return db.enrollments
@@ -307,7 +491,13 @@ export const studentsService = {
 
   guardians: (schoolId: string) =>
     run(
-      () => apiClient.get<GuardianRow[]>(`/schools/${schoolId}/guardians`),
+      async () => {
+        const response = await apiClient.get<ApiGuardianCollection>(`/v1/establishments/${schoolId}/guardians`)
+        return response.data.map((guardian) => ({
+          ...mapApiGuardian(guardian),
+          children: (guardian.children ?? []).map((child) => ({ id: child.id, name: child.name, className: child.class_name })),
+        }))
+      },
       (): GuardianRow[] => {
         const db = demoDb()
         const studentIds = new Set(db.students.filter((s) => s.schoolId === schoolId).map((s) => s.id))
@@ -335,5 +525,5 @@ export interface StudentDetail {
   attendance: import('@/types/domain').StudentAttendance[]
   charges: (import('@/types/domain').StudentCharge & { label: string; paid: number })[]
   payments: import('@/types/domain').StudentPayment[]
-  balance: number
+  balance: number | null
 }

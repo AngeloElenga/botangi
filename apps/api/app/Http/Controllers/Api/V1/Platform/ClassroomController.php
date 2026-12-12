@@ -7,6 +7,7 @@ use App\Http\Resources\Api\V1\Platform\ClassroomResource;
 use App\Models\AcademicStructureNode;
 use App\Models\Classroom;
 use App\Models\Establishment;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -33,6 +34,10 @@ class ClassroomController extends Controller
         return ClassroomResource::collection(
             $schoolYear->classrooms()
                 ->with('academicStructureNode')
+                ->withCount(['studentEnrollments as student_count' => function (Builder $query): void {
+                    $query->where('is_current', true)
+                        ->whereHas('student', fn (Builder $studentQuery) => $studentQuery->where('status', 'actif'));
+                }])
                 ->orderBy('name')
                 ->get(),
         );

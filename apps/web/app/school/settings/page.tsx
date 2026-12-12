@@ -23,6 +23,7 @@ export default function SettingsPage() {
     organizationName: '',
     name: school.name,
     timezone: null,
+    matriculePrefix: school.code,
     profile: null,
     createdAt: school.createdAt,
   } : null
