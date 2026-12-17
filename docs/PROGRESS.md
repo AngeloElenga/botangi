@@ -1,12 +1,12 @@
 # Avancement Botangi
 
-Mise à jour : 10 décembre 2026.
+Mise à jour : 17 décembre 2026.
 
 ## Projet local et GitHub
 
-Le dossier des applications est B:\botangi\apps; la racine Git est B:\botangi. Au contrôle local du 10 décembre 2026, main et origin/main étaient synchronisées avant les modifications actuelles.
+Le dossier des applications est B:\botangi\apps; la racine Git est B:\botangi. Le lot de modèle ITM et d'élargissement des écrans a été poussé sur main le 17 décembre 2026 (commit f8d1797). Une modification locale de apps/web/next.config.mjs n'était pas incluse.
 
-Le dépôt reste relié à GitHub. La fiche de validation de la Mission 05 est déjà présente dans l'historique. Les changements actuels sont commités localement; aucun push n'a été lancé.
+Le dépôt reste relié à GitHub. La fiche de validation de la Mission 05 est déjà présente dans l'historique.
 
 ## Missions
 
@@ -20,16 +20,21 @@ Le dépôt reste relié à GitHub. La fiche de validation de la Mission 05 est d
 | 06 | MCD et dictionnaire de données | En cours : MCD générique pour tous les établissements; structures et règles par école/année. Les migrations initiales organisation, établissement et profil sont créées et appliquées à la base locale botangi. |
 | 07 | Contrats API | En cours : API versionnée et route technique de santé créées; les contrats des ressources métier restent à définir. |
 | 08 | Initialisation Laravel et MySQL | En cours : Laravel Boost installé, MySQL choisi comme référence et routes API enregistrées. apps/api/.env est configuré localement pour MySQL; les migrations Laravel et la fondation sont appliquées à botangi. |
-| 09 | Authentification et architecture multi-tenant | En cours : session Sanctum, comptes actifs, rôles/permissions et premiers contrôles d'accès implémentés; affectations et isolation par ressource restent à compléter. |
-| 10 à 20 | À faire | Voir docs/ROADMAP.md. |
+| 09 | Inscription, authentification et architecture multi-tenant | En cours : session Sanctum et premiers contrôles d'accès implémentés; inscription client publique, création autonome du premier compte propriétaire et isolation complète restent à réaliser. La déconnexion renvoie désormais vers /login sans paramètre next. |
+| 10 | Administration de la plateforme | À faire : demandes d'activation, plans et facturation; pas de saisie du paramétrage scolaire client. |
+| 11 | Libre-service des organisations | À faire : gestion de l'organisation, création d'établissements, invitations et rôles par les utilisateurs autorisés du client. |
+| 12 | Paramétrage des établissements | À faire : profil scolaire, années et structure gérés par les utilisateurs autorisés de l'établissement. |
+| 13 à 20 | À faire | Voir docs/ROADMAP.md. |
 
-## Priorité actuelle : Missions 05 et 06
+## Parcours d'inscription client
 
-Les documents scolaires ne sont pas un préalable au développement. Le modèle commun reste configurable; chaque établissement saisira ses programmes, périodes et barèmes lors de son paramétrage. Les choix de conversion seront confirmés avant l'activation du module financier.
+Le propriétaire a confirmé que l'équipe Botangi ne doit pas créer les profils scolaires, années, structures pédagogiques ni les rôles des agents à la place des établissements clients. Le parcours cible est l'inscription autonome d'un responsable, la création de son organisation et d'au moins un établissement, puis le choix d'une offre ou l'envoi d'une demande d'activation. Ces parcours ne sont pas encore implémentés côté API/web; les règles de vérification, paiement et activation restent ouvertes dans docs/DECISIONS.md.
 
-**Mission 05 :** poursuivre la définition des règles communes et prévoir les paramètres propres aux écoles. Les documents scolaires pourront être ajoutés au moment du paramétrage; ils ne sont pas un préalable au développement. Valider les détails de conversion avant d'activer les paiements multi-devises.
+## Prochaine priorité : parcours client autonome
 
-**Mission 06 :** le MCD générique couvre les organisations, établissements, profils scolaires, pédagogie, élèves, finances et SaaS. Les migrations de la fondation organisation/établissement/profil sont appliquées à la base locale botangi.
+Après clarification des règles générales (Missions 05 et 06), commencer par le parcours d'inscription et la création du premier propriétaire d'organisation (Mission 09). Poursuivre avec la gestion autonome des organisations et établissements (Missions 11 et 12), puis les demandes d'activation, plans et abonnements Botangi (Mission 10). Le détail des paiements SaaS reste soumis aux décisions listées dans docs/DECISIONS.md.
+
+Le parcours d'inscription et la gestion par les clients ne sont pas encore implémentés côté API/web. La déconnexion, elle, redirige maintenant vers /login sans paramètre next.
 
 ## Mission 04 — périmètre effectué
 
@@ -41,4 +46,4 @@ L’audit a constaté un frontend Next.js avec des données de démonstration te
 
 ## Publication
 
-La fiche de validation de la Mission 05 est enregistrée dans l'historique Git. Les modifications applicatives et documentaires de ce lot sont commités localement; le push reste à faire par le propriétaire.
+Le lot précédent de modèle ITM et d'élargissement des écrans a été publié sous le commit f8d1797. Le présent document consigne le passage au parcours client autonome.

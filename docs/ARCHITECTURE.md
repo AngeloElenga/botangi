@@ -19,6 +19,8 @@ Flux attendu : navigateur ou application mobile vers API Laravel, puis règles e
 
 Une organisation regroupe ses établissements. Les données scolaires appartiennent à un établissement; les fonctions de plateforme peuvent être globales. Les rôles globaux, organisationnels et scolaires sont distincts. Un parent accède uniquement aux élèves explicitement associés. Le serveur vérifie la portée depuis l’utilisateur et ses affectations; un identifiant envoyé par le client ne donne aucun droit.
 
+Le propriétaire d'une organisation cliente gère ses établissements, profils, années, structures pédagogiques et invitations/affectations de ses agents selon ses permissions. L'administration Botangi gère la plateforme, les plans, les demandes d'activation et la facturation; elle ne saisit pas les réglages scolaires des clients. Toute création et affectation reste contrôlée par Laravel.
+
 ## État observé
 
 À l’audit, le frontend possédait des routes et services de démonstration en mémoire. Laravel ne contenait pas encore d’API métier ni de tables Botangi. La configuration observée utilisait SQLite par défaut, à aligner sur MySQL avant l’intégration.

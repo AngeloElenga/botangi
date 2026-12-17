@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect } from 'react'
-import { usePathname, useRouter } from 'next/navigation'
+import { useRouter } from 'next/navigation'
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
 import { useAuth, type Space } from '@/lib/auth/auth-context'
 import { FullPageLoader, ForbiddenState } from '@/components/common/states'
@@ -11,11 +11,10 @@ import { Topbar } from './topbar'
 export function AppShell({ space, children }: { space: Space; children: React.ReactNode }) {
   const { status, spaces, activeSchool } = useAuth()
   const router = useRouter()
-  const pathname = usePathname()
 
   useEffect(() => {
-    if (status === 'unauthenticated') router.replace(`/login?next=${encodeURIComponent(pathname)}`)
-  }, [status, router, pathname])
+    if (status === 'unauthenticated') router.replace('/login')
+  }, [status, router])
 
   if (status !== 'authenticated') return <FullPageLoader label="Vérification de la session…" />
 

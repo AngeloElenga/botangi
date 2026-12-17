@@ -14,6 +14,16 @@
 | Périmètre scolaire | Botangi vise tous les types d'établissements scolaires abonnés. Les types, statuts, cycles, niveaux, options et offres pédagogiques doivent pouvoir varier. Le cadre ITM fourni est un cas particulier et non le modèle unique. |
 | Abonnements | Facturation par établissement. |
 
+## Décision du propriétaire — inscription libre-service et responsabilités
+
+Les clients doivent pouvoir ouvrir leur compte, créer leur organisation et enregistrer leurs établissements sans demander à l'équipe Botangi de saisir les données scolaires. Le premier compte client reçoit un rôle d'administration limité à son organisation. Les utilisateurs autorisés de cette organisation gèrent ensuite profils scolaires, années, structures pédagogiques et rôles de leurs agents. L'équipe Botangi gère les plans, demandes d'activation et abonnements de la plateforme.
+
+Le client pourra choisir une offre ou soumettre une demande d'activation. Le parcours détaillé (essai éventuel, justificatifs, validation par Botangi, paiement en ligne ou manuel et accès avant activation) reste à définir avant l'implémentation du paiement SaaS.
+
+### Recommandation de parcours à valider
+
+Séparer la création du compte du choix commercial : proposer « Établissement indépendant » ou « Organisation / groupe », puis créer le compte de son responsable. Pour un établissement indépendant, Botangi peut créer automatiquement l'organisation technique nécessaire en arrière-plan; un groupe peut créer son organisation et ajouter plusieurs établissements. Le responsable choisit ensuite un plan par établissement ou demande à être recontacté pour l'activation. Après inscription, il configure lui-même le profil, l'année, la structure et ses agents. Tant qu'aucun prestataire de paiement n'est choisi, le parcours peut enregistrer une demande sans prétendre avoir encaissé ou activé un abonnement.
+
 ## Décision technique — gestionnaire du frontend web
 
 Le propriétaire a choisi npm. apps/web/package.json déclare npm@11.6.2; package-lock.json est le lockfile de référence. pnpm-lock.yaml et pnpm-workspace.yaml ont été retirés. Laravel continue d’utiliser Composer dans apps/api.
@@ -60,6 +70,7 @@ Décision enregistrée : chaque établissement scolaire peut configurer les stru
 | Devises | Confirmer la convention et la date de cotation, la précision et les arrondis, le comportement si aucun taux du jour existe, le traitement des remboursements et la devise de présentation des rapports. | Mission 05 (règles), Mission 16 (implémentation) |
 | Caisse | Soldes d'ouverture, clôture par devise et canal, responsabilités, écarts et rapprochement espèces/banque/Mobile Money. | Mission 05 (règles), Mission 16 (implémentation) |
 | SaaS | Confirmer plans, échéances, prorata, suspension, délai de grâce et allocation d'un paiement multi-devise entre factures. | Mission 05 (règles), Missions 10 et 16 (implémentation) |
+| Inscription et activation client | Confirmer le parcours « établissement indépendant » ou « organisation/groupe », la vérification du compte, l'essai éventuel, les justificatifs, l'approbation, les droits avant activation et le moyen de paiement. | Mission 05 (règles), Missions 09 à 12 |
 | Rapports financiers | Sous-totaux par devise, devise de présentation et base/date de taux pour une consolidation convertie. | Mission 05 (règles), Mission 16 (implémentation) |
 | Documents | Stockage, droits, conservation, formats et limites | Missions 13 et 16 |
 | Notifications | Canaux, consentement, prestataires et réessais | Mission 17 |

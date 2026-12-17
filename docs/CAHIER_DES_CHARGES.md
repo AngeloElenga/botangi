@@ -11,8 +11,8 @@ Inclus en première version : SaaS multi-organisations et établissements, utili
 | Code | Exigence |
 | --- | --- |
 | EF-001 | Créer des organisations avec identifiant, nom, code métier, coordonnées, statut et date; une organisation peut posséder plusieurs établissements. |
-| EF-002 | Créer et modifier un établissement, ses paramètres, son année scolaire, son directeur, son historique et son abonnement; un seul rattachement organisationnel. |
-| EF-003 | Créer les comptes, connexion, déconnexion, réinitialisation, plusieurs rôles, affectations organisationnelles et scolaires, activation et désactivation. Comptes globaux, accès selon affectations. |
+| EF-002 | Permettre à l'organisation cliente et à ses utilisateurs autorisés de créer et modifier ses établissements, profils, années scolaires, structures, directions et paramètres; un établissement appartient à une seule organisation. Botangi gère le catalogue des plans, la facturation et l'activation des abonnements. |
+| EF-003 | Gérer l'inscription et les comptes, connexion, déconnexion, réinitialisation, plusieurs rôles, affectations organisationnelles et scolaires, activation et désactivation. Le premier utilisateur client obtient un rôle d'administration de son organisation; ses administrateurs autorisés invitent et affectent leurs agents. Les comptes sont globaux et les accès dépendent des affectations. |
 | EF-004 | Gérer élèves, informations personnelles, matricule, inscriptions, réinscriptions, classes, historique et documents. |
 | EF-005 | Profil parent global, plusieurs enfants et établissements, informations autorisées et notifications. |
 | EF-006 | Configurer pour chaque établissement et année les cycles, niveaux, sections, options, filières, classes, matières ou cours, périodes, barèmes, évaluations, coefficients et règles de calcul/délibération. Les utilisateurs autorisés peuvent adapter la structure à leur type et statut d'école, à leur offre pédagogique et aux référentiels adoptés. Les activités spécifiques (par exemple laboratoire, intégration ou stage) ne s'appliquent que lorsqu'elles existent dans le profil de l'établissement. Les paramètres d'une école ne deviennent pas automatiquement ceux d'une autre. |
@@ -27,6 +27,14 @@ Inclus en première version : SaaS multi-organisations et établissements, utili
 | EF-015 | Journaliser création, modification, validation, rejet, annulation, paiement, remboursement, changement de permission et paramètre important; exclure tous les secrets. |
 | EF-016 | Dans tout flux financier, conserver montant et devise d'origine, montant et devise réglés, taux daté et portée appliqués en cas de conversion, résultat converti et trace d'audit; appliquer la même exigence aux reçus, remboursements, corrections et rapports. |
 | EF-017 | Permettre aux utilisateurs autorisés de chaque établissement de saisir et consulter ses taux journaliers propres, sans héritage d’un autre établissement, et aux administrateurs Botangi de gérer les taux de la plateforme; contrôler la portée, la date et les modifications. |
+| EF-018 | Permettre à un utilisateur de s'inscrire et de créer lui-même son organisation, d'y ajouter un ou plusieurs établissements au moment voulu, puis de compléter leurs profils et réglages pédagogiques. |
+| EF-019 | Permettre à l'organisation de choisir une offre d'abonnement ou d'envoyer une demande d'activation. Les administrateurs Botangi traitent les demandes, plans et factures; ils ne saisissent pas à la place du client son profil scolaire, ses années, sa structure pédagogique ni les rôles de ses agents. Le parcours exact d'activation et de paiement doit être défini avant sa mise en production. |
+
+## Parcours client et séparation des responsabilités
+
+Le parcours cible est le libre-service : un utilisateur crée son compte, enregistre son organisation et y ajoute un ou plusieurs établissements au moment voulu, puis choisit un abonnement par établissement ou demande son activation. Le compte initial devient administrateur de son organisation. Il peut ensuite créer les années scolaires, définir le profil et la structure de chaque établissement, puis inviter ses agents et leur attribuer des rôles dans les portées autorisées.
+
+L'équipe d'administration Botangi gère la plateforme (plans, demandes d'abonnement, facturation, activation et suspension selon les règles retenues). Elle n'effectue pas le paramétrage scolaire quotidien des clients. Le statut du dossier et les droits disponibles avant activation doivent être visibles; les règles de paiement, d'essai, de vérification et d'approbation restent à confirmer dans docs/DECISIONS.md.
 
 ## Règles non fonctionnelles
 
