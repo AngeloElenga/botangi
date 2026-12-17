@@ -46,6 +46,26 @@ class PermissionSeeder extends Seeder
                 'name' => 'Gérer les établissements',
                 'description' => 'Gérer les établissements d’une organisation.',
             ],
+            [
+                'code' => 'org.billing.view',
+                'name' => 'Consulter l’abonnement BOTANGI',
+                'description' => 'Consulter l’essai, l’abonnement et les règlements BOTANGI de l’organisation.',
+            ],
+            [
+                'code' => 'org.billing.manage',
+                'name' => 'Gérer l’abonnement BOTANGI',
+                'description' => 'Démarrer un paiement de l’abonnement BOTANGI de l’organisation.',
+            ],
+            [
+                'code' => 'platform.exchange-rates.manage',
+                'name' => 'Gérer le taux de change BOTANGI',
+                'description' => 'Enregistrer le taux CDF par USD appliqué aux paiements de la plateforme.',
+            ],
+            [
+                'code' => 'platform.plans.manage',
+                'name' => 'Gérer les offres BOTANGI',
+                'description' => 'Configurer les offres, prix et durées d’essai BOTANGI.',
+            ],
         ])->map(fn (array $permission): Permission => Permission::query()->firstOrCreate(
             ['code' => $permission['code']],
             [

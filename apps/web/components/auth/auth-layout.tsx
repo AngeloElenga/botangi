@@ -1,6 +1,6 @@
 import { BrandMark } from '@/components/layout/brand'
 
-export function AuthLayout({ title, description, children }: { title: string; description: string; children: React.ReactNode }) {
+export function AuthLayout({ title, description, children, wide = false }: { title: string; description: string; children: React.ReactNode; wide?: boolean }) {
   return (
     <div className="grid min-h-svh lg:grid-cols-[1fr_1.1fr]">
       <aside className="relative hidden flex-col justify-between overflow-hidden bg-sidebar p-10 text-sidebar-foreground lg:flex">
@@ -21,7 +21,7 @@ export function AuthLayout({ title, description, children }: { title: string; de
         <p className="font-mono text-xs text-sidebar-foreground/55">Gestion scolaire multi-établissements · République démocratique du Congo</p>
       </aside>
       <main className="flex items-center justify-center p-6 md:p-10">
-        <div className="flex w-full max-w-sm flex-col gap-6">
+        <div className={`flex w-full flex-col gap-6 ${wide ? 'max-w-2xl' : 'max-w-sm'}`}>
           <div className="flex items-center gap-2.5 lg:hidden">
             <BrandMark />
             <span className="text-lg font-semibold">BOTANGI</span>

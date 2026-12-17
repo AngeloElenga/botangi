@@ -24,6 +24,8 @@ class RoleSeeder extends Seeder
                     'org.schools.view',
                     'org.schools.manage',
                     'settings.manage',
+                    'org.billing.view',
+                    'org.billing.manage',
                     'students.view',
                     'students.manage',
                     'guardians.view',

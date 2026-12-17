@@ -94,6 +94,16 @@ class BootstrapPlatformAdminCommand extends Command
                     'description' => 'Gérer les abonnements Botangi.',
                 ],
                 [
+                    'code' => 'platform.plans.manage',
+                    'name' => 'Gestion des offres BOTANGI',
+                    'description' => 'Configurer les offres, prix et durées d’essai BOTANGI.',
+                ],
+                [
+                    'code' => 'platform.exchange-rates.manage',
+                    'name' => 'Taux de change BOTANGI',
+                    'description' => 'Enregistrer le taux CDF par USD appliqué aux paiements de la plateforme.',
+                ],
+                [
                     'code' => 'platform.audit.view',
                     'name' => 'Journal d’audit',
                     'description' => 'Consulter le journal d’audit de la plateforme.',

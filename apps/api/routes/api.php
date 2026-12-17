@@ -1,14 +1,18 @@
 <?php
 
 use App\Http\Controllers\Api\V1\EstablishmentStudentController;
+use App\Http\Controllers\Api\V1\OrganizationSubscriptionController;
 use App\Http\Controllers\Api\V1\Platform\AcademicStructureController;
 use App\Http\Controllers\Api\V1\Platform\ClassroomController;
 use App\Http\Controllers\Api\V1\Platform\EstablishmentController;
 use App\Http\Controllers\Api\V1\Platform\EstablishmentProfileController;
 use App\Http\Controllers\Api\V1\Platform\EstablishmentProfileOptionController;
 use App\Http\Controllers\Api\V1\Platform\OrganizationController;
+use App\Http\Controllers\Api\V1\Platform\PlatformExchangeRateController;
 use App\Http\Controllers\Api\V1\Platform\PlatformUserController;
 use App\Http\Controllers\Api\V1\Platform\SchoolYearController;
+use App\Http\Controllers\Api\V1\Platform\SubscriptionPlanController;
+use App\Http\Controllers\Api\V1\RegistrationController;
 use App\Http\Controllers\Api\V1\SessionController;
 use App\Http\Middleware\EnsureActiveUser;
 use Illuminate\Http\JsonResponse;
@@ -23,6 +27,16 @@ Route::get('/v1/health', function (): JsonResponse {
 })->name('api.v1.health');
 
 Route::prefix('v1')->name('api.v1.')->group(function (): void {
+    Route::get('/subscription-plans', [RegistrationController::class, 'plans'])
+        ->name('subscription-plans.index');
+
+    Route::post('/register', [RegistrationController::class, 'store'])
+        ->middleware('throttle:registration')
+        ->name('register');
+
+    Route::post('/webhooks/cinetpay', [OrganizationSubscriptionController::class, 'webhook'])
+        ->name('webhooks.cinetpay');
+
     Route::post('/auth/login', [SessionController::class, 'store'])
         ->middleware('throttle:login')
         ->name('auth.login');
@@ -44,49 +58,58 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
             ->group(function (): void {
                 Route::get('/classes', [ClassroomController::class, 'index'])
                     ->whereNumber('establishment')
+                    ->middleware('subscription.active')
                     ->middleware('permission:students.view')
                     ->name('classes.index');
 
                 Route::post('/classes', [ClassroomController::class, 'store'])
                     ->whereNumber('establishment')
+                    ->middleware('subscription.active')
                     ->middleware('permission:settings.manage')
                     ->name('classes.store');
 
                 Route::get('/students', [EstablishmentStudentController::class, 'index'])
                     ->whereNumber('establishment')
+                    ->middleware('subscription.active')
                     ->middleware('permission:students.view')
                     ->name('students.index');
 
                 Route::post('/students', [EstablishmentStudentController::class, 'store'])
                     ->whereNumber('establishment')
+                    ->middleware('subscription.active')
                     ->middleware('permission:students.manage')
                     ->name('students.store');
 
                 Route::get('/students/{student}', [EstablishmentStudentController::class, 'show'])
                     ->whereNumber('establishment')
                     ->whereNumber('student')
+                    ->middleware('subscription.active')
                     ->middleware('permission:students.view')
                     ->name('students.show');
 
                 Route::post('/students/{student}/class-change', [EstablishmentStudentController::class, 'changeClass'])
                     ->whereNumber('establishment')
                     ->whereNumber('student')
+                    ->middleware('subscription.active')
                     ->middleware('permission:students.manage')
                     ->name('students.class-change');
 
                 Route::post('/students/{student}/status', [EstablishmentStudentController::class, 'updateStatus'])
                     ->whereNumber('establishment')
                     ->whereNumber('student')
+                    ->middleware('subscription.active')
                     ->middleware('permission:students.manage')
                     ->name('students.status');
 
                 Route::get('/guardians', [EstablishmentStudentController::class, 'guardians'])
                     ->whereNumber('establishment')
+                    ->middleware('subscription.active')
                     ->middleware('permission:guardians.view')
                     ->name('guardians.index');
 
                 Route::get('/enrollments', [EstablishmentStudentController::class, 'enrollments'])
                     ->whereNumber('establishment')
+                    ->middleware('subscription.active')
                     ->middleware('permission:students.view')
                     ->name('enrollments.index');
             });
@@ -97,35 +120,42 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
             ->group(function (): void {
                 Route::get('/school-years', [SchoolYearController::class, 'index'])
                     ->whereNumber('establishment')
+                    ->middleware('subscription.active')
                     ->name('school-years.index');
 
                 Route::post('/school-years', [SchoolYearController::class, 'store'])
                     ->whereNumber('establishment')
+                    ->middleware('subscription.active')
                     ->name('school-years.store');
 
                 Route::patch('/school-years/{schoolYear}', [SchoolYearController::class, 'update'])
                     ->whereNumber('establishment')
                     ->whereNumber('schoolYear')
+                    ->middleware('subscription.active')
                     ->name('school-years.update');
 
                 Route::get('/school-years/{schoolYear}/structure', [AcademicStructureController::class, 'index'])
                     ->whereNumber('establishment')
                     ->whereNumber('schoolYear')
+                    ->middleware('subscription.active')
                     ->name('school-years.structure.index');
 
                 Route::post('/school-years/{schoolYear}/structure/complete-template', [AcademicStructureController::class, 'completeTemplate'])
                     ->whereNumber('establishment')
                     ->whereNumber('schoolYear')
+                    ->middleware('subscription.active')
                     ->name('school-years.structure.complete-template');
 
                 Route::post('/school-years/{schoolYear}/structure', [AcademicStructureController::class, 'store'])
                     ->whereNumber('establishment')
                     ->whereNumber('schoolYear')
+                    ->middleware('subscription.active')
                     ->name('school-years.structure.store');
 
                 Route::patch('/academic-structure-nodes/{node}', [AcademicStructureController::class, 'update'])
                     ->whereNumber('establishment')
                     ->whereNumber('node')
+                    ->middleware('subscription.active')
                     ->name('academic-structure-nodes.update');
             });
 
@@ -164,6 +194,60 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
                     ->whereNumber('option')
                     ->name('establishment-profile-options.update');
 
+            });
+
+        Route::prefix('platform')
+            ->name('platform.')
+            ->middleware('permission:platform.subscriptions.manage')
+            ->group(function (): void {
+                Route::get('/establishment-subscriptions', [SubscriptionPlanController::class, 'subscriptions'])->name('establishment-subscriptions.index');
+                Route::get('/subscription-plans', [SubscriptionPlanController::class, 'index'])->name('subscription-plans.index');
+                Route::post('/subscription-plans', [SubscriptionPlanController::class, 'store'])->name('subscription-plans.store');
+                Route::patch('/subscription-plans/{plan}', [SubscriptionPlanController::class, 'update'])
+                    ->whereNumber('plan')
+                    ->name('subscription-plans.update');
+            });
+
+        Route::prefix('platform')
+            ->name('platform.')
+            ->middleware('permission:platform.subscriptions.manage')
+            ->group(function (): void {
+                Route::get('/exchange-rates', [PlatformExchangeRateController::class, 'index'])->name('exchange-rates.index');
+                Route::post('/exchange-rates', [PlatformExchangeRateController::class, 'store'])->name('exchange-rates.store');
+            });
+
+        Route::prefix('organizations/{organization}')
+            ->name('organizations.')
+            ->whereNumber('organization')
+            ->middleware('permission:org.billing.view')
+            ->group(function (): void {
+                Route::get('/subscription', [OrganizationSubscriptionController::class, 'show'])->name('subscription.show');
+            });
+
+        Route::prefix('organizations/{organization}')
+            ->name('organizations.')
+            ->whereNumber('organization')
+            ->middleware('permission:org.billing.manage')
+            ->group(function (): void {
+                Route::post('/subscription/plan', [OrganizationSubscriptionController::class, 'choosePlan'])->name('subscription.plan');
+            });
+
+        Route::prefix('establishments/{establishment}')
+            ->name('establishments.')
+            ->whereNumber('establishment')
+            ->middleware('permission:org.billing.manage')
+            ->group(function (): void {
+                Route::post('/subscription/payments', [OrganizationSubscriptionController::class, 'checkout'])->name('subscription.payments.store');
+            });
+
+        Route::prefix('establishments/{establishment}')
+            ->name('establishments.')
+            ->whereNumber('establishment')
+            ->middleware('permission:org.billing.view')
+            ->group(function (): void {
+                Route::get('/subscription/payments/{payment}', [OrganizationSubscriptionController::class, 'paymentStatus'])
+                    ->whereNumber('payment')
+                    ->name('subscription.payments.show');
             });
     });
 });

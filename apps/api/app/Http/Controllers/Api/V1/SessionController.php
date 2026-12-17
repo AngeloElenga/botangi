@@ -40,6 +40,16 @@ class SessionController extends Controller
             ]);
         }
 
+        $user = Auth::guard('web')->user();
+
+        if ($user instanceof User && $user->requires_email_verification && ! $user->hasVerifiedEmail()) {
+            Auth::guard('web')->logout();
+
+            throw ValidationException::withMessages([
+                'email' => ['Confirmez votre adresse e-mail avant de vous connecter.'],
+            ]);
+        }
+
         $request->session()->regenerate();
 
         return response()->noContent();

@@ -36,6 +36,10 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(5)->by($email.'|'.$request->ip());
         });
 
+        RateLimiter::for('registration', function (Request $request): Limit {
+            return Limit::perMinute(3)->by($request->ip());
+        });
+
         ResetPassword::createUrlUsing(function (object $user, string $token): string {
             $query = http_build_query([
                 'token' => $token,

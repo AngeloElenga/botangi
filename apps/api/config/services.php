@@ -6,6 +6,12 @@ return [
         'url' => env('FRONTEND_URL', 'http://localhost:3000'),
     ],
 
+    'cinetpay' => [
+        'api_url' => env('CINETPAY_API_URL', 'https://api.cinetpay.net'),
+        'api_key' => env('CINETPAY_API_KEY'),
+        'api_password' => env('CINETPAY_API_PASSWORD'),
+    ],
+
     /*
     |--------------------------------------------------------------------------
     | Third Party Services

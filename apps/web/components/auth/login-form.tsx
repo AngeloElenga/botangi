@@ -29,6 +29,7 @@ export function LoginForm() {
   const [pending, setPending] = useState(false)
   const pendingRef = useRef(false)
   const passwordReset = params.get('passwordReset') === 'success'
+  const emailVerified = params.get('verified') === 'success'
 
   useEffect(() => {
     if (status === 'authenticated') router.replace(params.get('next') || defaultHref)
@@ -61,6 +62,11 @@ export function LoginForm() {
       {passwordReset && (
         <p role="status" className="rounded-md border border-success/30 bg-success/10 px-3 py-2 text-sm text-success">
           Votre mot de passe a été réinitialisé. Vous pouvez maintenant vous connecter.
+        </p>
+      )}
+      {emailVerified && (
+        <p role="status" className="rounded-md border border-success/30 bg-success/10 px-3 py-2 text-sm text-success">
+          Adresse confirmée. Vous pouvez vous connecter; votre période d’essai a démarré.
         </p>
       )}
       <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
