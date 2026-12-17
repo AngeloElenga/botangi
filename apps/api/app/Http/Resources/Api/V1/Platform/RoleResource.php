@@ -12,13 +12,19 @@ class RoleResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
+        $permissions = $this->permissions->pluck('code');
+
+        if ($this->scope === 'platform') {
+            $permissions = $permissions->filter(fn (string $code): bool => str_starts_with($code, 'platform.'));
+        }
+
         return [
             'id' => (string) $this->id,
             'code' => $this->code,
             'label' => $this->name,
             'scope' => $this->scope === 'establishment' ? 'school' : $this->scope,
             'description' => $this->description,
-            'permissions' => $this->permissions->pluck('code')->values()->all(),
+            'permissions' => $permissions->values()->all(),
         ];
     }
 }

@@ -26,6 +26,7 @@ class PlatformUserControllerTest extends PlatformApiTestCase
         $this->getJson('/api/v1/auth/me')
             ->assertOk()
             ->assertJsonPath('data.user.memberships.0.scope', 'platform')
+            ->assertJsonPath('data.roles.0.permissions', ['platform.users.manage'])
             ->assertJsonCount(0, 'data.organizations')
             ->assertJsonCount(0, 'data.schools');
 
@@ -56,6 +57,7 @@ class PlatformUserControllerTest extends PlatformApiTestCase
 
         $this->getJson('/api/v1/platform/roles')
             ->assertOk()
+            ->assertJsonPath('data.0.permissions', ['platform.users.manage'])
             ->assertJsonMissing(['code' => 'establishment.secretary']);
 
         $this->getJson('/api/v1/platform/users')

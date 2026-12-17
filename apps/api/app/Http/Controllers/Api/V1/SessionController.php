@@ -90,13 +90,21 @@ class SessionController extends Controller
                 }
 
                 $roleId = (string) $role->getKey();
+                $permissions = $role->permissions->pluck('code');
+
+                if ($scope === Role::SCOPE_PLATFORM) {
+                    $permissions = $permissions->filter(
+                        fn (string $code): bool => str_starts_with($code, 'platform.'),
+                    );
+                }
+
                 $rolePayloads[$roleId] ??= [
                     'id' => $roleId,
                     'code' => $role->code,
                     'name' => $role->name,
                     'scope' => $role->scope,
                     'description' => $role->description,
-                    'permissions' => $role->permissions->pluck('code')->values()->all(),
+                    'permissions' => $permissions->values()->all(),
                 ];
 
                 $memberships[] = [
