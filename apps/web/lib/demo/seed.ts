@@ -107,6 +107,7 @@ export function buildSeed(today = new Date()) {
       'Primaire',
       'Secondaire général',
       'Secondaire technique et professionnel (ITM, ITI, ITP...)',
+      'Institut technique médical (ITM)',
       'Secondaire général, technique et professionnel',
       'Maternelle et primaire',
       'Primaire et secondaire',

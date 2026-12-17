@@ -62,16 +62,8 @@ class AcademicStructureTemplateGenerator
                 'branches' => [
                     [
                         'kind' => 'section',
-                        'label' => 'Sciences de Santé',
+                        'label' => 'Sciences de santé',
                         'position' => 0,
-                        'children' => [
-                            [
-                                'kind' => 'filiere',
-                                'label' => 'Sciences Infirmières',
-                                'position' => 0,
-                                'levels' => ['1re année (A2)', '2e année (A2)', '3e année (A2)', '4e année (A2)'],
-                            ],
-                        ],
                     ],
                 ],
             ],

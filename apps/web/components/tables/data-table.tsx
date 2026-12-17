@@ -37,6 +37,7 @@ interface DataTableProps<T> {
   emptyDescription?: string
   onRowClick?: (row: T) => void
   caption?: string
+  tableClassName?: string
 }
 
 export function DataTable<T>({
@@ -55,6 +56,7 @@ export function DataTable<T>({
   emptyDescription,
   onRowClick,
   caption,
+  tableClassName,
 }: DataTableProps<T>) {
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState<{ id: string; dir: 'asc' | 'desc' } | null>(null)
@@ -142,7 +144,7 @@ export function DataTable<T>({
       ) : (
         <>
           <div className="overflow-hidden rounded-xl border bg-card">
-            <Table>
+            <Table className={tableClassName}>
               {caption && <caption className="sr-only">{caption}</caption>}
               <TableHeader>
                 <TableRow className="bg-muted/50 hover:bg-muted/50">

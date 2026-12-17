@@ -121,4 +121,45 @@ class AcademicStructureControllerTest extends PlatformApiTestCase
 
         $this->assertDatabaseCount('academic_structure_nodes', 17);
     }
+
+    public function test_propose_un_socle_itm_a2_sans_imposer_une_filiere(): void
+    {
+        $establishment = Establishment::factory()->create();
+        $establishment->schoolProfiles()->create(['school_type' => 'Institut technique médical (ITM)']);
+        $schoolYear = SchoolYear::factory()->for($establishment)->create();
+        $this->connecterAdministrateurAvec('settings.manage');
+
+        $url = "/api/v1/establishments/{$establishment->id}/school-years/{$schoolYear->id}/structure/complete-template";
+
+        $this->postJson($url)
+            ->assertOk()
+            ->assertJsonPath('data.created_count', 2)
+            ->assertJsonPath('data.template_available', true);
+
+        $cycle = AcademicStructureNode::query()
+            ->where('school_year_id', $schoolYear->id)
+            ->whereNull('parent_id')
+            ->where('kind', 'cycle')
+            ->where('label', 'Humanités techniques (ITM)')
+            ->firstOrFail();
+
+        $this->assertDatabaseHas('academic_structure_nodes', [
+            'school_year_id' => $schoolYear->id,
+            'parent_id' => $cycle->id,
+            'kind' => 'section',
+            'label' => 'Sciences de santé',
+        ]);
+        $this->assertDatabaseMissing('academic_structure_nodes', [
+            'school_year_id' => $schoolYear->id,
+            'kind' => 'filiere',
+        ]);
+        $this->assertDatabaseCount('academic_structure_nodes', 2);
+
+        $this->postJson($url)
+            ->assertOk()
+            ->assertJsonPath('data.created_count', 0)
+            ->assertJsonPath('data.template_available', true);
+
+        $this->assertDatabaseCount('academic_structure_nodes', 2);
+    }
 }

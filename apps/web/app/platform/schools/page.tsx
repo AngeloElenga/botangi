@@ -28,12 +28,12 @@ export default function PlatformSchoolsPage() {
   const [configuringAcademic, setConfiguringAcademic] = useState<EstablishmentSummary | null>(null)
 
   const columns: Column<EstablishmentSummary>[] = [
-    { id: 'name', header: 'Établissement', value: (establishment) => establishment.name, sortable: true, cell: (establishment) => <span className="font-medium">{establishment.name}</span> },
-    { id: 'organization', header: 'Organisation', value: (establishment) => establishment.organizationName, sortable: true, cell: (establishment) => establishment.organizationName },
-    { id: 'profile', header: 'Profil', value: (establishment) => establishment.profile?.schoolType ?? '', cell: (establishment) => establishment.profile ? <div className="flex flex-col"><span>{establishment.profile.schoolType}</span><span className="text-xs text-muted-foreground">{establishment.profile.administrativeStatus ?? 'Statut non renseigné'}{establishment.profile.managementNetwork ? ` · ${establishment.profile.managementNetwork}` : ''}</span></div> : <span className="text-muted-foreground">À configurer</span> },
-    { id: 'academic-structure', header: 'Pédagogie', cell: (establishment) => <Button type="button" variant="outline" size="sm" onClick={() => setConfiguringAcademic(establishment)}><Layers3 />Années et structure</Button> },
-    { id: 'created', header: 'Création', value: (establishment) => establishment.createdAt, cell: (establishment) => formatDate(establishment.createdAt) },
-    { id: 'profile-action', header: '', cell: (establishment) => <Button type="button" variant="outline" size="sm" onClick={() => setConfiguring(establishment)}>{establishment.profile ? 'Modifier le profil' : 'Configurer le profil'}</Button> },
+    { id: 'name', header: 'Établissement', value: (establishment) => establishment.name, sortable: true, className: 'w-[24%] whitespace-normal', cell: (establishment) => <span className="break-words font-medium">{establishment.name}</span> },
+    { id: 'organization', header: 'Organisation', value: (establishment) => establishment.organizationName, sortable: true, className: 'w-[14%] whitespace-normal', cell: (establishment) => <span className="break-words">{establishment.organizationName}</span> },
+    { id: 'profile', header: 'Profil', value: (establishment) => establishment.profile?.schoolType ?? '', className: 'w-[25%] whitespace-normal', cell: (establishment) => establishment.profile ? <div className="flex flex-col break-words"><span>{establishment.profile.schoolType}</span><span className="text-xs text-muted-foreground">{establishment.profile.administrativeStatus ?? 'Statut non renseigné'}{establishment.profile.managementNetwork ? ` · ${establishment.profile.managementNetwork}` : ''}</span></div> : <span className="text-muted-foreground">À configurer</span> },
+    { id: 'academic-structure', header: 'Pédagogie', className: 'w-[16%] whitespace-normal', cell: (establishment) => <Button type="button" variant="outline" size="sm" className="whitespace-normal" onClick={() => setConfiguringAcademic(establishment)}><Layers3 />Années et structure</Button> },
+    { id: 'created', header: 'Création', value: (establishment) => establishment.createdAt, className: 'w-[9%] whitespace-normal', cell: (establishment) => <span className="whitespace-nowrap">{formatDate(establishment.createdAt)}</span> },
+    { id: 'profile-action', header: '', className: 'w-[12%] whitespace-normal', cell: (establishment) => <Button type="button" variant="outline" size="sm" className="whitespace-normal" onClick={() => setConfiguring(establishment)}>{establishment.profile ? 'Modifier le profil' : 'Configurer le profil'}</Button> },
   ]
 
   return (
@@ -54,6 +54,7 @@ export default function PlatformSchoolsPage() {
         error={error}
         onRetry={mutate}
         columns={columns}
+        tableClassName="table-fixed"
         getRowId={(establishment) => establishment.id}
         exportName="etablissements"
         emptyDescription="Créez d'abord une organisation, puis ajoutez-y un établissement."
