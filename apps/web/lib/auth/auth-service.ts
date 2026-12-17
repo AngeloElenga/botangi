@@ -22,6 +22,7 @@ interface ApiSessionOrganization {
 
 interface ApiSessionSchool {
   id: string
+  code: string | null
   organization_id: string
   name: string
   matricule_prefix: string | null
@@ -100,7 +101,7 @@ function mapApiSession(response: ApiSessionResponse): SessionPayload {
       organizationId: school.organization_id,
       name: school.name,
       shortName: school.name,
-      code: school.matricule_prefix ?? `ETB${school.id}`,
+      code: school.code ?? school.matricule_prefix ?? `ETB${school.id}`,
       kind: 'autre',
       city: '',
       commune: '',

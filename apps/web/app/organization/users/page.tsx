@@ -4,11 +4,13 @@ import { useState } from 'react'
 import useSWR from 'swr'
 import { UserPlus } from 'lucide-react'
 import { toast } from 'sonner'
+import Link from 'next/link'
 import { PageHeader } from '@/components/layout/page-header'
 import { RequirePermission } from '@/components/layout/app-shell'
 import { DataTable, type Column } from '@/components/tables/data-table'
 import { StatusBadge } from '@/components/common/status-badge'
 import { Button } from '@/components/ui/button'
+import { ApiError } from '@/lib/api/client'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -28,14 +30,22 @@ const columns: Column<UserRow>[] = [
 ]
 
 export default function OrgUsersPage() {
-  const { activeOrganization } = useAuth()
+  const { activeOrganization, activeSchool } = useAuth()
   const orgId = activeOrganization?.id
   const users = useSWR(orgId ? ['users', orgId] : null, () => tenancyService.users(orgId))
   const [open, setOpen] = useState(false)
   return (
     <RequirePermission permission="org.users.manage">
       <PageHeader title="Utilisateurs" description="Désignez les directeurs, préfets, comptables et secrétaires de chaque établissement." actions={<Button onClick={() => setOpen(true)}><UserPlus />Inviter</Button>} />
-      <DataTable data={users.data} isLoading={users.isLoading} error={users.error} columns={columns} getRowId={(r) => r.id} exportName="utilisateurs" />
+      {users.error instanceof ApiError && users.error.isForbidden ? (
+        <div className="rounded-xl border border-amber-300 bg-amber-50 p-6 text-amber-950 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-100">
+          <h2 className="font-semibold">Accès limité à l’établissement</h2>
+          <p className="mt-2 text-sm">Votre rôle ne permet pas de gérer les utilisateurs de toute l’organisation. Pour inviter ou consulter les agents d’un établissement, ouvrez son espace puis la page Administration.</p>
+          {activeSchool && <Button className="mt-4" nativeButton={false} render={<Link href="/school/administration" />}>Ouvrir l’administration de {activeSchool.shortName}</Button>}
+        </div>
+      ) : (
+        <DataTable data={users.data} isLoading={users.isLoading} error={users.error} columns={columns} getRowId={(r) => r.id} exportName="utilisateurs" />
+      )}
       {orgId && <InviteDialog open={open} onOpenChange={setOpen} organizationId={orgId} />}
     </RequirePermission>
   )

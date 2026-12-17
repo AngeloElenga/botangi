@@ -67,6 +67,7 @@ function mapApiPlatformUser(user: ApiPlatformUser): User & { contextLabel: strin
 
 export interface EstablishmentSummary {
   id: string
+  code: string | null
   organizationId: string
   organizationName: string
   name: string
@@ -84,6 +85,7 @@ interface ApiEstablishmentProfile {
 
 interface ApiEstablishment {
   id: string
+  code: string | null
   organization_id: string
   organization_name: string
   name: string
@@ -103,10 +105,6 @@ interface ApiEstablishmentProfileResponse {
     valid_from: string | null
     valid_until: string | null
   }
-}
-
-interface ApiEstablishmentCollection {
-  data: ApiEstablishment[]
 }
 
 interface ApiEstablishmentProfileOption {
@@ -175,6 +173,7 @@ interface ApiEstablishmentResponse {
 function mapApiEstablishment(establishment: ApiEstablishment): EstablishmentSummary {
   return {
     id: establishment.id,
+    code: establishment.code,
     organizationId: establishment.organization_id,
     organizationName: establishment.organization_name,
     name: establishment.name,
@@ -226,7 +225,73 @@ function mapApiAcademicStructureNode(node: ApiAcademicStructureNode): AcademicSt
 export interface SchoolWithMetrics extends School {
   metrics: SchoolMetrics
   organizationName: string
+  metricsAvailable?: boolean
   subscription?: Subscription & { planName: string }
+}
+
+function apiCollection<T>(response: unknown, resourceName: string): T[] {
+  if (Array.isArray(response)) return response as T[]
+
+  if (response && typeof response === 'object' && 'data' in response) {
+    const data = (response as { data?: unknown }).data
+    if (Array.isArray(data)) return data as T[]
+  }
+
+  throw new Error(`La réponse reçue pour ${resourceName} n’est pas une liste valide.`)
+}
+
+const emptySchoolMetrics: SchoolMetrics = {
+  students: 0,
+  studentsTotal: 0,
+  girls: 0,
+  staff: 0,
+  teachers: 0,
+  attendanceRate: 0,
+  absentToday: 0,
+  lateToday: 0,
+  classesTotal: 0,
+  classesWithRoll: 0,
+  staffPresent: 0,
+  staffExpected: 0,
+  staffAbsent: 0,
+  expected: 0,
+  collected: 0,
+  collectionRate: 0,
+  outstanding: 0,
+  expensesPaid: 0,
+  expensesPendingCount: 0,
+  expensesPendingAmount: 0,
+  cashBalance: 0,
+  pendingJustifications: 0,
+  sessionsToday: 0,
+  sessionsMissing: 0,
+  sessionsTeacherAbsent: 0,
+}
+
+function mapApiEstablishmentToSchool(establishment: ApiEstablishment): SchoolWithMetrics {
+  return {
+    id: establishment.id,
+    organizationId: establishment.organization_id,
+    name: establishment.name,
+    shortName: establishment.name,
+    code: establishment.code ?? establishment.matricule_prefix ?? `ETB${establishment.id}`,
+    kind: 'autre',
+    city: '',
+    commune: '',
+    address: '',
+    phone: '',
+    directorName: '',
+    status: 'active',
+    profile: establishment.profile ? {
+      schoolType: establishment.profile.school_type,
+      administrativeStatus: establishment.profile.administrative_status,
+      managementNetwork: establishment.profile.management_network,
+    } : undefined,
+    createdAt: establishment.created_at,
+    metrics: { ...emptySchoolMetrics },
+    organizationName: establishment.organization_name,
+    metricsAvailable: false,
+  }
 }
 
 function audit(actor: string, action: string, target: string, context: string) {
@@ -262,13 +327,14 @@ export const tenancyService = {
   establishments: () =>
     run(
       async () => {
-        const response = await apiClient.get<ApiEstablishmentCollection>('/v1/platform/establishments')
-        return response.data.map(mapApiEstablishment)
+        const response = await apiClient.get<unknown>('/v1/platform/establishments')
+        return apiCollection<ApiEstablishment>(response, 'établissements').map(mapApiEstablishment)
       },
       (): EstablishmentSummary[] => {
         const db = demoDb()
         return db.schools.map((school) => ({
           id: school.id,
+          code: `ETB-${school.id.slice(-6).toUpperCase()}`,
           organizationId: school.organizationId,
           organizationName: db.organizations.find((organization) => organization.id === school.organizationId)?.name ?? '',
           name: school.name,
@@ -473,15 +539,17 @@ export const tenancyService = {
       },
     ),
 
-  createEstablishment: (input: { organizationId: string; name: string; matriculePrefix: string }) =>
+  createEstablishment: (input: { organizationId: string; name: string }) =>
     run(
       async () => {
-        const response = await apiClient.post<ApiEstablishmentResponse>('/v1/platform/establishments', {
+        const response = await apiClient.post<unknown>('/v1/platform/establishments', {
           organization_id: input.organizationId,
           name: input.name,
-          matricule_prefix: input.matriculePrefix,
         })
-        return mapApiEstablishment(response.data)
+        if (!response || typeof response !== 'object' || !('data' in response)) {
+          throw new Error('La réponse reçue après la création de l’établissement est invalide.')
+        }
+        return mapApiEstablishment((response as ApiEstablishmentResponse).data)
       },
       (): EstablishmentSummary => {
         const db = demoDb()
@@ -494,7 +562,7 @@ export const tenancyService = {
           organizationId: input.organizationId,
           name: input.name,
           shortName: input.name,
-          code: input.matriculePrefix,
+          code: `ETB-${demoId('code').slice(-6).toUpperCase()}`,
           kind: 'complexe',
           city: '',
           commune: '',
@@ -508,11 +576,12 @@ export const tenancyService = {
         audit('Super administrateur', 'Établissement créé', school.name, organization.name)
         return {
           id: school.id,
+          code: school.code,
           organizationId: school.organizationId,
           organizationName: organization.name,
           name: school.name,
           timezone: null,
-          matriculePrefix: input.matriculePrefix,
+          matriculePrefix: null,
           profile: school.profile ?? null,
           createdAt: school.createdAt,
         }
@@ -548,7 +617,13 @@ export const tenancyService = {
     ),
   schoolsWithMetrics: (organizationId?: string) =>
     run(
-      () => apiClient.get<SchoolWithMetrics[]>('/platform/schools', { query: { organization_id: organizationId, include: 'metrics' } }),
+      async () => {
+        const path = organizationId
+          ? `/v1/organizations/${organizationId}/establishments`
+          : '/v1/platform/establishments'
+        const response = await apiClient.get<unknown>(path)
+        return apiCollection<ApiEstablishment>(response, 'établissements').map(mapApiEstablishmentToSchool)
+      },
       (): SchoolWithMetrics[] => {
         const db = demoDb()
         return db.schools
@@ -559,6 +634,7 @@ export const tenancyService = {
               ...s,
               metrics: schoolMetrics(s.id),
               organizationName: db.organizations.find((o) => o.id === s.organizationId)?.name ?? '',
+              metricsAvailable: true,
               subscription: sub ? { ...sub, planName: db.plans.find((p) => p.id === sub.planId)?.name ?? '' } : undefined,
             }
           })
@@ -595,15 +671,38 @@ export const tenancyService = {
       },
     ),
 
-  createSchool: (input: Pick<School, 'organizationId' | 'name' | 'shortName' | 'code' | 'kind' | 'city' | 'commune' | 'address' | 'phone' | 'directorName'>) =>
+  createSchool: (input: Pick<School, 'organizationId' | 'name'>) =>
     run(
-      () => apiClient.post<School>(`/organizations/${input.organizationId}/schools`, input),
+      async () => {
+        const response = await apiClient.post<ApiEstablishmentResponse>(`/v1/organizations/${input.organizationId}/establishments`, { name: input.name })
+        return mapApiEstablishmentToSchool(response.data)
+      },
       () => {
         const db = demoDb()
-        if (db.schools.some((s) => s.code.toLowerCase() === input.code.toLowerCase())) throw new Error('Ce code établissement est déjà utilisé.')
-        const school: School = { ...input, id: demoId('sch'), status: 'active', createdAt: db.today }
+        const school: School = {
+          id: demoId('sch'),
+          organizationId: input.organizationId,
+          name: input.name,
+          shortName: input.name,
+          code: `ETB-${demoId('code').slice(-6).toUpperCase()}`,
+          kind: 'autre',
+          city: '',
+          commune: '',
+          address: '',
+          phone: '',
+          directorName: '',
+          status: 'active',
+          createdAt: db.today,
+        }
         db.schools.push(school)
-        db.subscriptions.push({ id: demoId('sub'), schoolId: school.id, planId: 'plan-essentiel', status: 'essai', startDate: db.today, endDate: db.today })
+        db.subscriptions.push({
+          id: demoId('sub'),
+          schoolId: school.id,
+          planId: 'plan-essentiel',
+          status: 'essai',
+          startDate: db.today,
+          endDate: db.today,
+        })
         audit('Administrateur', 'Établissement créé', school.name, db.organizations.find((o) => o.id === school.organizationId)?.name ?? '')
         return school
       },
@@ -706,10 +805,19 @@ export const tenancyService = {
         const url = organizationId
           ? `/v1/organizations/${organizationId}/user-roles`
           : '/v1/platform/roles'
-        const response = await apiClient.get<{ data: Role[] }>(url)
-        return response.data
+        const response = await apiClient.get<unknown>(url)
+        return apiCollection<Role>(response, 'rôles')
       },
       () => DEMO_ROLES.filter((role) => organizationId ? role.scope !== 'platform' : role.scope === 'platform'),
+    ),
+
+  establishmentRoles: (establishmentId: string) =>
+    run(
+      async () => {
+        const response = await apiClient.get<unknown>(`/v1/establishments/${establishmentId}/user-roles`)
+        return apiCollection<Role>(response, 'rôles de l’établissement')
+      },
+      () => DEMO_ROLES.filter((role) => role.scope === 'school'),
     ),
 
   users: (organizationId?: string) =>
@@ -718,8 +826,8 @@ export const tenancyService = {
         const url = organizationId
           ? `/v1/organizations/${organizationId}/users`
           : '/v1/platform/users'
-        const response = await apiClient.get<{ data: ApiPlatformUser[] }>(url)
-        return response.data.map(mapApiPlatformUser)
+        const response = await apiClient.get<unknown>(url)
+        return apiCollection<ApiPlatformUser>(response, 'utilisateurs').map(mapApiPlatformUser)
       },
       () => {
         const db = demoDb()
@@ -744,6 +852,69 @@ export const tenancyService = {
                     : 'Compte parent global'
             return { ...u, contextLabel, roleLabel: DEMO_ROLES.find((r) => r.id === m.roleId)?.label ?? m.roleId }
           })
+      },
+    ),
+
+  establishmentUsers: (establishmentId: string) =>
+    run(
+      async () => {
+        const response = await apiClient.get<unknown>(`/v1/establishments/${establishmentId}/users`)
+        return apiCollection<ApiPlatformUser>(response, 'utilisateurs de l’établissement').map(mapApiPlatformUser)
+      },
+      () => demoDb().users
+        .map((user) => ({
+          ...user,
+          memberships: user.memberships.filter((membership) => membership.scope === 'school' && membership.scopeId === establishmentId),
+        }))
+        .filter((user) => user.memberships.length > 0)
+        .map((user) => ({
+          ...user,
+          contextLabel: demoDb().schools.find((school) => school.id === establishmentId)?.name ?? '',
+          roleLabel: user.memberships.map((membership) => DEMO_ROLES.find((role) => role.id === membership.roleId)?.label ?? membership.roleId).join(', '),
+        })),
+    ),
+
+  inviteEstablishmentUser: (input: { establishmentId: string; name: string; email: string; roleId: string }) =>
+    run(
+      async () => {
+        const response = await apiClient.post<{
+          data: ApiPlatformUser
+          message: string
+          invitation_sent: boolean
+        }>(`/v1/establishments/${input.establishmentId}/users/invitations`, {
+          name: input.name,
+          email: input.email,
+          role_id: input.roleId,
+        })
+
+        return {
+          user: mapApiPlatformUser(response.data),
+          message: response.message,
+          invitationSent: response.invitation_sent,
+          created: response.data.created ?? false,
+        }
+      },
+      () => {
+        const db = demoDb()
+        const role = DEMO_ROLES.find((item) => item.id === input.roleId && item.scope === 'school')
+        if (!role) throw new Error('Choisissez un rôle de cet établissement.')
+        const existing = db.users.find((user) => user.email.toLowerCase() === input.email.toLowerCase())
+        if (existing?.memberships.some((membership) => membership.scope === 'school' && membership.scopeId === input.establishmentId && membership.roleId === role.id)) {
+          throw new Error('Cet utilisateur possède déjà ce rôle dans cet établissement.')
+        }
+        if (existing) {
+          existing.memberships.push({ scope: 'school', scopeId: input.establishmentId, roleId: role.id })
+          return { user: existing, message: 'Rôle attribué au compte existant.', invitationSent: false, created: false }
+        }
+        const user: User = {
+          id: demoId('u'),
+          name: input.name,
+          email: input.email,
+          status: 'actif',
+          memberships: [{ scope: 'school', scopeId: input.establishmentId, roleId: role.id }],
+        }
+        db.users.push(user)
+        return { user, message: 'Invitation envoyée.', invitationSent: true, created: true }
       },
     ),
 

@@ -186,6 +186,7 @@ class SessionController extends Controller
 
                 return [
                     'id' => (string) $establishment->getKey(),
+                    'code' => $establishment->code,
                     'organization_id' => (string) $establishment->organization_id,
                     'name' => $establishment->name,
                     'matricule_prefix' => $establishment->matricule_prefix,

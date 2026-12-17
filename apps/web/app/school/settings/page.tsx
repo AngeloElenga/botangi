@@ -21,11 +21,12 @@ export default function SettingsPage() {
   const [configuringProfile, setConfiguringProfile] = useState(false)
   const establishment: EstablishmentSummary | null = school ? {
     id: school.id,
+    code: school.code,
     organizationId: school.organizationId,
     organizationName: '',
     name: school.name,
     timezone: null,
-    matriculePrefix: school.code,
+    matriculePrefix: null,
     profile: school.profile ?? null,
     createdAt: school.createdAt,
   } : null

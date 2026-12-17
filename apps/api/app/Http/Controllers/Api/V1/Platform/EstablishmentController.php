@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\Api\V1\Platform\EstablishmentResource;
 use App\Models\Establishment;
 use App\Models\Organization;
+use App\Services\EstablishmentCodeGenerator;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -34,14 +35,13 @@ class EstablishmentController extends Controller
         $validated = $request->validate([
             'organization_id' => ['required', 'integer', 'exists:organizations,id'],
             'name' => ['required', 'string', 'max:255'],
-            'matricule_prefix' => ['required', 'string', 'regex:/^[A-Za-z]{3,4}$/'],
         ]);
 
         $organization = Organization::query()->findOrFail($validated['organization_id']);
         $establishment = $organization->establishments()
             ->create([
                 'name' => trim($validated['name']),
-                'matricule_prefix' => strtoupper($validated['matricule_prefix']),
+                'matricule_prefix' => EstablishmentCodeGenerator::matriculePrefix($validated['name']),
             ])
             ->load([
                 'organization:id,name',

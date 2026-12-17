@@ -1,6 +1,8 @@
 <?php
 
 use App\Http\Controllers\Api\V1\EstablishmentStudentController;
+use App\Http\Controllers\Api\V1\EstablishmentUserController;
+use App\Http\Controllers\Api\V1\OrganizationEstablishmentController;
 use App\Http\Controllers\Api\V1\OrganizationSubscriptionController;
 use App\Http\Controllers\Api\V1\OrganizationUserController;
 use App\Http\Controllers\Api\V1\Platform\AcademicStructureController;
@@ -119,6 +121,18 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
             ->name('establishments.')
             ->middleware('permission:settings.manage')
             ->group(function (): void {
+                Route::get('/user-roles', [EstablishmentUserController::class, 'roles'])
+                    ->whereNumber('establishment')
+                    ->name('users.roles');
+
+                Route::get('/users', [EstablishmentUserController::class, 'index'])
+                    ->whereNumber('establishment')
+                    ->name('users.index');
+
+                Route::post('/users/invitations', [EstablishmentUserController::class, 'invite'])
+                    ->whereNumber('establishment')
+                    ->name('users.invitations.store');
+
                 Route::get('/school-years', [SchoolYearController::class, 'index'])
                     ->whereNumber('establishment')
                     ->middleware('subscription.active')
@@ -222,6 +236,24 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
             ->group(function (): void {
                 Route::get('/exchange-rates', [PlatformExchangeRateController::class, 'index'])->name('exchange-rates.index');
                 Route::post('/exchange-rates', [PlatformExchangeRateController::class, 'store'])->name('exchange-rates.store');
+            });
+
+        Route::prefix('organizations/{organization}')
+            ->name('organizations.')
+            ->whereNumber('organization')
+            ->middleware('permission:org.schools.view')
+            ->group(function (): void {
+                Route::get('/establishments', [OrganizationEstablishmentController::class, 'index'])
+                    ->name('establishments.index');
+            });
+
+        Route::prefix('organizations/{organization}')
+            ->name('organizations.')
+            ->whereNumber('organization')
+            ->middleware('permission:org.schools.manage')
+            ->group(function (): void {
+                Route::post('/establishments', [OrganizationEstablishmentController::class, 'store'])
+                    ->name('establishments.store');
             });
 
         Route::prefix('organizations/{organization}')

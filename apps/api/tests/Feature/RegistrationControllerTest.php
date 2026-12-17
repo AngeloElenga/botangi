@@ -41,6 +41,7 @@ class RegistrationControllerTest extends TestCase
         $this->assertTrue($user->requires_email_verification);
         $this->assertSame('pending_verification', $subscription->status);
         $this->assertSame('IBO', Establishment::query()->firstOrFail()->matricule_prefix);
+        $this->assertMatchesRegularExpression('/^IBO-\d{6,}$/', Establishment::query()->firstOrFail()->code);
         $this->assertDatabaseHas('user_organization_roles', [
             'user_id' => $user->getKey(),
             'role_id' => $user->organizationRoles()->firstOrFail()->getKey(),

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\EstablishmentCodeGenerator;
 use Database\Factories\EstablishmentFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -15,6 +16,19 @@ class Establishment extends Model
 {
     /** @use HasFactory<EstablishmentFactory> */
     use HasFactory;
+
+    protected static function booted(): void
+    {
+        static::created(function (self $establishment): void {
+            if ($establishment->code !== null) {
+                return;
+            }
+
+            $establishment->forceFill([
+                'code' => EstablishmentCodeGenerator::generate($establishment->name, $establishment->getKey()),
+            ])->saveQuietly();
+        });
+    }
 
     public function organization(): BelongsTo
     {

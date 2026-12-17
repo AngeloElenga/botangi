@@ -16,7 +16,6 @@ import { Progress } from '@/components/ui/progress'
 import { tenancyService, type SchoolWithMetrics } from '@/features/tenancy/service'
 import { useAction } from '@/lib/hooks/use-school'
 import { formatMoney, formatNumber, formatPercent } from '@/lib/utils/format'
-import type { School } from '@/types/domain'
 
 const KIND: Record<string, string> = { maternelle: 'Maternelle', primaire: 'Primaire', secondaire: 'Secondaire', complexe: 'Complexe scolaire', itm: 'Institut technique' }
 
@@ -30,15 +29,17 @@ export function SchoolsTable({ organizationId, canManage, canSuspend }: { organi
   const columns: Column<SchoolWithMetrics>[] = [
     { id: 'name', header: 'Établissement', value: (r) => r.name, sortable: true, cell: (r) => <div className="flex flex-col"><span className="font-medium">{r.name}</span><span className="font-mono text-xs text-muted-foreground">{r.code} · {KIND[r.kind] ?? r.kind}</span></div> },
     ...(organizationId ? [] : [{ id: 'org', header: 'Organisation', value: (r: SchoolWithMetrics) => r.organizationName, hideOnMobile: true, cell: (r: SchoolWithMetrics) => r.organizationName }]),
-    { id: 'loc', header: 'Localisation', value: (r) => `${r.commune}, ${r.city}`, hideOnMobile: true, cell: (r) => `${r.commune}, ${r.city}` },
-    { id: 'students', header: 'Élèves', align: 'right', value: (r) => r.metrics.students, sortable: true, cell: (r) => <span className="font-mono">{formatNumber(r.metrics.students)}</span> },
-    { id: 'att', header: 'Présence du jour', align: 'right', value: (r) => r.metrics.attendanceRate, sortable: true, hideOnMobile: true, cell: (r) => <span className="font-mono">{formatPercent(r.metrics.attendanceRate)}</span> },
+    { id: 'loc', header: 'Localisation', value: (r) => [r.commune, r.city].filter(Boolean).join(', '), hideOnMobile: true, cell: (r) => [r.commune, r.city].filter(Boolean).join(', ') || 'Non renseignée' },
+    { id: 'students', header: 'Élèves', align: 'right', value: (r) => r.metricsAvailable === false ? -1 : r.metrics.students, sortable: true, cell: (r) => <span className="font-mono">{r.metricsAvailable === false ? '—' : formatNumber(r.metrics.students)}</span> },
+    { id: 'att', header: 'Présence du jour', align: 'right', value: (r) => r.metricsAvailable === false ? -1 : r.metrics.attendanceRate, sortable: true, hideOnMobile: true, cell: (r) => <span className="font-mono">{r.metricsAvailable === false ? '—' : formatPercent(r.metrics.attendanceRate)}</span> },
     {
-      id: 'coll', header: 'Recouvrement', value: (r) => r.metrics.collectionRate, sortable: true,
+      id: 'coll', header: 'Recouvrement', value: (r) => r.metricsAvailable === false ? -1 : r.metrics.collectionRate, sortable: true,
       cell: (r) => (
         <div className="flex min-w-28 flex-col gap-1">
-          <span className="font-mono text-xs">{formatPercent(r.metrics.collectionRate, 0)} · {formatMoney(r.metrics.collected)}</span>
-          <Progress value={r.metrics.collectionRate} className="h-1.5" aria-label="Taux de recouvrement" />
+          {r.metricsAvailable === false ? <span className="text-sm text-muted-foreground">—</span> : <>
+            <span className="font-mono text-xs">{formatPercent(r.metrics.collectionRate, 0)} · {formatMoney(r.metrics.collected)}</span>
+            <Progress value={r.metrics.collectionRate} className="h-1.5" aria-label="Taux de recouvrement" />
+          </>}
         </div>
       ),
     },
@@ -94,13 +95,12 @@ export function SchoolsTable({ organizationId, canManage, canSuspend }: { organi
 function CreateSchoolDialog({ open, onOpenChange, organizationId }: { open: boolean; onOpenChange: (v: boolean) => void; organizationId?: string }) {
   const orgs = useSWR(organizationId ? null : ['organizations'], () => tenancyService.organizations())
   const { exec, pending } = useAction()
-  const empty = { organizationId: organizationId ?? '', name: '', shortName: '', code: '', kind: 'complexe' as School['kind'], city: 'Kinshasa', commune: '', address: '', phone: '', directorName: '' }
+  const empty = { organizationId: organizationId ?? '', name: '' }
   const [form, setForm] = useState(empty)
-  const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [k]: e.target.value })
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!form.organizationId || !form.name || !form.code) return
-    const ok = await exec(() => tenancyService.createSchool({ ...form, shortName: form.shortName || form.name }), { success: 'Établissement créé (abonnement en essai).', revalidate: ['schools', 'organizations'] })
+    if (!form.organizationId || !form.name.trim()) return
+    const ok = await exec(() => tenancyService.createSchool({ organizationId: form.organizationId, name: form.name.trim() }), { success: 'Établissement créé avec son code Botangi et son essai gratuit.', revalidate: ['schools', 'organizations'] })
     if (ok) { setForm(empty); onOpenChange(false) }
   }
   return (
@@ -109,33 +109,23 @@ function CreateSchoolDialog({ open, onOpenChange, organizationId }: { open: bool
         <form onSubmit={submit} className="flex flex-col gap-4">
           <DialogHeader>
             <DialogTitle>Nouvel établissement</DialogTitle>
-            <DialogDescription>Chaque établissement dispose de ses propres données, abonnement et responsables.</DialogDescription>
+            <DialogDescription>Botangi attribuera automatiquement un code unique. Chaque établissement dispose de ses propres données et de son essai gratuit.</DialogDescription>
           </DialogHeader>
           <div className="grid gap-3 sm:grid-cols-2">
             {!organizationId && (
               <div className="flex flex-col gap-2 sm:col-span-2">
                 <Label>Organisation</Label>
-                <Select value={form.organizationId} onValueChange={(v) => setForm({ ...form, organizationId: v })}>
+                <Select value={form.organizationId} onValueChange={(v) => setForm({ ...form, organizationId: v ?? '' })}>
                   <SelectTrigger className="w-full"><SelectValue placeholder="Choisir…" /></SelectTrigger>
                   <SelectContent>{orgs.data?.map((o) => <SelectItem key={o.id} value={o.id}>{o.name}</SelectItem>)}</SelectContent>
                 </Select>
               </div>
             )}
-            <div className="flex flex-col gap-2 sm:col-span-2"><Label htmlFor="s-name">Nom complet</Label><Input id="s-name" required value={form.name} onChange={set('name')} /></div>
-            <div className="flex flex-col gap-2"><Label htmlFor="s-short">Nom court</Label><Input id="s-short" value={form.shortName} onChange={set('shortName')} /></div>
-            <div className="flex flex-col gap-2"><Label htmlFor="s-code">Code (unique)</Label><Input id="s-code" required value={form.code} onChange={set('code')} className="font-mono uppercase" /></div>
-            <div className="flex flex-col gap-2">
-              <Label>Type</Label>
-              <Select value={form.kind} onValueChange={(v) => setForm({ ...form, kind: v as School['kind'] })}>
-                <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
-                <SelectContent>{Object.entries(KIND).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}</SelectContent>
-              </Select>
+            <div className="flex flex-col gap-2 sm:col-span-2">
+              <Label htmlFor="s-name">Nom de l’établissement</Label>
+              <Input id="s-name" required maxLength={255} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} />
             </div>
-            <div className="flex flex-col gap-2"><Label htmlFor="s-dir">Directeur</Label><Input id="s-dir" value={form.directorName} onChange={set('directorName')} /></div>
-            <div className="flex flex-col gap-2"><Label htmlFor="s-city">Ville</Label><Input id="s-city" value={form.city} onChange={set('city')} /></div>
-            <div className="flex flex-col gap-2"><Label htmlFor="s-com">Commune</Label><Input id="s-com" value={form.commune} onChange={set('commune')} /></div>
-            <div className="flex flex-col gap-2"><Label htmlFor="s-addr">Adresse</Label><Input id="s-addr" value={form.address} onChange={set('address')} /></div>
-            <div className="flex flex-col gap-2"><Label htmlFor="s-phone">Téléphone</Label><Input id="s-phone" value={form.phone} onChange={set('phone')} /></div>
+            <p className="text-sm text-muted-foreground sm:col-span-2">Le code unique est généré par Botangi après la création. Vous pourrez configurer le profil scolaire et l’année dans l’espace de l’établissement.</p>
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" disabled={pending} onClick={() => onOpenChange(false)}>Annuler</Button>
