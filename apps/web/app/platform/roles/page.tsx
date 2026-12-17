@@ -97,30 +97,30 @@ function AssignRoleDialog({ open, onOpenChange, roles }: { open: boolean; onOpen
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <form onSubmit={submit} className="flex flex-col gap-4">
+      <DialogContent className="sm:max-w-xl">
+        <form onSubmit={submit} className="flex min-w-0 flex-col gap-4">
           <DialogHeader>
             <DialogTitle>Créer un compte ou attribuer un rôle</DialogTitle>
             <DialogDescription>Pour un nouveau compte, définis un mot de passe initial d’au moins 12 caractères. Pour un compte existant, laisse les champs de mot de passe vides.</DialogDescription>
           </DialogHeader>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="flex flex-col gap-2"><Label htmlFor="user-full-name">Nom complet</Label><Input id="user-full-name" required maxLength={255} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></div>
-            <div className="flex flex-col gap-2"><Label htmlFor="user-email">Adresse e-mail</Label><Input id="user-email" type="email" required maxLength={255} value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} /></div>
+          <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+            <div className="flex min-w-0 flex-col gap-2"><Label htmlFor="user-full-name">Nom complet</Label><Input id="user-full-name" required maxLength={255} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></div>
+            <div className="flex min-w-0 flex-col gap-2"><Label htmlFor="user-email">Adresse e-mail</Label><Input id="user-email" type="email" required maxLength={255} value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} /></div>
           </div>
           {formError && <p role="alert" className="text-sm text-destructive">{formError}</p>}
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="flex flex-col gap-2"><Label htmlFor="user-password">Mot de passe initial</Label><Input id="user-password" type="password" autoComplete="new-password" minLength={12} value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} /></div>
-            <div className="flex flex-col gap-2"><Label htmlFor="user-password-confirmation">Confirmer le mot de passe</Label><Input id="user-password-confirmation" type="password" autoComplete="new-password" minLength={12} value={form.passwordConfirmation} onChange={(event) => setForm({ ...form, passwordConfirmation: event.target.value })} /></div>
+          <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+            <div className="flex min-w-0 flex-col gap-2"><Label htmlFor="user-password">Mot de passe initial</Label><Input id="user-password" type="password" autoComplete="new-password" minLength={12} value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} /></div>
+            <div className="flex min-w-0 flex-col gap-2"><Label htmlFor="user-password-confirmation">Confirmer le mot de passe</Label><Input id="user-password-confirmation" type="password" autoComplete="new-password" minLength={12} value={form.passwordConfirmation} onChange={(event) => setForm({ ...form, passwordConfirmation: event.target.value })} /></div>
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="flex flex-col gap-2">
+          <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+            <div className="flex min-w-0 flex-col gap-2">
               <Label>Contexte</Label>
               <Select value={scope} onValueChange={(value) => { if (value === 'organization' || value === 'school') { setScope(value); setForm({ ...form, roleId: '', scopeId: '' }) } }}>
                 <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
                 <SelectContent><SelectItem value="school">Établissement</SelectItem><SelectItem value="organization">Organisation</SelectItem></SelectContent>
               </Select>
             </div>
-            <div className="flex flex-col gap-2">
+            <div className="flex min-w-0 flex-col gap-2">
               <Label>Rôle</Label>
               <Select value={form.roleId} onValueChange={(value) => setForm({ ...form, roleId: value })}>
                 <SelectTrigger className="w-full"><SelectValue placeholder="Choisir un rôle…" /></SelectTrigger>
