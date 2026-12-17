@@ -5,17 +5,61 @@ namespace Tests\Feature\Api\V1\Platform;
 use App\Models\Establishment;
 use App\Models\EstablishmentProfile;
 use App\Models\EstablishmentProfileOption;
+use App\Models\Organization;
 
 class EstablishmentProfileControllerTest extends PlatformApiTestCase
 {
-    public function test_enregistre_le_reseau_d_un_etablissement_public_conventionne(): void
+    public function test_un_administrateur_botangi_ne_peut_pas_configurer_le_profil_d_une_ecole(): void
     {
         $establishment = Establishment::factory()->create();
         $this->creerOptionsDeProfil($establishment);
         $this->connecterAdministrateurAvec('platform.organizations.manage');
 
-        $this->postJson('/api/v1/platform/establishment-profiles', [
-            'establishment_id' => $establishment->id,
+        $this->postJson("/api/v1/establishments/{$establishment->id}/profile", [
+            'school_type' => 'Institut technique médical',
+            'administrative_status' => EstablishmentProfile::STATUS_PUBLIC_CONVENTIONNE,
+            'management_network' => 'ECC',
+        ])->assertForbidden();
+
+        $this->assertDatabaseCount('establishment_profiles', 0);
+    }
+
+    public function test_le_gestionnaire_ne_recoit_que_les_options_actives_de_son_ecole(): void
+    {
+        $organization = Organization::factory()->create();
+        $establishment = $organization->establishments()->create(['name' => 'École Kiese']);
+        EstablishmentProfileOption::factory()->create(['label' => 'Type global']);
+        EstablishmentProfileOption::factory()->create([
+            'organization_id' => $organization->id,
+            'label' => 'Type local',
+        ]);
+        EstablishmentProfileOption::factory()->create([
+            'organization_id' => Organization::factory()->create()->id,
+            'label' => 'Type externe',
+        ]);
+        EstablishmentProfileOption::factory()->create([
+            'organization_id' => $organization->id,
+            'label' => 'Type désactivé',
+            'is_active' => false,
+        ]);
+        $this->connecterGestionnaireEtablissementAvec('settings.manage', $establishment);
+
+        $this->getJson("/api/v1/establishments/{$establishment->id}/profile-options")
+            ->assertOk()
+            ->assertJsonCount(2, 'data')
+            ->assertJsonFragment(['label' => 'Type global'])
+            ->assertJsonFragment(['label' => 'Type local'])
+            ->assertJsonMissing(['label' => 'Type externe'])
+            ->assertJsonMissing(['label' => 'Type désactivé']);
+    }
+
+    public function test_enregistre_le_reseau_d_un_etablissement_public_conventionne(): void
+    {
+        $establishment = Establishment::factory()->create();
+        $this->creerOptionsDeProfil($establishment);
+        $this->connecterGestionnaireEtablissementAvec('settings.manage', $establishment);
+
+        $this->postJson("/api/v1/establishments/{$establishment->id}/profile", [
             'school_type' => 'Institut technique médical',
             'administrative_status' => EstablishmentProfile::STATUS_PUBLIC_CONVENTIONNE,
             'management_network' => 'ECC',
@@ -24,7 +68,6 @@ class EstablishmentProfileControllerTest extends PlatformApiTestCase
             ->assertJsonPath('data.management_network', 'ECC');
 
         $this->assertDatabaseHas('establishment_profiles', [
-            'establishment_id' => $establishment->id,
             'administrative_status' => EstablishmentProfile::STATUS_PUBLIC_CONVENTIONNE,
             'management_network' => 'ECC',
         ]);
@@ -34,10 +77,9 @@ class EstablishmentProfileControllerTest extends PlatformApiTestCase
     {
         $establishment = Establishment::factory()->create();
         $this->creerOptionsDeProfil($establishment);
-        $this->connecterAdministrateurAvec('platform.organizations.manage');
+        $this->connecterGestionnaireEtablissementAvec('settings.manage', $establishment);
 
-        $this->postJson('/api/v1/platform/establishment-profiles', [
-            'establishment_id' => $establishment->id,
+        $this->postJson("/api/v1/establishments/{$establishment->id}/profile", [
             'school_type' => 'Institut technique médical',
             'administrative_status' => EstablishmentProfile::STATUS_PUBLIC_CONVENTIONNE,
         ])
@@ -51,10 +93,9 @@ class EstablishmentProfileControllerTest extends PlatformApiTestCase
     {
         $establishment = Establishment::factory()->create();
         $this->creerOptionsDeProfil($establishment, 'Privé');
-        $this->connecterAdministrateurAvec('platform.organizations.manage');
+        $this->connecterGestionnaireEtablissementAvec('settings.manage', $establishment);
 
-        $this->postJson('/api/v1/platform/establishment-profiles', [
-            'establishment_id' => $establishment->id,
+        $this->postJson("/api/v1/establishments/{$establishment->id}/profile", [
             'school_type' => 'Institut technique médical',
             'administrative_status' => 'Privé',
             'management_network' => 'ECC',
@@ -71,10 +112,9 @@ class EstablishmentProfileControllerTest extends PlatformApiTestCase
         $currentYear = $establishment->schoolYears()->create(['label' => '2026-2027', 'is_current' => true]);
         $plannedYear = $establishment->schoolYears()->create(['label' => '2027-2028', 'is_current' => false]);
         $this->creerOptionsDeProfil($establishment, 'Privé', 'Primaire');
-        $this->connecterAdministrateurAvec('platform.organizations.manage');
+        $this->connecterGestionnaireEtablissementAvec('settings.manage', $establishment);
 
-        $this->postJson('/api/v1/platform/establishment-profiles', [
-            'establishment_id' => $establishment->id,
+        $this->postJson("/api/v1/establishments/{$establishment->id}/profile", [
             'school_type' => 'Primaire',
             'administrative_status' => 'Privé',
         ])->assertCreated();
@@ -100,16 +140,14 @@ class EstablishmentProfileControllerTest extends PlatformApiTestCase
             'field' => EstablishmentProfileOption::SCHOOL_TYPE,
             'label' => 'Institut technique médical (ITM)',
         ]);
-        $this->connecterAdministrateurAvec('platform.organizations.manage');
+        $this->connecterGestionnaireEtablissementAvec('settings.manage', $establishment);
 
-        $this->postJson('/api/v1/platform/establishment-profiles', [
-            'establishment_id' => $establishment->id,
+        $this->postJson("/api/v1/establishments/{$establishment->id}/profile", [
             'school_type' => 'Primaire',
             'administrative_status' => 'Privé',
         ])->assertCreated();
 
-        $this->postJson('/api/v1/platform/establishment-profiles', [
-            'establishment_id' => $establishment->id,
+        $this->postJson("/api/v1/establishments/{$establishment->id}/profile", [
             'school_type' => 'Institut technique médical (ITM)',
             'administrative_status' => 'Privé',
         ])->assertOk();

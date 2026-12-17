@@ -46,6 +46,7 @@ interface ApiPlatformUser {
   context_label: string
   role_label: string
   memberships: { scope: 'platform' | 'organization' | 'school'; scope_id: string | null; role_id: string }[]
+  created?: boolean
 }
 
 function mapApiPlatformUser(user: ApiPlatformUser): User & { contextLabel: string; roleLabel: string } {
@@ -279,10 +280,13 @@ export const tenancyService = {
       },
     ),
 
-  establishmentProfileOptions: () =>
+  establishmentProfileOptions: (establishmentId?: string) =>
     run(
       async () => {
-        const response = await apiClient.get<ApiEstablishmentProfileOptionCollection>('/v1/platform/establishment-profile-options')
+        const url = establishmentId
+          ? `/v1/establishments/${establishmentId}/profile-options`
+          : '/v1/platform/establishment-profile-options'
+        const response = await apiClient.get<ApiEstablishmentProfileOptionCollection>(url)
         return response.data.map(mapApiEstablishmentProfileOption)
       },
       () => demoDb().establishmentProfileOptions,
@@ -517,8 +521,7 @@ export const tenancyService = {
   saveEstablishmentProfile: (input: { establishmentId: string; schoolType: string; administrativeStatus: string | null; managementNetwork: EstablishmentManagementNetwork | null }) =>
     run(
       async () => {
-        const response = await apiClient.post<ApiEstablishmentProfileResponse>('/v1/platform/establishment-profiles', {
-          establishment_id: input.establishmentId,
+        const response = await apiClient.post<ApiEstablishmentProfileResponse>(`/v1/establishments/${input.establishmentId}/profile`, {
           school_type: input.schoolType,
           administrative_status: input.administrativeStatus,
           management_network: input.managementNetwork,
@@ -539,7 +542,7 @@ export const tenancyService = {
           administrativeStatus: input.administrativeStatus,
           managementNetwork: input.managementNetwork,
         }
-        audit('Super administrateur', 'Profil scolaire mis à jour', school.name, 'Plateforme')
+        audit('Responsable de l’établissement', 'Profil scolaire mis à jour', school.name, school.organizationId)
         return school.profile
       },
     ),
@@ -697,26 +700,38 @@ export const tenancyService = {
 
   auditLogs: () => run(() => apiClient.get<AuditLog[]>('/platform/audit-logs'), () => demoDb().auditLogs),
 
-  roles: () =>
+  roles: (organizationId?: string) =>
     run(
       async () => {
-        const response = await apiClient.get<{ data: Role[] }>('/v1/platform/roles')
+        const url = organizationId
+          ? `/v1/organizations/${organizationId}/user-roles`
+          : '/v1/platform/roles'
+        const response = await apiClient.get<{ data: Role[] }>(url)
         return response.data
       },
-      () => DEMO_ROLES,
+      () => DEMO_ROLES.filter((role) => organizationId ? role.scope !== 'platform' : role.scope === 'platform'),
     ),
 
   users: (organizationId?: string) =>
     run(
       async () => {
-        const response = await apiClient.get<{ data: ApiPlatformUser[] }>('/v1/platform/users', { query: { organization_id: organizationId } })
+        const url = organizationId
+          ? `/v1/organizations/${organizationId}/users`
+          : '/v1/platform/users'
+        const response = await apiClient.get<{ data: ApiPlatformUser[] }>(url)
         return response.data.map(mapApiPlatformUser)
       },
       () => {
         const db = demoDb()
         const orgSchoolIds = organizationId ? db.schools.filter((s) => s.organizationId === organizationId).map((s) => s.id) : null
         return db.users
-          .filter((u) => !orgSchoolIds || u.memberships.some((m) => m.scopeId === organizationId || (m.scopeId && orgSchoolIds.includes(m.scopeId))))
+          .map((user) => ({
+            ...user,
+            memberships: user.memberships.filter((membership) => organizationId
+              ? membership.scopeId === organizationId || (membership.scopeId !== null && orgSchoolIds?.includes(membership.scopeId))
+              : membership.scope === 'platform'),
+          }))
+          .filter((user) => user.memberships.length > 0)
           .map((u) => {
             const m = u.memberships[0]
             const contextLabel =
@@ -732,61 +747,47 @@ export const tenancyService = {
       },
     ),
 
-  assignUser: (input: { name: string; email: string; password: string; passwordConfirmation: string; roleId: string; scope: 'organization' | 'school'; scopeId: string }) =>
+  inviteUser: (input: { organizationId: string; name: string; email: string; roleId: string; scope: 'organization' | 'school'; scopeId: string }) =>
     run(
       async () => {
-        const response = await apiClient.post<{ data: ApiPlatformUser }>('/v1/platform/users', {
+        const response = await apiClient.post<{
+          data: ApiPlatformUser
+          message: string
+          invitation_sent: boolean
+        }>(`/v1/organizations/${input.organizationId}/users/invitations`, {
           name: input.name,
           email: input.email,
-          password: input.password.trim() || null,
-          password_confirmation: input.passwordConfirmation.trim() || null,
           role_id: input.roleId,
           scope: input.scope === 'school' ? 'establishment' : 'organization',
           scope_id: input.scopeId,
         })
-        return mapApiPlatformUser(response.data)
+
+        return {
+          user: mapApiPlatformUser(response.data),
+          message: response.message,
+          invitationSent: response.invitation_sent,
+          created: response.data.created ?? false,
+        }
       },
       () => {
         const db = demoDb()
-        const email = input.email.trim().toLowerCase()
-        const user = db.users.find((item) => item.email.toLowerCase() === email)
+        const existingUser = db.users.find((u) => u.email.toLowerCase() === input.email.toLowerCase())
         const role = DEMO_ROLES.find((item) => item.id === input.roleId && item.scope === input.scope)
         if (!role) throw new Error('Choisissez un rôle correspondant au contexte.')
-        if (input.scope === 'school' && !db.schools.some((school) => school.id === input.scopeId)) throw new Error('Établissement introuvable.')
-        if (input.scope === 'organization' && !db.organizations.some((organization) => organization.id === input.scopeId)) throw new Error('Organisation introuvable.')
-        if (user) {
-          if (user.memberships.some((membership) => membership.scope === input.scope && membership.scopeId === input.scopeId && membership.roleId === role.id)) {
-            throw new Error('Cet utilisateur possède déjà ce rôle dans ce contexte.')
-          }
-          user.memberships.push({ scope: input.scope, scopeId: input.scopeId, roleId: role.id })
-        } else {
-          if (input.password.length < 12) throw new Error('Le mot de passe initial doit contenir au moins 12 caractères.')
-          db.users.push({
-            id: demoId('u'),
-            name: input.name.trim(),
-            email,
-            memberships: [{ scope: input.scope, scopeId: input.scopeId, roleId: role.id }],
-            status: 'actif',
-          })
+        if (input.scope === 'school' && !db.schools.some((school) => school.id === input.scopeId && school.organizationId === input.organizationId)) throw new Error('Établissement introuvable dans cette organisation.')
+        if (input.scope === 'organization' && input.scopeId !== input.organizationId) throw new Error('Organisation introuvable.')
+        if (existingUser?.memberships.some((membership) => membership.scope === input.scope && membership.scopeId === input.scopeId && membership.roleId === role.id)) {
+          throw new Error('Cet utilisateur possède déjà ce rôle dans ce contexte.')
         }
-        const actor = user?.name ?? input.name.trim()
-        audit(actor, 'Rôle attribué', `${role.label} — ${email}`, input.scope === 'school'
-          ? db.schools.find((school) => school.id === input.scopeId)?.name ?? ''
-          : db.organizations.find((organization) => organization.id === input.scopeId)?.name ?? '')
-        return user ?? db.users[db.users.length - 1]
-      },
-    ),
-
-  inviteUser: (input: { name: string; email: string; roleId: string; scope: 'organization' | 'school'; scopeId: string }) =>
-    run(
-      () => apiClient.post<User>('/users/invitations', input),
-      () => {
-        const db = demoDb()
-        if (db.users.some((u) => u.email.toLowerCase() === input.email.toLowerCase())) throw new Error('Un compte existe déjà avec cette adresse e-mail.')
+        if (existingUser) {
+          existingUser.memberships.push({ scope: input.scope, scopeId: input.scopeId, roleId: role.id })
+          audit('Responsable d’organisation', 'Rôle attribué', `${role.label} — ${input.email}`, input.organizationId)
+          return { user: existingUser, message: 'Rôle attribué au compte existant.', invitationSent: false, created: false }
+        }
         const user: User = { id: demoId('u'), name: input.name, email: input.email, memberships: [{ scope: input.scope, scopeId: input.scopeId, roleId: input.roleId }], status: 'actif' }
         db.users.push(user)
         audit('Propriétaire', 'Responsable désigné', `${input.name} (${DEMO_ROLES.find((r) => r.id === input.roleId)?.label})`, db.schools.find((s) => s.id === input.scopeId)?.name ?? db.organizations.find((o) => o.id === input.scopeId)?.name ?? '')
-        return user
+        return { user, message: 'Invitation envoyée.', invitationSent: true, created: true }
       },
     ),
 }

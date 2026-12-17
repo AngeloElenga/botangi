@@ -8,6 +8,7 @@ import { RequirePermission } from '@/components/layout/app-shell'
 import { Status } from '@/components/common/status-badge'
 import { Button } from '@/components/ui/button'
 import { AcademicSetupDialog } from '@/components/tenancy/academic-setup-dialog'
+import { EstablishmentProfileDialog } from '@/components/tenancy/establishment-profile-dialog'
 import { pedagogyService } from '@/features/pedagogy/service'
 import { financeService } from '@/features/finance/service'
 import type { EstablishmentSummary } from '@/features/tenancy/service'
@@ -17,6 +18,7 @@ import { formatMoney } from '@/lib/utils/format'
 export default function SettingsPage() {
   const { schoolId, school } = useSchool()
   const [configuringAcademic, setConfiguringAcademic] = useState(false)
+  const [configuringProfile, setConfiguringProfile] = useState(false)
   const establishment: EstablishmentSummary | null = school ? {
     id: school.id,
     organizationId: school.organizationId,
@@ -24,7 +26,7 @@ export default function SettingsPage() {
     name: school.name,
     timezone: null,
     matriculePrefix: school.code,
-    profile: null,
+    profile: school.profile ?? null,
     createdAt: school.createdAt,
   } : null
   const periods = useSWR(schoolId ? ['periods', schoolId] : null, () => pedagogyService.periods(schoolId))
@@ -36,8 +38,21 @@ export default function SettingsPage() {
       <PageHeader
         title="Paramètres"
         description="Configuration de l'établissement, de l'année scolaire et des référentiels."
-        actions={establishment && <Button variant="outline" onClick={() => setConfiguringAcademic(true)}><Layers3 />Années et structure pédagogique</Button>}
+        actions={establishment && (
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => setConfiguringProfile(true)}>Profil de l’établissement</Button>
+            <Button variant="outline" onClick={() => setConfiguringAcademic(true)}><Layers3 />Années et structure pédagogique</Button>
+          </div>
+        )}
       />
+      {configuringProfile && establishment && (
+        <EstablishmentProfileDialog
+          key={establishment.id}
+          establishment={establishment}
+          open={configuringProfile}
+          onOpenChange={setConfiguringProfile}
+        />
+      )}
       {configuringAcademic && establishment && (
         <AcademicSetupDialog
           establishment={establishment}

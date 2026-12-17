@@ -24,7 +24,7 @@ class ClassroomControllerTest extends PlatformApiTestCase
             'kind' => 'niveau',
             'label' => 'Première',
         ]);
-        $this->connecterAdministrateurAvec('settings.manage');
+        $this->connecterGestionnaireEtablissementAvec('settings.manage', $establishment);
 
         $this->postJson("/api/v1/establishments/{$establishment->id}/classes", [
             'school_year_id' => $schoolYear->id,
@@ -59,7 +59,7 @@ class ClassroomControllerTest extends PlatformApiTestCase
             'academic_structure_node_id' => $node->id,
             'name' => 'Première A',
         ]);
-        $this->connecterAdministrateurAvec('settings.manage');
+        $this->connecterGestionnaireEtablissementAvec('settings.manage', $establishment);
 
         $this->postJson("/api/v1/establishments/{$establishment->id}/classes", [
             'school_year_id' => $schoolYear->id,
@@ -96,7 +96,7 @@ class ClassroomControllerTest extends PlatformApiTestCase
             'classroom_id' => $classroom->id,
             'is_current' => true,
         ]);
-        $this->connecterAdministrateurAvec('students.view');
+        $this->connecterGestionnaireEtablissementAvec('students.view', $establishment);
 
         $this->getJson("/api/v1/establishments/{$establishment->id}/classes")
             ->assertOk()
@@ -110,7 +110,7 @@ class ClassroomControllerTest extends PlatformApiTestCase
         $node = AcademicStructureNode::factory()->for($schoolYear)->create([
             'is_active' => false,
         ]);
-        $this->connecterAdministrateurAvec('settings.manage');
+        $this->connecterGestionnaireEtablissementAvec('settings.manage', $establishment);
 
         $this->postJson("/api/v1/establishments/{$establishment->id}/classes", [
             'school_year_id' => $schoolYear->id,
@@ -132,7 +132,7 @@ class ClassroomControllerTest extends PlatformApiTestCase
             'kind' => 'cycle',
             'label' => 'Humanités générales',
         ]);
-        $this->connecterAdministrateurAvec('settings.manage');
+        $this->connecterGestionnaireEtablissementAvec('settings.manage', $establishment);
 
         $this->postJson("/api/v1/establishments/{$establishment->id}/classes", [
             'school_year_id' => $schoolYear->id,
@@ -159,7 +159,7 @@ class ClassroomControllerTest extends PlatformApiTestCase
             'kind' => 'option',
             'label' => 'Option imbriquée',
         ]);
-        $this->connecterAdministrateurAvec('settings.manage');
+        $this->connecterGestionnaireEtablissementAvec('settings.manage', $establishment);
 
         $this->postJson("/api/v1/establishments/{$establishment->id}/classes", [
             'school_year_id' => $schoolYear->id,
@@ -185,7 +185,7 @@ class ClassroomControllerTest extends PlatformApiTestCase
             'parent_id' => $cycle->id,
             'kind' => 'niveau',
         ]);
-        $this->connecterAdministrateurAvec('settings.manage');
+        $this->connecterGestionnaireEtablissementAvec('settings.manage', $establishment);
 
         $this->postJson("/api/v1/establishments/{$establishment->id}/classes", [
             'school_year_id' => $schoolYear->id,

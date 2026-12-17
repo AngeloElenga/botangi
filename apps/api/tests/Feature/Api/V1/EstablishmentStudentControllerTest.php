@@ -4,10 +4,7 @@ namespace Tests\Feature\Api\V1;
 
 use App\Models\Classroom;
 use App\Models\Establishment;
-use App\Models\Permission;
-use App\Models\Role;
 use App\Models\StudentEnrollment;
-use App\Models\User;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Tests\Feature\Api\V1\Platform\PlatformApiTestCase;
@@ -18,7 +15,7 @@ class EstablishmentStudentControllerTest extends PlatformApiTestCase
     {
         $establishment = Establishment::factory()->create(['matricule_prefix' => 'CSB']);
         $classroom = $this->creerClasseCourante($establishment);
-        $this->connecterAdministrateurAvec('students.manage');
+        $this->connecterGestionnaireEtablissementAvec('students.manage', $establishment);
 
         $this->inscrire($establishment, $this->donneesInscription($classroom, ['numero_officiel_etat' => 'TENASOSP-2026-01842']))
             ->assertCreated()
@@ -53,7 +50,7 @@ class EstablishmentStudentControllerTest extends PlatformApiTestCase
     {
         $establishment = Establishment::factory()->create(['matricule_prefix' => 'CSB']);
         $classroom = $this->creerClasseCourante($establishment);
-        $this->connecterAdministrateurAvec('students.manage');
+        $this->connecterGestionnaireEtablissementAvec('students.manage', $establishment);
         $idempotencyKey = (string) Str::uuid();
         $input = $this->donneesInscription($classroom);
 
@@ -79,7 +76,7 @@ class EstablishmentStudentControllerTest extends PlatformApiTestCase
     {
         $establishment = Establishment::factory()->create(['matricule_prefix' => 'CSB']);
         $classroom = $this->creerClasseCourante($establishment);
-        $this->connecterAdministrateurAvec('students.manage');
+        $this->connecterGestionnaireEtablissementAvec('students.manage', $establishment);
         $idempotencyKey = (string) Str::uuid();
 
         $this->inscrire($establishment, $this->donneesInscription($classroom), $idempotencyKey)->assertCreated();
@@ -100,7 +97,7 @@ class EstablishmentStudentControllerTest extends PlatformApiTestCase
     {
         $establishment = Establishment::factory()->create(['matricule_prefix' => 'CSB']);
         $classroom = $this->creerClasseCourante($establishment);
-        $this->connecterAdministrateurAvec('students.manage');
+        $this->connecterGestionnaireEtablissementAvec('students.manage', $establishment);
 
         $this->postJson(
             "/api/v1/establishments/{$establishment->id}/students",
@@ -117,7 +114,7 @@ class EstablishmentStudentControllerTest extends PlatformApiTestCase
     {
         $establishment = Establishment::factory()->create(['matricule_prefix' => 'ITM']);
         $classroom = $this->creerClasseCourante($establishment);
-        $this->connecterAdministrateurAvec('students.manage');
+        $this->connecterGestionnaireEtablissementAvec('students.manage', $establishment);
 
         $this->inscrire($establishment, $this->donneesInscription($classroom, ['matricule' => 'KIESE-2020-098']))
             ->assertCreated()
@@ -142,7 +139,7 @@ class EstablishmentStudentControllerTest extends PlatformApiTestCase
     {
         $establishment = Establishment::factory()->create(['matricule_prefix' => 'CSB']);
         $classroom = $this->creerClasseCourante($establishment);
-        $this->connecterAdministrateurAvecPermissions(['students.manage', 'students.view', 'guardians.view']);
+        $gestionnaire = $this->connecterGestionnaireEtablissementAvecPermissions(['students.manage', 'students.view', 'guardians.view'], $establishment);
 
         $created = $this->inscrire($establishment, $this->donneesInscription($classroom, ['numero_officiel_etat' => 'EXETAT-2026-12345678901234']))
             ->assertCreated();
@@ -150,6 +147,7 @@ class EstablishmentStudentControllerTest extends PlatformApiTestCase
 
         $otherEstablishment = Establishment::factory()->create(['matricule_prefix' => 'ITM']);
         $otherClassroom = $this->creerClasseCourante($otherEstablishment);
+        $this->connecterGestionnaireEtablissementAvec('students.manage', $otherEstablishment);
         $this->inscrire(
             $otherEstablishment,
             $this->donneesInscription($otherClassroom, [
@@ -164,11 +162,16 @@ class EstablishmentStudentControllerTest extends PlatformApiTestCase
             ->assertCreated()
             ->assertJsonPath('data.matricule', 'ITM-26-0001');
 
+        $this->actingAs($gestionnaire, 'sanctum');
+
         $this->getJson("/api/v1/establishments/{$establishment->id}/students")
             ->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.matricule', 'CSB-26-0001')
             ->assertJsonPath('data.0.class_name', '1re A');
+
+        $this->getJson("/api/v1/establishments/{$otherEstablishment->id}/students")
+            ->assertForbidden();
 
         $this->getJson("/api/v1/establishments/{$establishment->id}/students/{$studentId}")
             ->assertOk()
@@ -191,7 +194,7 @@ class EstablishmentStudentControllerTest extends PlatformApiTestCase
     {
         $establishment = Establishment::factory()->create(['matricule_prefix' => 'ITM']);
         $classroom = $this->creerClasseCourante($establishment);
-        $this->connecterAdministrateurAvec('students.manage');
+        $this->connecterGestionnaireEtablissementAvec('students.manage', $establishment);
         $input = $this->donneesInscription($classroom, ['matricule' => 'KIESE-2020-098']);
 
         $this->inscrire($establishment, $input)->assertCreated();
@@ -206,7 +209,7 @@ class EstablishmentStudentControllerTest extends PlatformApiTestCase
     {
         $establishment = Establishment::factory()->create(['matricule_prefix' => 'CSB']);
         $classroom = $this->creerClasseCourante($establishment, 1);
-        $this->connecterAdministrateurAvec('students.manage');
+        $this->connecterGestionnaireEtablissementAvec('students.manage', $establishment);
 
         $this->inscrire($establishment, $this->donneesInscription($classroom))
             ->assertCreated();
@@ -224,7 +227,7 @@ class EstablishmentStudentControllerTest extends PlatformApiTestCase
         $otherEstablishment = Establishment::factory()->create(['matricule_prefix' => 'ITM']);
         $this->creerClasseCourante($establishment);
         $foreignClassroom = $this->creerClasseCourante($otherEstablishment);
-        $this->connecterAdministrateurAvec('students.manage');
+        $this->connecterGestionnaireEtablissementAvec('students.manage', $establishment);
 
         $this->inscrire($establishment, $this->donneesInscription($foreignClassroom))
             ->assertUnprocessable()
@@ -238,7 +241,7 @@ class EstablishmentStudentControllerTest extends PlatformApiTestCase
         $establishment = Establishment::factory()->create(['matricule_prefix' => 'CSB']);
         $currentClassroom = $this->creerClasseCourante($establishment);
         $targetClassroom = $this->creerAutreClasseDansL_anneeCourante($establishment);
-        $this->connecterAdministrateurAvecPermissions(['students.manage', 'students.view']);
+        $this->connecterGestionnaireEtablissementAvecPermissions(['students.manage', 'students.view'], $establishment);
 
         $studentId = $this->inscrire($establishment, $this->donneesInscription($currentClassroom))
             ->assertCreated()
@@ -280,7 +283,7 @@ class EstablishmentStudentControllerTest extends PlatformApiTestCase
     {
         $establishment = Establishment::factory()->create(['matricule_prefix' => 'CSB']);
         $classroom = $this->creerClasseCourante($establishment);
-        $this->connecterAdministrateurAvec('students.manage');
+        $this->connecterGestionnaireEtablissementAvec('students.manage', $establishment);
         $studentId = $this->inscrire($establishment, $this->donneesInscription($classroom))
             ->assertCreated()
             ->json('data.id');
@@ -343,24 +346,6 @@ class EstablishmentStudentControllerTest extends PlatformApiTestCase
             'name' => '2e A',
             'capacity' => 5,
         ]);
-    }
-
-    /** @param list<string> $permissionCodes */
-    private function connecterAdministrateurAvecPermissions(array $permissionCodes): void
-    {
-        $user = User::factory()->create(['is_active' => true]);
-        $role = Role::factory()->create(['scope' => Role::SCOPE_PLATFORM]);
-        $permissions = collect($permissionCodes)->map(
-            fn (string $code): Permission => Permission::factory()->create(['code' => $code]),
-        );
-        $role->permissions()->attach($permissions->pluck('id')->all());
-        $user->platformRoles()->attach($role, [
-            'valid_from' => now()->subMinute(),
-            'valid_until' => null,
-            'revoked_at' => null,
-        ]);
-
-        $this->actingAs($user, 'sanctum');
     }
 
     /** @return array<string, mixed> */

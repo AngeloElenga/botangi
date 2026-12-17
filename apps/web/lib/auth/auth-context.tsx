@@ -31,9 +31,12 @@ function permissionsFor(session: SessionPayload, schoolId: string | null, orgId:
   for (const m of session.user.memberships) {
     const role = session.roles.find((r) => r.id === m.roleId)
     if (!role) continue
+    if (m.scope === 'platform') {
+      role.permissions.filter((p) => p.startsWith('platform.')).forEach((p) => perms.add(p))
+      continue
+    }
     const school = session.schools.find((s) => s.id === schoolId)
     const applies =
-      m.scope === 'platform' ||
       m.scope === 'guardian' ||
       (m.scope === 'organization' && (m.scopeId === orgId || m.scopeId === school?.organizationId)) ||
       (m.scope === 'school' && m.scopeId === schoolId)
@@ -45,8 +48,8 @@ function permissionsFor(session: SessionPayload, schoolId: string | null, orgId:
 function computeSpaces(session: SessionPayload | null): Space[] {
   if (!session) return []
   const scopes = new Set(session.user.memberships.map((m) => m.scope))
+  if (scopes.has('platform')) return ['platform']
   const spaces: Space[] = []
-  if (scopes.has('platform')) spaces.push('platform')
   if (scopes.has('organization')) spaces.push('organization')
   if (session.schools.length > 0) spaces.push('school')
   if (scopes.has('guardian')) spaces.push('parent')

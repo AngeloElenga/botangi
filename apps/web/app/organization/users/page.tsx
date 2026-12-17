@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import useSWR from 'swr'
 import { UserPlus } from 'lucide-react'
+import { toast } from 'sonner'
 import { PageHeader } from '@/components/layout/page-header'
 import { RequirePermission } from '@/components/layout/app-shell'
 import { DataTable, type Column } from '@/components/tables/data-table'
@@ -41,7 +42,7 @@ export default function OrgUsersPage() {
 }
 
 function InviteDialog({ open, onOpenChange, organizationId }: { open: boolean; onOpenChange: (v: boolean) => void; organizationId: string }) {
-  const roles = useSWR(['roles'], () => tenancyService.roles())
+  const roles = useSWR(['roles', organizationId], () => tenancyService.roles(organizationId))
   const schools = useSWR(['schools', organizationId], () => tenancyService.schoolsWithMetrics(organizationId))
   const { exec, pending } = useAction()
   const [form, setForm] = useState({ name: '', email: '', roleId: '', scopeId: '' })
@@ -53,8 +54,16 @@ function InviteDialog({ open, onOpenChange, organizationId }: { open: boolean; o
     const scope = role.scope as 'organization' | 'school'
     const scopeId = scope === 'organization' ? organizationId : form.scopeId
     if (!scopeId) return
-    const ok = await exec(() => tenancyService.inviteUser({ name: form.name, email: form.email, roleId: role.id, scope, scopeId }), { success: 'Invitation envoyée.', revalidate: ['users'] })
-    if (ok) { setForm({ name: '', email: '', roleId: '', scopeId: '' }); onOpenChange(false) }
+    const result = await exec(
+      () => tenancyService.inviteUser({ organizationId, name: form.name, email: form.email, roleId: role.id, scope, scopeId }),
+      { revalidate: ['users'] },
+    )
+    if (result) {
+      if (result.created && !result.invitationSent) toast.error(result.message)
+      else toast.success(result.message)
+      setForm({ name: '', email: '', roleId: '', scopeId: '' })
+      onOpenChange(false)
+    }
   }
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

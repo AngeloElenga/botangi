@@ -17,13 +17,11 @@ use Symfony\Component\HttpFoundation\Response;
 
 class EstablishmentProfileController extends Controller
 {
-    public function store(Request $request, AcademicStructureTemplateGenerator $templateGenerator): JsonResponse
-    {
-        $validated = $request->validate([
-            'establishment_id' => ['required', 'integer', 'exists:establishments,id'],
-        ]);
-
-        $establishment = Establishment::query()->findOrFail($validated['establishment_id']);
+    public function store(
+        Request $request,
+        Establishment $establishment,
+        AcademicStructureTemplateGenerator $templateGenerator,
+    ): JsonResponse {
         $profile = $establishment->schoolProfiles()->latest('id')->first();
         $requiresManagementNetwork = $request->input('administrative_status') === EstablishmentProfile::STATUS_PUBLIC_CONVENTIONNE;
         $validated = $request->validate([

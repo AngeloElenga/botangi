@@ -130,29 +130,34 @@ class SessionController extends Controller
             ->filter()
             ->map(fn (string $id): int => (int) $id);
         $hasPlatformAccess = $membershipCollection->contains('scope', Role::SCOPE_PLATFORM);
-        $establishmentsQuery = Establishment::query()
-            ->with('schoolProfiles')
-            ->orderBy('name');
 
-        if (! $hasPlatformAccess) {
+        if ($hasPlatformAccess) {
+            $memberships = $membershipCollection
+                ->where('scope', Role::SCOPE_PLATFORM)
+                ->values()
+                ->all();
+            $platformRoleIds = collect($memberships)->pluck('role_id')->all();
+            $rolePayloads = array_intersect_key($rolePayloads, array_fill_keys($platformRoleIds, true));
+            $establishments = new Collection;
+            $organizations = new Collection;
+        } else {
+            $establishmentsQuery = Establishment::query()
+                ->with('schoolProfiles')
+                ->orderBy('name');
             $establishmentsQuery->where(function (Builder $query) use ($establishmentIds, $organizationIds): void {
                 $query->whereIn('id', $establishmentIds)
                     ->orWhereIn('organization_id', $organizationIds);
             });
+            $establishments = $establishmentsQuery->get();
+            $organizationIds = $organizationIds
+                ->merge($establishments->pluck('organization_id'))
+                ->unique()
+                ->values();
+            $organizations = Organization::query()
+                ->whereIn('id', $organizationIds)
+                ->orderBy('name')
+                ->get();
         }
-
-        $establishments = $establishmentsQuery->get();
-        $organizationIds = $organizationIds
-            ->merge($establishments->pluck('organization_id'))
-            ->unique()
-            ->values();
-        $organizationsQuery = Organization::query()->orderBy('name');
-
-        if (! $hasPlatformAccess) {
-            $organizationsQuery->whereIn('id', $organizationIds);
-        }
-
-        $organizations = $organizationsQuery->get();
 
         return new AuthSessionResource([
             'user' => [

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1\Platform;
 
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Api\V1\Platform\EstablishmentProfileOptionResource;
+use App\Models\Establishment;
 use App\Models\EstablishmentProfileOption;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -25,6 +26,22 @@ class EstablishmentProfileOptionController extends Controller
             ->get();
 
         return EstablishmentProfileOptionResource::collection($options);
+    }
+
+    public function indexForEstablishment(Establishment $establishment): AnonymousResourceCollection
+    {
+        return EstablishmentProfileOptionResource::collection(
+            EstablishmentProfileOption::query()
+                ->with('organization:id,name')
+                ->where('is_active', true)
+                ->where(function (Builder $query) use ($establishment): void {
+                    $query->whereNull('organization_id')
+                        ->orWhere('organization_id', $establishment->organization_id);
+                })
+                ->orderBy('field')
+                ->orderBy('label')
+                ->get(),
+        );
     }
 
     public function store(Request $request): JsonResponse

@@ -3,6 +3,8 @@
 namespace Tests\Feature\Api\V1\Platform;
 
 use App\Models\Establishment;
+use App\Models\Organization;
+use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
 use Database\Seeders\PermissionSeeder;
@@ -11,71 +13,89 @@ use Illuminate\Support\Facades\Hash;
 
 class PlatformUserControllerTest extends PlatformApiTestCase
 {
-    public function test_cree_un_compte_et_attribue_le_role_de_secretaire(): void
+    public function test_un_administrateur_botangi_ne_recoit_pas_les_ecoles_et_ne_peut_pas_agir_dans_leur_espace(): void
+    {
+        $administrateur = $this->connecterAdministrateurAvec('platform.users.manage');
+        $establishment = Establishment::factory()->create();
+        $rolePlateforme = $administrateur->platformRoles()->firstOrFail();
+        $permissionsEtablissement = collect(['students.view', 'settings.manage'])->map(
+            fn (string $code): Permission => Permission::factory()->create(['code' => $code]),
+        );
+        $rolePlateforme->permissions()->attach($permissionsEtablissement->pluck('id')->all());
+
+        $this->getJson('/api/v1/auth/me')
+            ->assertOk()
+            ->assertJsonPath('data.user.memberships.0.scope', 'platform')
+            ->assertJsonCount(0, 'data.organizations')
+            ->assertJsonCount(0, 'data.schools');
+
+        $this->getJson("/api/v1/establishments/{$establishment->id}/students")
+            ->assertForbidden();
+
+        $this->postJson("/api/v1/establishments/{$establishment->id}/school-years", [
+            'label' => '2026-2027',
+        ])->assertForbidden();
+
+        $this->assertDatabaseCount('school_years', 0);
+    }
+
+    public function test_l_administration_plateforme_ne_liste_que_ses_roles_et_comptes(): void
     {
         $this->connecterAdministrateurAvec('platform.users.manage');
         $this->seed([PermissionSeeder::class, RoleSeeder::class]);
-        $establishment = Establishment::factory()->create();
-        $role = Role::query()->where('code', 'establishment.secretary')->firstOrFail();
-
-        $response = $this->postJson('/api/v1/platform/users', [
-            'name' => 'Secrétaire Botangi',
-            'email' => 'secretaire@example.cd',
-            'password' => 'MotDePasseTest-2026',
-            'password_confirmation' => 'MotDePasseTest-2026',
-            'role_id' => $role->id,
-            'scope' => 'establishment',
-            'scope_id' => $establishment->id,
-        ]);
-
-        $response
-            ->assertCreated()
-            ->assertJsonPath('data.email', 'secretaire@example.cd')
-            ->assertJsonPath('data.memberships.0.scope', 'school')
-            ->assertJsonPath('data.memberships.0.scope_id', (string) $establishment->id)
-            ->assertJsonPath('data.role_label', 'Secrétaire');
-
-        $user = User::query()->where('email', 'secretaire@example.cd')->firstOrFail();
-        $this->assertTrue(Hash::check('MotDePasseTest-2026', $user->password));
-        $this->assertDatabaseHas('user_establishment_roles', [
-            'user_id' => $user->id,
+        $organization = Organization::factory()->create();
+        $establishment = $organization->establishments()->create(['name' => 'École Kiese']);
+        $agent = User::factory()->create(['email' => 'agent.ecole@example.cd']);
+        $roleAgent = Role::query()->where('code', 'establishment.secretary')->firstOrFail();
+        $agent->establishmentRoles()->attach($roleAgent, [
             'establishment_id' => $establishment->id,
-            'role_id' => $role->id,
+            'valid_from' => now()->subMinute(),
+            'valid_until' => null,
             'revoked_at' => null,
         ]);
 
         $this->getJson('/api/v1/platform/roles')
             ->assertOk()
-            ->assertJsonFragment(['code' => 'establishment.secretary', 'label' => 'Secrétaire']);
+            ->assertJsonMissing(['code' => 'establishment.secretary']);
+
         $this->getJson('/api/v1/platform/users')
             ->assertOk()
-            ->assertJsonFragment(['email' => 'secretaire@example.cd', 'role_label' => 'Secrétaire']);
-
-        $this->actingAs($user, 'sanctum')
-            ->getJson('/api/v1/auth/me')
-            ->assertOk()
-            ->assertJsonPath('data.schools.0.id', (string) $establishment->id)
-            ->assertJsonPath('data.organizations.0.id', (string) $establishment->organization_id);
-
-        $this->getJson("/api/v1/establishments/{$establishment->id}/students")
-            ->assertOk();
-
-        $this->getJson('/api/v1/platform/organizations')->assertForbidden();
+            ->assertJsonMissing(['email' => 'agent.ecole@example.cd']);
     }
 
-    public function test_attribue_un_role_a_un_compte_existant_sans_changer_son_mot_de_passe(): void
+    public function test_le_seeder_n_attribue_pas_de_permissions_scolaires_au_role_plateforme(): void
+    {
+        $rolePlateforme = Role::factory()->create([
+            'code' => 'platform.super_admin',
+            'scope' => Role::SCOPE_PLATFORM,
+        ]);
+
+        $this->seed(PermissionSeeder::class);
+
+        $this->assertDatabaseMissing('permission_role', [
+            'role_id' => $rolePlateforme->id,
+            'permission_id' => Permission::query()->where('code', 'students.manage')->value('id'),
+        ]);
+        $this->assertDatabaseHas('permission_role', [
+            'role_id' => $rolePlateforme->id,
+            'permission_id' => Permission::query()->where('code', 'platform.plans.manage')->value('id'),
+        ]);
+    }
+
+    public function test_un_administrateur_botangi_ne_peut_pas_creer_ni_affecter_un_agent_scolaire(): void
     {
         $this->connecterAdministrateurAvec('platform.users.manage');
         $this->seed([PermissionSeeder::class, RoleSeeder::class]);
         $establishment = Establishment::factory()->create();
-        $role = Role::query()->where('code', 'establishment.viewer')->firstOrFail();
+        $role = Role::query()->where('code', 'establishment.secretary')->firstOrFail();
+        $motDePasseInitial = 'MotDePasseAvant-2026';
         $user = User::factory()->create([
             'name' => 'Compte déjà existant',
             'email' => 'existant@example.cd',
-            'password' => 'MotDePasseAvant-2026',
+            'password' => $motDePasseInitial,
         ]);
 
-        $this->postJson('/api/v1/platform/users', [
+        $payload = [
             'name' => $user->name,
             'email' => $user->email,
             'password' => null,
@@ -83,63 +103,42 @@ class PlatformUserControllerTest extends PlatformApiTestCase
             'role_id' => $role->id,
             'scope' => 'establishment',
             'scope_id' => $establishment->id,
-        ])
-            ->assertOk()
-            ->assertJsonPath('message', 'Rôle attribué au compte existant.');
+        ];
 
-        $this->assertTrue(Hash::check('MotDePasseAvant-2026', $user->fresh()->password));
-        $this->assertDatabaseHas('user_establishment_roles', [
+        $this->postJson('/api/v1/platform/users', $payload)->assertForbidden();
+        $this->assertTrue(Hash::check($motDePasseInitial, $user->fresh()->password));
+        $this->assertDatabaseMissing('user_establishment_roles', [
             'user_id' => $user->id,
             'establishment_id' => $establishment->id,
             'role_id' => $role->id,
         ]);
+        $this->assertDatabaseMissing('users', ['email' => 'nouvel.agent@example.cd']);
+
+        $payload['email'] = 'nouvel.agent@example.cd';
+        $this->postJson('/api/v1/platform/users', $payload)->assertForbidden();
+        $this->assertDatabaseMissing('users', ['email' => 'nouvel.agent@example.cd']);
     }
 
-    public function test_refuse_un_role_d_un_autre_contexte(): void
+    public function test_un_gestionnaire_d_organisation_garde_l_acces_aux_ecoles_de_son_organisation(): void
     {
-        $this->connecterAdministrateurAvec('platform.users.manage');
         $this->seed([PermissionSeeder::class, RoleSeeder::class]);
         $establishment = Establishment::factory()->create();
         $role = Role::query()->where('code', 'organization.manager')->firstOrFail();
+        $gestionnaire = User::factory()->create(['is_active' => true]);
+        $gestionnaire->organizationRoles()->attach($role, [
+            'organization_id' => $establishment->organization_id,
+            'valid_from' => now()->subMinute(),
+            'valid_until' => null,
+            'revoked_at' => null,
+        ]);
+        $this->actingAs($gestionnaire, 'sanctum');
 
-        $this->postJson('/api/v1/platform/users', [
-            'name' => 'Secrétaire Botangi',
-            'email' => 'role-invalide@example.cd',
-            'password' => 'MotDePasseTest-2026',
-            'password_confirmation' => 'MotDePasseTest-2026',
-            'role_id' => $role->id,
-            'scope' => 'establishment',
-            'scope_id' => $establishment->id,
-        ])
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors(['role_id']);
+        $this->getJson('/api/v1/auth/me')
+            ->assertOk()
+            ->assertJsonCount(1, 'data.organizations')
+            ->assertJsonCount(1, 'data.schools');
 
-        $this->assertDatabaseMissing('users', ['email' => 'role-invalide@example.cd']);
-    }
-
-    public function test_refuse_le_meme_role_deux_fois_dans_le_meme_etablissement(): void
-    {
-        $this->connecterAdministrateurAvec('platform.users.manage');
-        $this->seed([PermissionSeeder::class, RoleSeeder::class]);
-        $establishment = Establishment::factory()->create();
-        $role = Role::query()->where('code', 'establishment.secretary')->firstOrFail();
-        $payload = [
-            'name' => 'Secrétaire Botangi',
-            'email' => 'secretaire@example.cd',
-            'password' => 'MotDePasseTest-2026',
-            'password_confirmation' => 'MotDePasseTest-2026',
-            'role_id' => $role->id,
-            'scope' => 'establishment',
-            'scope_id' => $establishment->id,
-        ];
-
-        $this->postJson('/api/v1/platform/users', $payload)->assertCreated();
-        $payload['password'] = null;
-        $payload['password_confirmation'] = null;
-        $this->postJson('/api/v1/platform/users', $payload)
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors(['role_id']);
-
-        $this->assertDatabaseCount('user_establishment_roles', 1);
+        $this->getJson("/api/v1/establishments/{$establishment->id}/classes")
+            ->assertOk();
     }
 }

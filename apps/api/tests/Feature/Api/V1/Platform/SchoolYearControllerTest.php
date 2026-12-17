@@ -16,7 +16,7 @@ class SchoolYearControllerTest extends PlatformApiTestCase
             'label' => '2025-2026',
             'is_current' => true,
         ]);
-        $this->connecterAdministrateurAvec('settings.manage');
+        $this->connecterGestionnaireEtablissementAvec('settings.manage', $establishment);
 
         $response = $this->postJson("/api/v1/establishments/{$establishment->id}/school-years", [
             'label' => ' 2026-2027 ',
@@ -45,7 +45,7 @@ class SchoolYearControllerTest extends PlatformApiTestCase
     {
         $establishment = Establishment::factory()->create();
         $establishment->schoolProfiles()->create(['school_type' => 'Primaire']);
-        $this->connecterAdministrateurAvec('settings.manage');
+        $this->connecterGestionnaireEtablissementAvec('settings.manage', $establishment);
 
         $response = $this->postJson("/api/v1/establishments/{$establishment->id}/school-years", [
             'label' => '2026-2027',
@@ -71,7 +71,7 @@ class SchoolYearControllerTest extends PlatformApiTestCase
     {
         $establishment = Establishment::factory()->create();
         $establishment->schoolProfiles()->create(['school_type' => 'Secondaire général']);
-        $this->connecterAdministrateurAvec('settings.manage');
+        $this->connecterGestionnaireEtablissementAvec('settings.manage', $establishment);
 
         $response = $this->postJson("/api/v1/establishments/{$establishment->id}/school-years", [
             'label' => '2026-2027',
@@ -101,11 +101,11 @@ class SchoolYearControllerTest extends PlatformApiTestCase
         ]);
     }
 
-    public function test_genere_quatre_niveaux_a2_sans_ajouter_le_cteb_pour_un_profil_itm(): void
+    public function test_propose_un_socle_itm_sans_imposer_une_filiere(): void
     {
         $establishment = Establishment::factory()->create();
         $establishment->schoolProfiles()->create(['school_type' => 'Institut technique médical (ITM)']);
-        $this->connecterAdministrateurAvec('settings.manage');
+        $this->connecterGestionnaireEtablissementAvec('settings.manage', $establishment);
 
         $response = $this->postJson("/api/v1/establishments/{$establishment->id}/school-years", [
             'label' => '2026-2027',
@@ -113,19 +113,21 @@ class SchoolYearControllerTest extends PlatformApiTestCase
 
         $schoolYearId = $response->json('data.id');
 
-        $this->assertSame(7, SchoolYear::findOrFail($schoolYearId)->structureNodes()->count());
+        $this->assertSame(2, SchoolYear::findOrFail($schoolYearId)->structureNodes()->count());
         $this->assertDatabaseHas('academic_structure_nodes', [
             'school_year_id' => $schoolYearId,
-            'kind' => 'filiere',
-            'label' => 'Sciences Infirmières',
+            'kind' => 'cycle',
+            'label' => 'Humanités techniques (ITM)',
+            'parent_id' => null,
         ]);
         $this->assertDatabaseHas('academic_structure_nodes', [
             'school_year_id' => $schoolYearId,
-            'label' => '4e année (A2)',
+            'kind' => 'section',
+            'label' => 'Sciences de santé',
         ]);
         $this->assertDatabaseMissing('academic_structure_nodes', [
             'school_year_id' => $schoolYearId,
-            'label' => '7e année',
+            'kind' => 'filiere',
         ]);
     }
 
@@ -135,7 +137,7 @@ class SchoolYearControllerTest extends PlatformApiTestCase
         $establishment->schoolProfiles()->create([
             'school_type' => 'Secondaire technique et professionnel (ITM, ITI, ITP...)',
         ]);
-        $this->connecterAdministrateurAvec('settings.manage');
+        $this->connecterGestionnaireEtablissementAvec('settings.manage', $establishment);
 
         $this->postJson("/api/v1/establishments/{$establishment->id}/school-years", [
             'label' => '2026-2027',
@@ -148,7 +150,7 @@ class SchoolYearControllerTest extends PlatformApiTestCase
     {
         $establishment = Establishment::factory()->create();
         $establishment->schoolProfiles()->create(['school_type' => 'Parcours expérimental propre à l’école']);
-        $this->connecterAdministrateurAvec('settings.manage');
+        $this->connecterGestionnaireEtablissementAvec('settings.manage', $establishment);
 
         $this->postJson("/api/v1/establishments/{$establishment->id}/school-years", [
             'label' => '2026-2027',
@@ -160,7 +162,7 @@ class SchoolYearControllerTest extends PlatformApiTestCase
     public function test_refuse_une_periode_inversee_avec_422_sans_modifier_la_base(): void
     {
         $establishment = Establishment::factory()->create();
-        $this->connecterAdministrateurAvec('settings.manage');
+        $this->connecterGestionnaireEtablissementAvec('settings.manage', $establishment);
 
         $response = $this->postJson("/api/v1/establishments/{$establishment->id}/school-years", [
             'label' => '2026-2027',
@@ -187,7 +189,7 @@ class SchoolYearControllerTest extends PlatformApiTestCase
             'label' => '2026-2027',
             'is_current' => false,
         ]);
-        $this->connecterAdministrateurAvec('settings.manage');
+        $this->connecterGestionnaireEtablissementAvec('settings.manage', $routeEstablishment);
 
         $this->patchJson(
             "/api/v1/establishments/{$routeEstablishment->id}/school-years/{$otherYear->id}",

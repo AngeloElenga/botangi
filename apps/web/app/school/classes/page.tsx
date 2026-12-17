@@ -59,7 +59,7 @@ export default function ClassesPage() {
       {noSchoolYears ? (
         <EmptyState
           title="Aucune année scolaire configurée"
-          description="Les classes dépendent d’une année scolaire. Un administrateur doit d’abord créer l’année et vérifier la structure de l’établissement dans Plateforme → Établissements → Années et structure."
+          description="Les classes dépendent d’une année scolaire et d’un niveau pédagogique. Configurez-les depuis Paramètres de votre établissement avant de créer les classes."
         />
       ) : noClasses ? (
         <EmptyState

@@ -79,7 +79,17 @@ class PermissionSeeder extends Seeder
             ->first();
 
         if ($platformAdministratorRole !== null) {
-            $platformAdministratorRole->permissions()->syncWithoutDetaching($permissions->pluck('id')->all());
+            $tenantPermissionIds = $permissions
+                ->reject(fn (Permission $permission): bool => str_starts_with($permission->code, 'platform.'))
+                ->pluck('id')
+                ->all();
+            $platformPermissionIds = $permissions
+                ->filter(fn (Permission $permission): bool => str_starts_with($permission->code, 'platform.'))
+                ->pluck('id')
+                ->all();
+
+            $platformAdministratorRole->permissions()->detach($tenantPermissionIds);
+            $platformAdministratorRole->permissions()->syncWithoutDetaching($platformPermissionIds);
         }
     }
 }

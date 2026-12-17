@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import useSWR from 'swr'
-import { Layers3, Plus, Settings2 } from 'lucide-react'
+import { Plus, Settings2 } from 'lucide-react'
 import { PageHeader } from '@/components/layout/page-header'
 import { RequirePermission } from '@/components/layout/app-shell'
 import { DataTable, type Column } from '@/components/tables/data-table'
@@ -15,25 +15,18 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { tenancyService, type EstablishmentSummary } from '@/features/tenancy/service'
 import { useAction } from '@/lib/hooks/use-school'
 import { formatDate } from '@/lib/utils/format'
-import { ESTABLISHMENT_MANAGEMENT_NETWORKS, ESTABLISHMENT_PUBLIC_CONVENTIONNE_STATUS } from '@/types/domain'
-import type { EstablishmentManagementNetwork, EstablishmentProfileOption, EstablishmentProfileOptionField } from '@/types/domain'
-import { AcademicSetupDialog } from '@/components/tenancy/academic-setup-dialog'
+import type { EstablishmentProfileOption, EstablishmentProfileOptionField } from '@/types/domain'
 
 export default function PlatformSchoolsPage() {
   const { data, isLoading, error, mutate } = useSWR(['establishments'], () => tenancyService.establishments())
-  const profileOptions = useSWR(['establishment-profile-options'], () => tenancyService.establishmentProfileOptions())
   const [creating, setCreating] = useState(false)
-  const [configuring, setConfiguring] = useState<EstablishmentSummary | null>(null)
   const [managingProfileOptions, setManagingProfileOptions] = useState(false)
-  const [configuringAcademic, setConfiguringAcademic] = useState<EstablishmentSummary | null>(null)
 
   const columns: Column<EstablishmentSummary>[] = [
     { id: 'name', header: 'Établissement', value: (establishment) => establishment.name, sortable: true, className: 'w-[24%] whitespace-normal', cell: (establishment) => <span className="break-words font-medium">{establishment.name}</span> },
     { id: 'organization', header: 'Organisation', value: (establishment) => establishment.organizationName, sortable: true, className: 'w-[14%] whitespace-normal', cell: (establishment) => <span className="break-words">{establishment.organizationName}</span> },
     { id: 'profile', header: 'Profil', value: (establishment) => establishment.profile?.schoolType ?? '', className: 'w-[25%] whitespace-normal', cell: (establishment) => establishment.profile ? <div className="flex flex-col break-words"><span>{establishment.profile.schoolType}</span><span className="text-xs text-muted-foreground">{establishment.profile.administrativeStatus ?? 'Statut non renseigné'}{establishment.profile.managementNetwork ? ` · ${establishment.profile.managementNetwork}` : ''}</span></div> : <span className="text-muted-foreground">À configurer</span> },
-    { id: 'academic-structure', header: 'Pédagogie', className: 'w-[16%] whitespace-normal', cell: (establishment) => <Button type="button" variant="outline" size="sm" className="whitespace-normal" onClick={() => setConfiguringAcademic(establishment)}><Layers3 />Années et structure</Button> },
     { id: 'created', header: 'Création', value: (establishment) => establishment.createdAt, className: 'w-[9%] whitespace-normal', cell: (establishment) => <span className="whitespace-nowrap">{formatDate(establishment.createdAt)}</span> },
-    { id: 'profile-action', header: '', className: 'w-[12%] whitespace-normal', cell: (establishment) => <Button type="button" variant="outline" size="sm" className="whitespace-normal" onClick={() => setConfiguring(establishment)}>{establishment.profile ? 'Modifier le profil' : 'Configurer le profil'}</Button> },
   ]
 
   return (
@@ -60,23 +53,7 @@ export default function PlatformSchoolsPage() {
         emptyDescription="Créez d'abord une organisation, puis ajoutez-y un établissement."
       />
       <CreateEstablishmentDialog open={creating} onOpenChange={setCreating} />
-      {configuring && (
-        <ConfigureProfileDialog
-          key={configuring.id}
-          establishment={configuring}
-          options={profileOptions.data ?? []}
-          optionsLoading={profileOptions.isLoading}
-          onOpenChange={(open) => !open && setConfiguring(null)}
-        />
-      )}
       <ManageProfileOptionsDialog open={managingProfileOptions} onOpenChange={setManagingProfileOptions} />
-      {configuringAcademic && (
-        <AcademicSetupDialog
-          key={configuringAcademic.id}
-          establishment={configuringAcademic}
-          onOpenChange={(open) => !open && setConfiguringAcademic(null)}
-        />
-      )}
     </RequirePermission>
   )
 }
@@ -182,127 +159,6 @@ function suggestMatriculePrefix(name: string): string {
   if (prefix.length < 3) prefix = words.join('').slice(0, 4)
 
   return prefix.length >= 3 ? prefix.slice(0, 4) : prefix.padEnd(3, 'X')
-}
-
-function ConfigureProfileDialog({
-  establishment,
-  options,
-  optionsLoading,
-  onOpenChange,
-}: {
-  establishment: EstablishmentSummary
-  options: EstablishmentProfileOption[]
-  optionsLoading: boolean
-  onOpenChange: (open: boolean) => void
-}) {
-  const { exec, pending } = useAction()
-  const [schoolType, setSchoolType] = useState(establishment.profile?.schoolType ?? '')
-  const [administrativeStatus, setAdministrativeStatus] = useState(establishment.profile?.administrativeStatus ?? '')
-  const [managementNetwork, setManagementNetwork] = useState(establishment.profile?.managementNetwork ?? '')
-  const requiresManagementNetwork = administrativeStatus === ESTABLISHMENT_PUBLIC_CONVENTIONNE_STATUS
-  const applicableOptions = options.filter((option) => option.organizationId === null || option.organizationId === establishment.organizationId)
-  const optionsFor = (field: EstablishmentProfileOptionField, currentValue: string) => {
-    const fieldOptions = applicableOptions.filter((option) => option.field === field)
-    if (currentValue && !fieldOptions.some((option) => option.label === currentValue)) {
-      fieldOptions.push({
-        id: `legacy-${establishment.id}-${field}`,
-        organizationId: establishment.organizationId,
-        organizationName: establishment.organizationName,
-        field,
-        label: currentValue,
-        isActive: false,
-      })
-    }
-    return fieldOptions
-  }
-  const schoolTypeOptions = optionsFor('school_type', schoolType)
-  const administrativeStatusOptions = optionsFor('administrative_status', administrativeStatus)
-
-  const submit = async (event: React.FormEvent) => {
-    event.preventDefault()
-    const trimmedType = schoolType.trim()
-    if (!trimmedType) return
-
-    const saved = await exec(
-      () => tenancyService.saveEstablishmentProfile({
-        establishmentId: establishment.id,
-        schoolType: trimmedType,
-        administrativeStatus: administrativeStatus === '__none__' ? null : administrativeStatus.trim() || null,
-        managementNetwork: requiresManagementNetwork ? managementNetwork as EstablishmentManagementNetwork : null,
-      }),
-      { success: 'Profil enregistré.', revalidate: ['establishments'] },
-    )
-
-    if (saved) onOpenChange(false)
-  }
-
-  return (
-    <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
-        <form onSubmit={submit} className="flex flex-col gap-4">
-          <DialogHeader>
-            <DialogTitle className="leading-snug">Profil de {establishment.name}</DialogTitle>
-            <DialogDescription>
-              Choisissez le type d’établissement et son statut administratif. Botangi propose une structure lors de la création d’une année; si le profil est ajouté après coup, seule l’année active encore vide est préremplie.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="flex flex-col gap-2">
-            <Label>Type d’établissement</Label>
-            <Select value={schoolType} onValueChange={(value) => setSchoolType(value ?? '')}>
-              <SelectTrigger className="w-full"><SelectValue placeholder="Choisir un type…" /></SelectTrigger>
-              <SelectContent>
-                {schoolTypeOptions.map((option) => (
-                  <SelectItem key={option.id} value={option.label} disabled={!option.isActive && schoolType !== option.label}>
-                    {option.label}{!option.isActive ? ' (désactivé)' : ''}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            {!optionsLoading && schoolTypeOptions.length === 0 && (
-              <p className="text-xs text-muted-foreground">Aucun type actif. Ajoutez un choix dans « Options de profil ».</p>
-            )}
-          </div>
-          <div className="flex flex-col gap-2">
-            <Label>Statut administratif</Label>
-            <Select value={administrativeStatus} onValueChange={(value) => {
-              const nextStatus = value ?? ''
-              setAdministrativeStatus(nextStatus)
-              if (nextStatus !== ESTABLISHMENT_PUBLIC_CONVENTIONNE_STATUS) setManagementNetwork('')
-            }}>
-              <SelectTrigger className="w-full"><SelectValue placeholder="Choisir un statut…" /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="__none__">Non renseigné</SelectItem>
-                {administrativeStatusOptions.map((option) => (
-                  <SelectItem key={option.id} value={option.label} disabled={!option.isActive && administrativeStatus !== option.label}>
-                    {option.label}{!option.isActive ? ' (désactivé)' : ''}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          {requiresManagementNetwork && (
-            <div className="flex flex-col gap-2">
-              <Label>Réseau de gestion</Label>
-              <Select value={managementNetwork} onValueChange={(value) => setManagementNetwork(value ?? '')}>
-                <SelectTrigger className="w-full"><SelectValue placeholder="Choisir un réseau…" /></SelectTrigger>
-                <SelectContent>
-                  {ESTABLISHMENT_MANAGEMENT_NETWORKS.map((network) => (
-                    <SelectItem key={network.code} value={network.code}>{network.code} — {network.label}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <p className="text-xs text-muted-foreground">Le sigle du réseau sera enregistré avec le profil de l’établissement.</p>
-            </div>
-          )}
-          {optionsLoading && <p className="text-xs text-muted-foreground">Chargement des choix…</p>}
-          <DialogFooter>
-            <Button type="button" variant="outline" disabled={pending} onClick={() => onOpenChange(false)}>Annuler</Button>
-            <Button type="submit" disabled={pending || optionsLoading || !schoolType.trim() || schoolTypeOptions.length === 0 || (requiresManagementNetwork && !managementNetwork)}>Enregistrer le profil</Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-  )
 }
 
 function ManageProfileOptionsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {

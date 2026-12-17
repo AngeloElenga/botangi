@@ -16,7 +16,7 @@ class AcademicStructureControllerTest extends PlatformApiTestCase
             'kind' => 'niveau',
             'label' => '4e année',
         ]);
-        $this->connecterAdministrateurAvec('settings.manage');
+        $this->connecterGestionnaireEtablissementAvec('settings.manage', $establishment);
 
         $this->postJson("/api/v1/establishments/{$establishment->id}/school-years/{$schoolYear->id}/structure", [
             'parent_id' => $parent->id,
@@ -43,7 +43,7 @@ class AcademicStructureControllerTest extends PlatformApiTestCase
         $schoolYear = SchoolYear::factory()->for($establishment)->create();
         $otherSchoolYear = SchoolYear::factory()->for($establishment)->create();
         $parent = AcademicStructureNode::factory()->for($otherSchoolYear)->create();
-        $this->connecterAdministrateurAvec('settings.manage');
+        $this->connecterGestionnaireEtablissementAvec('settings.manage', $establishment);
 
         $this->postJson("/api/v1/establishments/{$establishment->id}/school-years/{$schoolYear->id}/structure", [
             'parent_id' => $parent->id,
@@ -64,7 +64,7 @@ class AcademicStructureControllerTest extends PlatformApiTestCase
         $establishment = Establishment::factory()->create();
         $schoolYear = SchoolYear::factory()->for($establishment)->create();
         $node = AcademicStructureNode::factory()->for($schoolYear)->create();
-        $this->connecterAdministrateurAvec('settings.manage');
+        $this->connecterGestionnaireEtablissementAvec('settings.manage', $establishment);
 
         $this->patchJson(
             "/api/v1/establishments/{$establishment->id}/academic-structure-nodes/{$node->id}",
@@ -93,7 +93,7 @@ class AcademicStructureControllerTest extends PlatformApiTestCase
             'kind' => 'niveau',
             'label' => '1re année',
         ]);
-        $this->connecterAdministrateurAvec('settings.manage');
+        $this->connecterGestionnaireEtablissementAvec('settings.manage', $establishment);
 
         $url = "/api/v1/establishments/{$establishment->id}/school-years/{$schoolYear->id}/structure/complete-template";
 
@@ -127,7 +127,7 @@ class AcademicStructureControllerTest extends PlatformApiTestCase
         $establishment = Establishment::factory()->create();
         $establishment->schoolProfiles()->create(['school_type' => 'Institut technique médical (ITM)']);
         $schoolYear = SchoolYear::factory()->for($establishment)->create();
-        $this->connecterAdministrateurAvec('settings.manage');
+        $this->connecterGestionnaireEtablissementAvec('settings.manage', $establishment);
 
         $url = "/api/v1/establishments/{$establishment->id}/school-years/{$schoolYear->id}/structure/complete-template";
 

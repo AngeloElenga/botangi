@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\V1\EstablishmentStudentController;
 use App\Http\Controllers\Api\V1\OrganizationSubscriptionController;
+use App\Http\Controllers\Api\V1\OrganizationUserController;
 use App\Http\Controllers\Api\V1\Platform\AcademicStructureController;
 use App\Http\Controllers\Api\V1\Platform\ClassroomController;
 use App\Http\Controllers\Api\V1\Platform\EstablishmentController;
@@ -123,6 +124,16 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
                     ->middleware('subscription.active')
                     ->name('school-years.index');
 
+                Route::get('/profile-options', [EstablishmentProfileOptionController::class, 'indexForEstablishment'])
+                    ->whereNumber('establishment')
+                    ->middleware('subscription.active')
+                    ->name('profile-options.index');
+
+                Route::post('/profile', [EstablishmentProfileController::class, 'store'])
+                    ->whereNumber('establishment')
+                    ->middleware('subscription.active')
+                    ->name('profile.store');
+
                 Route::post('/school-years', [SchoolYearController::class, 'store'])
                     ->whereNumber('establishment')
                     ->middleware('subscription.active')
@@ -181,9 +192,6 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
                 Route::post('/establishments', [EstablishmentController::class, 'store'])
                     ->name('establishments.store');
 
-                Route::post('/establishment-profiles', [EstablishmentProfileController::class, 'store'])
-                    ->name('establishment-profiles.store');
-
                 Route::get('/establishment-profile-options', [EstablishmentProfileOptionController::class, 'index'])
                     ->name('establishment-profile-options.index');
 
@@ -214,6 +222,16 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
             ->group(function (): void {
                 Route::get('/exchange-rates', [PlatformExchangeRateController::class, 'index'])->name('exchange-rates.index');
                 Route::post('/exchange-rates', [PlatformExchangeRateController::class, 'store'])->name('exchange-rates.store');
+            });
+
+        Route::prefix('organizations/{organization}')
+            ->name('organizations.')
+            ->whereNumber('organization')
+            ->middleware('permission:org.users.manage')
+            ->group(function (): void {
+                Route::get('/user-roles', [OrganizationUserController::class, 'roles'])->name('users.roles');
+                Route::get('/users', [OrganizationUserController::class, 'index'])->name('users.index');
+                Route::post('/users/invitations', [OrganizationUserController::class, 'invite'])->name('users.invitations.store');
             });
 
         Route::prefix('organizations/{organization}')

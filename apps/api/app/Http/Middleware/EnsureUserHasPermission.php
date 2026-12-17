@@ -43,14 +43,26 @@ class EnsureUserHasPermission
 
         $now = now();
 
-        if ($this->roleHasPermission(
-            $user->platformRoles(),
-            'user_platform_roles',
-            Role::SCOPE_PLATFORM,
-            $permission,
-            $now,
-        )) {
-            return $next($request);
+        if (str_starts_with($permission, 'platform.')) {
+            if ($this->roleHasPermission(
+                $user->platformRoles(),
+                'user_platform_roles',
+                Role::SCOPE_PLATFORM,
+                $permission,
+                $now,
+            )) {
+                return $next($request);
+            }
+
+            return response()->json([
+                'message' => 'Vous n’avez pas la permission requise.',
+            ], Response::HTTP_FORBIDDEN);
+        }
+
+        if ($this->hasActivePlatformRole($user, $now)) {
+            return response()->json([
+                'message' => 'Un administrateur BOTANGI ne peut pas accéder à l’espace d’un établissement.',
+            ], Response::HTTP_FORBIDDEN);
         }
 
         if ($establishment !== null) {
@@ -86,6 +98,19 @@ class EnsureUserHasPermission
         return response()->json([
             'message' => 'Vous n’avez pas la permission requise.',
         ], Response::HTTP_FORBIDDEN);
+    }
+
+    private function hasActivePlatformRole(User $user, Carbon $now): bool
+    {
+        return $user->platformRoles()
+            ->where('roles.scope', Role::SCOPE_PLATFORM)
+            ->wherePivotNull('revoked_at')
+            ->wherePivot('valid_from', '<=', $now)
+            ->where(function (Builder $query) use ($now): void {
+                $query->whereNull('user_platform_roles.valid_until')
+                    ->orWhere('user_platform_roles.valid_until', '>', $now);
+            })
+            ->exists();
     }
 
     private function organizationRoleHasPermission(
