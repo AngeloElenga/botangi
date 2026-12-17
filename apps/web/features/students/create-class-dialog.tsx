@@ -113,43 +113,46 @@ export function CreateClassDialog({ schoolId, selectedSchoolYearId, onOpenChange
 
   return (
     <Dialog open onOpenChange={(open) => { if (open || !pending) onOpenChange(open) }}>
-      <DialogContent>
+      <DialogContent className="overflow-x-hidden sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Créer une classe</DialogTitle>
-          <DialogDescription>La classe sera rattachée à une année et à un élément de la structure de cet établissement.</DialogDescription>
+          <DialogDescription>Créez une division pour une année et rattachez-la à son niveau précis, avec sa section ou son option si nécessaire.</DialogDescription>
         </DialogHeader>
         {schoolYearOptions.length === 0 && !years.isLoading ? (
           <p className="text-sm text-muted-foreground">Créez d’abord une année scolaire et sa structure dans les paramètres de l’établissement.</p>
         ) : (
-          <form id="create-class-form" onSubmit={submit} className="grid gap-4">
-            <div className="flex flex-col gap-2">
+          <form id="create-class-form" onSubmit={submit} className="grid min-w-0 gap-4">
+            <div className="flex min-w-0 flex-col gap-2">
               <Label>Année scolaire</Label>
               <Select value={schoolYearId} onValueChange={(value) => setSchoolYearId(value ?? '')}>
-                <SelectTrigger className="w-full"><SelectValue placeholder="Choisir une année…" /></SelectTrigger>
+                <SelectTrigger className="w-full min-w-0"><SelectValue placeholder="Choisir une année…" /></SelectTrigger>
                 <SelectContent>
                   {schoolYearOptions.map((year) => <SelectItem key={year.id} value={year.id}>{year.label}{year.isCurrent ? ' · Active' : ''}</SelectItem>)}
                 </SelectContent>
               </Select>
               {selectedYear && <p className="text-xs text-muted-foreground">Les classes créées seront conservées dans cette année.</p>}
             </div>
-            <div className="flex flex-col gap-2">
+            <div className="flex min-w-0 flex-col gap-2">
               <Label>Rattachement pédagogique</Label>
               <Select value={nodeId} onValueChange={(value) => setNodeId(value ?? '')} disabled={!schoolYearId || classLevelNodes.length === 0}>
-                <SelectTrigger className="w-full"><SelectValue placeholder="Choisir un niveau de classe…" /></SelectTrigger>
+                <SelectTrigger className="w-full min-w-0"><SelectValue placeholder="Choisir un niveau de classe…" /></SelectTrigger>
                 <SelectContent>
                   {classLevelNodes.map((node) => <SelectItem key={node.id} value={node.id}>{structurePath(node)}</SelectItem>)}
                 </SelectContent>
               </Select>
+              <p className="text-xs text-muted-foreground">Choisissez la dernière ligne du chemin, par exemple « Primaire › 1re année ». Les cycles parents ne sont pas des classes.</p>
               {!structure.isLoading && schoolYearId && classLevelNodes.length === 0 && <p className="text-xs text-muted-foreground">Aucun niveau de classe actif n’est configuré. Ajoutez ou complétez les niveaux dans les paramètres pédagogiques.</p>}
             </div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="flex flex-col gap-2">
+            <div className="grid min-w-0 grid-cols-1 gap-4">
+              <div className="flex min-w-0 flex-col gap-2">
                 <Label htmlFor="class-name">Nom de la classe</Label>
                 <Input id="class-name" required maxLength={120} value={name} onChange={(event) => setName(event.target.value)} placeholder="Ex. 1re A" />
+                <p className="text-xs text-muted-foreground">Indiquez la division (A, B…) ou le nom utilisé sur les bulletins. Le niveau est déjà précisé dans le rattachement.</p>
               </div>
-              <div className="flex flex-col gap-2">
+              <div className="flex min-w-0 flex-col gap-2">
                 <Label htmlFor="class-capacity">Capacité</Label>
-                <Input id="class-capacity" required type="number" min={1} step={1} value={capacity} onChange={(event) => setCapacity(event.target.value)} placeholder="Nombre d’élèves" />
+                <Input id="class-capacity" required type="number" min={1} step={1} value={capacity} onChange={(event) => setCapacity(event.target.value)} placeholder="Ex. 45 élèves" />
+                <p className="text-xs text-muted-foreground">Effectif maximal prévu pour cette division.</p>
               </div>
             </div>
           </form>
