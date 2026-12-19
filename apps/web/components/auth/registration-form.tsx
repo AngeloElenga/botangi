@@ -9,6 +9,8 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { IS_DEMO } from '@/lib/config/env'
 import { registrationService, type SubscriptionOffer } from '@/features/auth/registration-service'
+import { EstablishmentLocationFields } from '@/components/common/establishment-location-fields'
+import { emptyEstablishmentLocationDraft, toEstablishmentLocationInput, type EstablishmentLocationDraft } from '@/features/geography/service'
 
 function priceFor(offer: SubscriptionOffer): string {
   return new Intl.NumberFormat('fr-CD', {
@@ -25,6 +27,7 @@ export function RegistrationForm() {
   const [email, setEmail] = useState('')
   const [organizationName, setOrganizationName] = useState('')
   const [establishmentName, setEstablishmentName] = useState('')
+  const [location, setLocation] = useState<EstablishmentLocationDraft>(emptyEstablishmentLocationDraft)
   const [password, setPassword] = useState('')
   const [passwordConfirmation, setPasswordConfirmation] = useState('')
   const [pending, setPending] = useState(false)
@@ -65,6 +68,7 @@ export function RegistrationForm() {
         email: email.trim(),
         organization_name: organizationName.trim(),
         establishment_name: establishmentName.trim(),
+        ...toEstablishmentLocationInput(location),
         password,
         password_confirmation: passwordConfirmation,
         plan_id: offerId,
@@ -88,6 +92,7 @@ export function RegistrationForm() {
         </p>
         <Link href="/login" className="inline-flex h-8 items-center justify-center rounded-lg border border-border px-3 text-sm font-medium hover:bg-muted">Retour à la connexion</Link>
       </div>
+
     )
   }
 
@@ -124,6 +129,8 @@ export function RegistrationForm() {
           <Input id="registration-password-confirmation" type="password" autoComplete="new-password" value={passwordConfirmation} onChange={(event) => setPasswordConfirmation(event.target.value)} required minLength={12} />
         </div>
       </div>
+
+      <EstablishmentLocationFields value={location} onChange={setLocation} />
 
       <div className="flex flex-col gap-2">
         <Label htmlFor="registration-offer">Offre de départ</Label>

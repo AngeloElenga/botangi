@@ -29,6 +29,8 @@ class RoleSeeder extends Seeder
                     'students.view',
                     'students.manage',
                     'guardians.view',
+                    'staff.view',
+                    'staff.manage',
                 ],
             ],
             [
@@ -41,6 +43,8 @@ class RoleSeeder extends Seeder
                     'students.view',
                     'students.manage',
                     'guardians.view',
+                    'staff.view',
+                    'staff.manage',
                 ],
             ],
             [
@@ -52,6 +56,7 @@ class RoleSeeder extends Seeder
                     'students.view',
                     'students.manage',
                     'guardians.view',
+                    'staff.view',
                 ],
             ],
             [
@@ -62,6 +67,7 @@ class RoleSeeder extends Seeder
                 'permissions' => [
                     'students.view',
                     'guardians.view',
+                    'staff.view',
                 ],
             ],
         ];

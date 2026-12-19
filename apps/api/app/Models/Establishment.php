@@ -11,7 +11,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['organization_id', 'name', 'timezone', 'matricule_prefix'])]
+#[Fillable([
+    'organization_id', 'name', 'timezone', 'matricule_prefix',
+    'province_id', 'city_id', 'commune_id', 'quartier_id', 'locality', 'commune_name', 'quartier_name', 'address',
+])]
 class Establishment extends Model
 {
     /** @use HasFactory<EstablishmentFactory> */
@@ -33,6 +36,26 @@ class Establishment extends Model
     public function organization(): BelongsTo
     {
         return $this->belongsTo(Organization::class);
+    }
+
+    public function province(): BelongsTo
+    {
+        return $this->belongsTo(Province::class);
+    }
+
+    public function city(): BelongsTo
+    {
+        return $this->belongsTo(City::class);
+    }
+
+    public function commune(): BelongsTo
+    {
+        return $this->belongsTo(Commune::class);
+    }
+
+    public function quartier(): BelongsTo
+    {
+        return $this->belongsTo(Quartier::class);
     }
 
     public function schoolProfiles(): HasMany
@@ -58,6 +81,21 @@ class Establishment extends Model
     public function studentMatriculeCounters(): HasMany
     {
         return $this->hasMany(StudentMatriculeCounter::class);
+    }
+
+    public function staffFunctions(): HasMany
+    {
+        return $this->hasMany(StaffFunction::class);
+    }
+
+    public function staffMembers(): HasMany
+    {
+        return $this->hasMany(StaffMember::class);
+    }
+
+    public function staffMatriculeCounters(): HasMany
+    {
+        return $this->hasMany(StaffMatriculeCounter::class);
     }
 
     public function classrooms(): HasMany

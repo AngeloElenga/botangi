@@ -38,6 +38,7 @@ class OrganizationUserControllerTest extends TestCase
             ->assertJsonPath('data.email', 'jean.bobele@example.cd')
             ->assertJsonPath('data.memberships.0.scope', 'school')
             ->assertJsonPath('data.memberships.0.scope_id', (string) $establishment->id)
+            ->assertJsonPath('data.invitation_pending', true)
             ->assertJsonPath('invitation_sent', true);
 
         $user = User::query()->where('email', 'jean.bobele@example.cd')->firstOrFail();
@@ -49,6 +50,54 @@ class OrganizationUserControllerTest extends TestCase
             'revoked_at' => null,
         ]);
         Notification::assertSentTo($user, ResetPassword::class);
+    }
+
+    public function test_en_mode_journal_le_lien_est_consigne_sans_faire_croire_qu_un_courriel_est_envoye(): void
+    {
+        $this->seed([PermissionSeeder::class, RoleSeeder::class]);
+        $organization = Organization::factory()->create();
+        $role = Role::query()->where('code', 'organization.manager')->firstOrFail();
+        $this->connecterGestionnaireOrganisation($organization);
+        Notification::fake();
+        config(['mail.default' => 'log']);
+
+        $this->postJson("/api/v1/organizations/{$organization->id}/users/invitations", [
+            'name' => 'Agent de test',
+            'email' => 'agent.test@example.cd',
+            'role_id' => $role->id,
+            'scope' => Role::SCOPE_ORGANIZATION,
+            'scope_id' => $organization->id,
+        ])
+            ->assertCreated()
+            ->assertJsonPath('invitation_sent', false)
+            ->assertJsonPath('invitation_logged', true)
+            ->assertJsonPath('message', 'Compte préparé. Le lien de première connexion est consigné dans le journal local; aucun e-mail n’est envoyé en mode log.');
+    }
+
+    public function test_le_gestionnaire_peut_renvoyer_un_lien_a_un_membre_de_son_organisation_en_attente(): void
+    {
+        $this->seed([PermissionSeeder::class, RoleSeeder::class]);
+        $organization = Organization::factory()->create();
+        $this->connecterGestionnaireOrganisation($organization);
+        $invite = User::factory()->create([
+            'email' => 'agent.organisation@example.cd',
+            'requires_password_setup' => true,
+        ]);
+        $role = Role::query()->where('code', 'organization.manager')->firstOrFail();
+        $invite->organizationRoles()->attach($role, [
+            'organization_id' => $organization->id,
+            'valid_from' => now()->subMinute(),
+            'valid_until' => null,
+            'revoked_at' => null,
+        ]);
+        Notification::fake();
+
+        $this->postJson("/api/v1/organizations/{$organization->id}/users/{$invite->id}/invitations/resend")
+            ->assertOk()
+            ->assertJsonPath('invitation_pending', true)
+            ->assertJsonPath('invitation_sent', true);
+
+        Notification::assertSentTo($invite, ResetPassword::class);
     }
 
     public function test_refuse_l_invitation_vers_un_etablissement_d_une_autre_organisation(): void

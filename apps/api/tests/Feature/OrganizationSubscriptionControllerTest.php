@@ -23,6 +23,7 @@ class OrganizationSubscriptionControllerTest extends TestCase
 
     public function test_convertit_le_prix_avec_le_taux_botangi_et_confirme_le_webhook_cinetpay(): void
     {
+        config()->set('services.payment.driver', 'cinetpay');
         config()->set('services.cinetpay.api_key', 'sk_test_botangi');
         config()->set('services.cinetpay.api_password', 'sandbox-password');
         $this->seed([PermissionSeeder::class, RoleSeeder::class]);
@@ -103,6 +104,58 @@ class OrganizationSubscriptionControllerTest extends TestCase
 
         $this->assertSame('succeeded', $payment->fresh()->status);
         $this->assertSame('active', $subscription->fresh()->status);
+    }
+
+    public function test_le_paiement_fake_peut_etre_simule_sans_appel_a_cinetpay(): void
+    {
+        config()->set('services.payment.driver', 'fake');
+        $this->seed([PermissionSeeder::class, RoleSeeder::class]);
+        [$user, $establishment, $subscription] = $this->creerEspaceAvecAbonnement();
+
+        $checkout = $this->actingAs($user, 'sanctum')
+            ->postJson("/api/v1/establishments/{$establishment->id}/subscription/payments", [
+                'currency' => 'USD',
+                'phone_number' => '+243812345678',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.provider', 'fake')
+            ->assertJsonPath('data.status', 'pending')
+            ->assertJsonPath('data.checkout_url', null);
+
+        $payment = SubscriptionPayment::query()->firstOrFail();
+        $this->assertSame('fake', $payment->provider);
+
+        $this->getJson("/api/v1/establishments/{$establishment->id}/subscription/payments/{$payment->id}")
+            ->assertOk()
+            ->assertJsonPath('data.status', 'pending');
+
+        $this->postJson("/api/v1/establishments/{$establishment->id}/subscription/payments/{$payment->id}/simulate", [
+            'outcome' => 'succeeded',
+        ])->assertOk()->assertJsonPath('data.status', 'succeeded');
+
+        $this->assertSame('active', $subscription->fresh()->status);
+        Http::assertNothingSent();
+    }
+
+    public function test_un_echec_fake_ne_active_pas_l_abonnement(): void
+    {
+        config()->set('services.payment.driver', 'fake');
+        $this->seed([PermissionSeeder::class, RoleSeeder::class]);
+        [$user, $establishment, $subscription] = $this->creerEspaceAvecAbonnement();
+        $this->actingAs($user, 'sanctum')
+            ->postJson("/api/v1/establishments/{$establishment->id}/subscription/payments", [
+                'currency' => 'USD',
+                'phone_number' => '+243812345678',
+            ])
+            ->assertCreated();
+
+        $payment = SubscriptionPayment::query()->firstOrFail();
+        $this->postJson("/api/v1/establishments/{$establishment->id}/subscription/payments/{$payment->id}/simulate", [
+            'outcome' => 'failed',
+        ])->assertOk()->assertJsonPath('data.status', 'failed');
+
+        $this->assertSame('trialing', $subscription->fresh()->status);
+        Http::assertNothingSent();
     }
 
     public function test_refuse_la_conversion_si_botangi_n_a_pas_saisi_de_taux(): void

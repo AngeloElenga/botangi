@@ -3,6 +3,7 @@ import { run } from '@/lib/api/run'
 import { demoDb, demoId, nowIso } from '@/lib/demo/db'
 import { schoolMetrics, type SchoolMetrics } from '@/lib/demo/metrics'
 import { DEMO_ROLES } from '@/lib/demo/roles'
+import type { EstablishmentLocationInput } from '@/features/geography/service'
 import type { AcademicStructureKind, AcademicStructureNode, AuditLog, EstablishmentManagementNetwork, EstablishmentProfileOption, EstablishmentProfileOptionField, Organization, Plan, PlatformInvoice, PlatformPayment, Role, School, SchoolYearConfiguration, Subscription, User } from '@/types/domain'
 
 export interface OrganizationSummary {
@@ -41,12 +42,14 @@ function mapApiOrganization(organization: ApiOrganization): OrganizationSummary 
 interface ApiPlatformUser {
   id: string
   name: string
-  email: string
+  email: string | null
+  phone?: string | null
   status: 'actif' | 'desactive'
   context_label: string
   role_label: string
   memberships: { scope: 'platform' | 'organization' | 'school'; scope_id: string | null; role_id: string }[]
   created?: boolean
+  invitation_pending?: boolean
 }
 
 function mapApiPlatformUser(user: ApiPlatformUser): User & { contextLabel: string; roleLabel: string } {
@@ -54,7 +57,9 @@ function mapApiPlatformUser(user: ApiPlatformUser): User & { contextLabel: strin
     id: user.id,
     name: user.name,
     email: user.email,
+    phone: user.phone ?? undefined,
     status: user.status,
+    invitationPending: user.invitation_pending ?? false,
     contextLabel: user.context_label,
     roleLabel: user.role_label,
     memberships: user.memberships.map((membership) => ({
@@ -73,6 +78,18 @@ export interface EstablishmentSummary {
   name: string
   timezone: string | null
   matriculePrefix: string | null
+  provinceId?: string | null
+  cityId?: string | null
+  communeId?: string | null
+  quartierId?: string | null
+  province?: string | null
+  city?: string | null
+  commune?: string | null
+  quartier?: string | null
+  locality?: string | null
+  communeName?: string | null
+  quartierName?: string | null
+  address?: string | null
   profile: { schoolType: string; administrativeStatus: string | null; managementNetwork: EstablishmentManagementNetwork | null } | null
   createdAt: string
 }
@@ -91,6 +108,18 @@ interface ApiEstablishment {
   name: string
   timezone: string | null
   matricule_prefix: string | null
+  province_id?: string | null
+  province?: string | null
+  city_id?: string | null
+  city?: string | null
+  commune_id?: string | null
+  commune?: string | null
+  quartier_id?: string | null
+  quartier?: string | null
+  locality?: string | null
+  commune_name?: string | null
+  quartier_name?: string | null
+  address?: string | null
   profile: ApiEstablishmentProfile | null
   created_at: string
 }
@@ -179,6 +208,18 @@ function mapApiEstablishment(establishment: ApiEstablishment): EstablishmentSumm
     name: establishment.name,
     timezone: establishment.timezone,
     matriculePrefix: establishment.matricule_prefix,
+    provinceId: establishment.province_id ?? null,
+    cityId: establishment.city_id ?? null,
+    communeId: establishment.commune_id ?? null,
+    quartierId: establishment.quartier_id ?? null,
+    province: establishment.province,
+    city: establishment.city ?? establishment.locality,
+    commune: establishment.commune ?? establishment.commune_name,
+    quartier: establishment.quartier ?? establishment.quartier_name,
+    locality: establishment.locality,
+    communeName: establishment.commune_name,
+    quartierName: establishment.quartier_name,
+    address: establishment.address,
     profile: establishment.profile ? {
       schoolType: establishment.profile.school_type,
       administrativeStatus: establishment.profile.administrative_status,
@@ -276,9 +317,18 @@ function mapApiEstablishmentToSchool(establishment: ApiEstablishment): SchoolWit
     shortName: establishment.name,
     code: establishment.code ?? establishment.matricule_prefix ?? `ETB${establishment.id}`,
     kind: 'autre',
-    city: '',
-    commune: '',
-    address: '',
+    province: establishment.province ?? '',
+    provinceId: establishment.province_id ?? undefined,
+    city: establishment.city ?? establishment.locality ?? '',
+    cityId: establishment.city_id ?? undefined,
+    commune: establishment.commune ?? establishment.commune_name ?? '',
+    communeId: establishment.commune_id ?? undefined,
+    quartier: establishment.quartier ?? establishment.quartier_name ?? '',
+    quartierId: establishment.quartier_id ?? undefined,
+    locality: establishment.locality ?? '',
+    communeName: establishment.commune_name ?? '',
+    quartierName: establishment.quartier_name ?? '',
+    address: establishment.address ?? '',
     phone: '',
     directorName: '',
     status: 'active',
@@ -292,6 +342,27 @@ function mapApiEstablishmentToSchool(establishment: ApiEstablishment): SchoolWit
     organizationName: establishment.organization_name,
     metricsAvailable: false,
   }
+}
+
+function updateDemoEstablishment(input: { establishmentId: string; name: string } & EstablishmentLocationInput): School {
+  const school = demoDb().schools.find((item) => item.id === input.establishmentId)
+  if (!school) throw new Error('Établissement introuvable.')
+
+  school.name = input.name
+  school.shortName = input.name
+  school.provinceId = input.province_id ?? undefined
+  school.cityId = input.city_id ?? undefined
+  school.communeId = input.commune_id ?? undefined
+  school.quartierId = input.quartier_id ?? undefined
+  school.locality = input.locality ?? ''
+  school.communeName = input.commune_name ?? ''
+  school.quartierName = input.quartier_name ?? ''
+  school.address = input.address ?? ''
+  if (!input.city_id) school.city = input.locality ?? ''
+  if (!input.commune_id) school.commune = input.commune_name ?? ''
+  if (!input.quartier_id) school.quartier = input.quartier_name ?? ''
+  audit('Responsable de l’établissement', 'Informations de l’établissement modifiées', school.name, school.organizationId)
+  return school
 }
 
 function audit(actor: string, action: string, target: string, context: string) {
@@ -539,12 +610,20 @@ export const tenancyService = {
       },
     ),
 
-  createEstablishment: (input: { organizationId: string; name: string }) =>
+  createEstablishment: (input: { organizationId: string; name: string } & EstablishmentLocationInput) =>
     run(
       async () => {
         const response = await apiClient.post<unknown>('/v1/platform/establishments', {
           organization_id: input.organizationId,
           name: input.name,
+          province_id: input.province_id,
+          city_id: input.city_id,
+          commune_id: input.commune_id,
+          quartier_id: input.quartier_id,
+          locality: input.locality,
+          commune_name: input.commune_name,
+          quartier_name: input.quartier_name,
+          address: input.address,
         })
         if (!response || typeof response !== 'object' || !('data' in response)) {
           throw new Error('La réponse reçue après la création de l’établissement est invalide.')
@@ -583,6 +662,10 @@ export const tenancyService = {
           timezone: null,
           matriculePrefix: null,
           profile: school.profile ?? null,
+          locality: input.locality,
+          communeName: input.commune_name,
+          quartierName: input.quartier_name,
+          address: input.address,
           createdAt: school.createdAt,
         }
       },
@@ -671,10 +754,20 @@ export const tenancyService = {
       },
     ),
 
-  createSchool: (input: Pick<School, 'organizationId' | 'name'>) =>
+  createSchool: (input: Pick<School, 'organizationId' | 'name'> & EstablishmentLocationInput) =>
     run(
       async () => {
-        const response = await apiClient.post<ApiEstablishmentResponse>(`/v1/organizations/${input.organizationId}/establishments`, { name: input.name })
+        const response = await apiClient.post<ApiEstablishmentResponse>(`/v1/organizations/${input.organizationId}/establishments`, {
+          name: input.name,
+          province_id: input.province_id,
+          city_id: input.city_id,
+          commune_id: input.commune_id,
+          quartier_id: input.quartier_id,
+          locality: input.locality,
+          commune_name: input.commune_name,
+          quartier_name: input.quartier_name,
+          address: input.address,
+        })
         return mapApiEstablishmentToSchool(response.data)
       },
       () => {
@@ -686,9 +779,17 @@ export const tenancyService = {
           shortName: input.name,
           code: `ETB-${demoId('code').slice(-6).toUpperCase()}`,
           kind: 'autre',
-          city: '',
-          commune: '',
-          address: '',
+          city: input.locality ?? '',
+          commune: input.commune_name ?? '',
+          address: input.address ?? '',
+          provinceId: input.province_id ?? undefined,
+          cityId: input.city_id ?? undefined,
+          communeId: input.commune_id ?? undefined,
+          quartierId: input.quartier_id ?? undefined,
+          quartier: input.quartier_name ?? '',
+          locality: input.locality ?? '',
+          communeName: input.commune_name ?? '',
+          quartierName: input.quartier_name ?? '',
           phone: '',
           directorName: '',
           status: 'active',
@@ -706,6 +807,44 @@ export const tenancyService = {
         audit('Administrateur', 'Établissement créé', school.name, db.organizations.find((o) => o.id === school.organizationId)?.name ?? '')
         return school
       },
+    ),
+
+  updateOrganizationEstablishment: (input: { organizationId: string; establishmentId: string; name: string } & EstablishmentLocationInput) =>
+    run(
+      async () => {
+        const response = await apiClient.patch<ApiEstablishmentResponse>(`/v1/organizations/${input.organizationId}/establishments/${input.establishmentId}`, {
+          name: input.name,
+          province_id: input.province_id,
+          city_id: input.city_id,
+          commune_id: input.commune_id,
+          quartier_id: input.quartier_id,
+          locality: input.locality,
+          commune_name: input.commune_name,
+          quartier_name: input.quartier_name,
+          address: input.address,
+        })
+        return mapApiEstablishmentToSchool(response.data)
+      },
+      () => updateDemoEstablishment(input),
+    ),
+
+  updateEstablishmentDetails: (input: { establishmentId: string; name: string } & EstablishmentLocationInput) =>
+    run(
+      async () => {
+        const response = await apiClient.patch<ApiEstablishmentResponse>(`/v1/establishments/${input.establishmentId}`, {
+          name: input.name,
+          province_id: input.province_id,
+          city_id: input.city_id,
+          commune_id: input.commune_id,
+          quartier_id: input.quartier_id,
+          locality: input.locality,
+          commune_name: input.commune_name,
+          quartier_name: input.quartier_name,
+          address: input.address,
+        })
+        return mapApiEstablishmentToSchool(response.data)
+      },
+      () => updateDemoEstablishment(input),
     ),
 
   setSchoolStatus: (schoolId: string, status: School['status']) =>
@@ -874,16 +1013,19 @@ export const tenancyService = {
         })),
     ),
 
-  inviteEstablishmentUser: (input: { establishmentId: string; name: string; email: string; roleId: string }) =>
+  inviteEstablishmentUser: (input: { establishmentId: string; name: string; email?: string; phone?: string; roleId: string }) =>
     run(
       async () => {
         const response = await apiClient.post<{
           data: ApiPlatformUser
           message: string
           invitation_sent: boolean
+          invitation_logged: boolean
+          manual_code: string | null
         }>(`/v1/establishments/${input.establishmentId}/users/invitations`, {
           name: input.name,
-          email: input.email,
+          email: input.email?.trim() || undefined,
+          phone: input.phone?.trim() || undefined,
           role_id: input.roleId,
         })
 
@@ -891,6 +1033,8 @@ export const tenancyService = {
           user: mapApiPlatformUser(response.data),
           message: response.message,
           invitationSent: response.invitation_sent,
+          invitationLogged: response.invitation_logged,
+          manualCode: response.manual_code,
           created: response.data.created ?? false,
         }
       },
@@ -898,36 +1042,75 @@ export const tenancyService = {
         const db = demoDb()
         const role = DEMO_ROLES.find((item) => item.id === input.roleId && item.scope === 'school')
         if (!role) throw new Error('Choisissez un rôle de cet établissement.')
-        const existing = db.users.find((user) => user.email.toLowerCase() === input.email.toLowerCase())
+        const existing = db.users.find((user) => Boolean(input.email && user.email?.toLowerCase() === input.email.toLowerCase()) || Boolean(input.phone && user.phone === input.phone))
         if (existing?.memberships.some((membership) => membership.scope === 'school' && membership.scopeId === input.establishmentId && membership.roleId === role.id)) {
           throw new Error('Cet utilisateur possède déjà ce rôle dans cet établissement.')
         }
         if (existing) {
           existing.memberships.push({ scope: 'school', scopeId: input.establishmentId, roleId: role.id })
-          return { user: existing, message: 'Rôle attribué au compte existant.', invitationSent: false, created: false }
+          return {
+            user: {
+              ...existing,
+              contextLabel: demoDb().schools.find((school) => school.id === input.establishmentId)?.name ?? '',
+              roleLabel: role.label,
+            },
+            message: 'Rôle attribué au compte existant.', invitationSent: false, invitationLogged: false, manualCode: null, created: false,
+          }
         }
         const user: User = {
           id: demoId('u'),
           name: input.name,
-          email: input.email,
+          email: input.email?.trim() || null,
+          phone: input.phone?.trim() || undefined,
           status: 'actif',
           memberships: [{ scope: 'school', scopeId: input.establishmentId, roleId: role.id }],
         }
         db.users.push(user)
-        return { user, message: 'Invitation envoyée.', invitationSent: true, created: true }
+        return {
+          user: {
+            ...user,
+            contextLabel: db.schools.find((school) => school.id === input.establishmentId)?.name ?? '',
+            roleLabel: role.label,
+          },
+          message: 'Invitation simulée en mode démonstration.', invitationSent: true, invitationLogged: false, manualCode: null, created: true,
+        }
       },
     ),
 
-  inviteUser: (input: { organizationId: string; name: string; email: string; roleId: string; scope: 'organization' | 'school'; scopeId: string }) =>
+  resendEstablishmentInvitation: (input: { establishmentId: string; userId: string }) =>
+    run(
+      async () => {
+        const response = await apiClient.post<{
+          invitation_sent: boolean
+          invitation_logged: boolean
+          invitation_pending: boolean
+          manual_code: string | null
+          message: string
+        }>(`/v1/establishments/${input.establishmentId}/users/${input.userId}/invitations/resend`)
+        return {
+          invitationSent: response.invitation_sent,
+          invitationLogged: response.invitation_logged,
+          manualCode: response.manual_code,
+          invitationPending: response.invitation_pending,
+          message: response.message,
+        }
+      },
+      () => ({ invitationSent: false, invitationLogged: false, invitationPending: false, manualCode: null, message: 'Le mode démonstration ne génère pas de lien réel.' }),
+    ),
+
+  inviteUser: (input: { organizationId: string; name: string; email?: string; phone?: string; roleId: string; scope: 'organization' | 'school'; scopeId: string }) =>
     run(
       async () => {
         const response = await apiClient.post<{
           data: ApiPlatformUser
           message: string
           invitation_sent: boolean
+          invitation_logged: boolean
+          manual_code: string | null
         }>(`/v1/organizations/${input.organizationId}/users/invitations`, {
           name: input.name,
-          email: input.email,
+          email: input.email?.trim() || undefined,
+          phone: input.phone?.trim() || undefined,
           role_id: input.roleId,
           scope: input.scope === 'school' ? 'establishment' : 'organization',
           scope_id: input.scopeId,
@@ -937,12 +1120,14 @@ export const tenancyService = {
           user: mapApiPlatformUser(response.data),
           message: response.message,
           invitationSent: response.invitation_sent,
+          invitationLogged: response.invitation_logged,
+          manualCode: response.manual_code,
           created: response.data.created ?? false,
         }
       },
       () => {
         const db = demoDb()
-        const existingUser = db.users.find((u) => u.email.toLowerCase() === input.email.toLowerCase())
+        const existingUser = db.users.find((user) => Boolean(input.email && user.email?.toLowerCase() === input.email.toLowerCase()) || Boolean(input.phone && user.phone === input.phone))
         const role = DEMO_ROLES.find((item) => item.id === input.roleId && item.scope === input.scope)
         if (!role) throw new Error('Choisissez un rôle correspondant au contexte.')
         if (input.scope === 'school' && !db.schools.some((school) => school.id === input.scopeId && school.organizationId === input.organizationId)) throw new Error('Établissement introuvable dans cette organisation.')
@@ -952,13 +1137,46 @@ export const tenancyService = {
         }
         if (existingUser) {
           existingUser.memberships.push({ scope: input.scope, scopeId: input.scopeId, roleId: role.id })
-          audit('Responsable d’organisation', 'Rôle attribué', `${role.label} — ${input.email}`, input.organizationId)
-          return { user: existingUser, message: 'Rôle attribué au compte existant.', invitationSent: false, created: false }
+          audit('Responsable d’organisation', 'Rôle attribué', `${role.label} — ${input.email ?? input.phone}`, input.organizationId)
+          const contextLabel = input.scope === 'school'
+            ? db.schools.find((school) => school.id === input.scopeId)?.name ?? ''
+            : db.organizations.find((organization) => organization.id === input.scopeId)?.name ?? ''
+          return {
+            user: { ...existingUser, contextLabel, roleLabel: role.label },
+            message: 'Rôle attribué au compte existant.', invitationSent: false, invitationLogged: false, manualCode: null, created: false,
+          }
         }
-        const user: User = { id: demoId('u'), name: input.name, email: input.email, memberships: [{ scope: input.scope, scopeId: input.scopeId, roleId: input.roleId }], status: 'actif' }
+        const user: User = { id: demoId('u'), name: input.name, email: input.email?.trim() || null, phone: input.phone?.trim(), memberships: [{ scope: input.scope, scopeId: input.scopeId, roleId: input.roleId }], status: 'actif' }
         db.users.push(user)
         audit('Propriétaire', 'Responsable désigné', `${input.name} (${DEMO_ROLES.find((r) => r.id === input.roleId)?.label})`, db.schools.find((s) => s.id === input.scopeId)?.name ?? db.organizations.find((o) => o.id === input.scopeId)?.name ?? '')
-        return { user, message: 'Invitation envoyée.', invitationSent: true, created: true }
+        const contextLabel = input.scope === 'school'
+          ? db.schools.find((school) => school.id === input.scopeId)?.name ?? ''
+          : db.organizations.find((organization) => organization.id === input.scopeId)?.name ?? ''
+        return {
+          user: { ...user, contextLabel, roleLabel: role.label },
+          message: 'Invitation simulée en mode démonstration.', invitationSent: true, invitationLogged: false, manualCode: null, created: true,
+        }
       },
+    ),
+
+  resendOrganizationInvitation: (input: { organizationId: string; userId: string }) =>
+    run(
+      async () => {
+        const response = await apiClient.post<{
+          invitation_sent: boolean
+          invitation_logged: boolean
+          invitation_pending: boolean
+          manual_code: string | null
+          message: string
+        }>(`/v1/organizations/${input.organizationId}/users/${input.userId}/invitations/resend`)
+        return {
+          invitationSent: response.invitation_sent,
+          invitationLogged: response.invitation_logged,
+          manualCode: response.manual_code,
+          invitationPending: response.invitation_pending,
+          message: response.message,
+        }
+      },
+      () => ({ invitationSent: false, invitationLogged: false, invitationPending: false, manualCode: null, message: 'Le mode démonstration ne génère pas de lien réel.' }),
     ),
 }

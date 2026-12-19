@@ -25,6 +25,11 @@ class SchoolYear extends Model
         return $this->hasMany(AcademicStructureNode::class);
     }
 
+    public function academicPeriods(): HasMany
+    {
+        return $this->hasMany(AcademicPeriod::class);
+    }
+
     public function classrooms(): HasMany
     {
         return $this->hasMany(Classroom::class);

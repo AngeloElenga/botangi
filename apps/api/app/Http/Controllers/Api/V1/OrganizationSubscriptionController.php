@@ -10,6 +10,7 @@ use App\Models\PlatformExchangeRate;
 use App\Models\SubscriptionPayment;
 use App\Models\SubscriptionPlan;
 use App\Models\User;
+use App\Payments\SubscriptionPaymentGateway;
 use App\Services\CinetPayService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -87,7 +88,7 @@ class OrganizationSubscriptionController extends Controller
         return response()->json(['data' => $this->subscriptionPayload($subscription)], Response::HTTP_CREATED);
     }
 
-    public function checkout(Request $request, Establishment $establishment, CinetPayService $cinetPay): JsonResponse
+    public function checkout(Request $request, Establishment $establishment, SubscriptionPaymentGateway $gateway): JsonResponse
     {
         $validated = $request->validate([
             'currency' => ['required', Rule::in(['USD', 'CDF'])],
@@ -114,13 +115,15 @@ class OrganizationSubscriptionController extends Controller
         );
         $providerAmount = (int) round((float) $settledAmount, 0, PHP_ROUND_HALF_UP);
 
-        if ($providerAmount < 100 || $providerAmount > 2500000) {
+        $minimumProviderAmount = $gateway->name() === 'cinetpay' ? 100 : 1;
+
+        if ($providerAmount < $minimumProviderAmount || $providerAmount > 2500000) {
             throw ValidationException::withMessages([
                 'currency' => ['Le montant calculé doit être compris entre 100 et 2 500 000 dans la devise choisie pour CinetPay.'],
             ]);
         }
 
-        $payment = DB::transaction(function () use ($providerAmount, $rate, $rateDate, $subscription, $validated): SubscriptionPayment {
+        $payment = DB::transaction(function () use ($gateway, $providerAmount, $rate, $rateDate, $subscription, $validated): SubscriptionPayment {
             $lockedSubscription = EstablishmentSubscription::query()->lockForUpdate()->findOrFail($subscription->getKey());
             $existingPayment = $lockedSubscription->payments()
                 ->where('status', 'pending')
@@ -129,7 +132,7 @@ class OrganizationSubscriptionController extends Controller
                 ->first();
 
             if ($existingPayment !== null) {
-                if ($existingPayment->checkout_url !== null) {
+                if ($existingPayment->provider === 'fake' || $existingPayment->checkout_url !== null) {
                     return $existingPayment;
                 }
 
@@ -139,6 +142,7 @@ class OrganizationSubscriptionController extends Controller
             }
 
             return $lockedSubscription->payments()->create([
+                'provider' => $gateway->name(),
                 'merchant_transaction_id' => 'BOT'.now()->format('ymdHis').Str::upper(Str::random(8)),
                 'status' => 'pending',
                 'amount_original' => $lockedSubscription->plan->amount,
@@ -154,12 +158,12 @@ class OrganizationSubscriptionController extends Controller
             ]);
         });
 
-        if ($payment->checkout_url !== null) {
-            return response()->json(['data' => $this->paymentPayload($payment)]);
+        if ($payment->checkout_url !== null || ($payment->provider === 'fake' && ! $payment->wasRecentlyCreated)) {
+            return response()->json(['data' => $this->paymentPayload($payment)], $payment->wasRecentlyCreated ? Response::HTTP_CREATED : Response::HTTP_OK);
         }
 
         try {
-            $providerResponse = $cinetPay->initialize($payment, $user, $validated['phone_number']);
+            $providerResponse = $gateway->start($payment, $user, $validated['phone_number']);
         } catch (Throwable $exception) {
             $payment->update(['status' => 'failed']);
 
@@ -170,9 +174,9 @@ class OrganizationSubscriptionController extends Controller
             ], Response::HTTP_SERVICE_UNAVAILABLE);
         }
 
-        $notifyToken = $providerResponse['notify_token'] ?? null;
+        $notifyToken = $providerResponse['notify_token'];
 
-        if (! is_string($notifyToken) || $notifyToken === '') {
+        if ($gateway->name() === 'cinetpay' && (! is_string($notifyToken) || $notifyToken === '')) {
             $payment->update(['status' => 'failed']);
 
             return response()->json([
@@ -181,31 +185,14 @@ class OrganizationSubscriptionController extends Controller
         }
 
         $payment->update([
-            'provider_transaction_id' => $providerResponse['transaction_id'] ?? null,
-            'provider_payment_token' => $providerResponse['payment_token'] ?? null,
-            'notify_token_hash' => hash('sha256', $notifyToken),
+            'provider_transaction_id' => $providerResponse['transaction_id'],
+            'provider_payment_token' => $providerResponse['payment_token'],
+            'notify_token_hash' => is_string($notifyToken) ? hash('sha256', $notifyToken) : null,
             'checkout_url' => $providerResponse['payment_url'],
-            'provider_metadata' => [
-                'code' => $providerResponse['code'] ?? null,
-                'status' => $providerResponse['status'] ?? null,
-            ],
+            'provider_metadata' => $providerResponse['metadata'],
         ]);
 
-        return response()->json([
-            'data' => [
-                'id' => (string) $payment->getKey(),
-                'merchant_transaction_id' => $payment->merchant_transaction_id,
-                'status' => $payment->status,
-                'amount_original' => $payment->amount_original,
-                'currency_original' => $payment->currency_original,
-                'amount_settled' => $payment->amount_settled,
-                'currency_settled' => $payment->currency_settled,
-                'exchange_rate' => $payment->exchange_rate,
-                'exchange_rate_date' => $payment->exchange_rate_date?->toDateString(),
-                'exchange_rate_scope' => $payment->exchange_rate_scope,
-                'checkout_url' => $payment->checkout_url,
-            ],
-        ], Response::HTTP_CREATED);
+        return response()->json(['data' => $this->paymentPayload($payment->refresh())], Response::HTTP_CREATED);
     }
 
     public function paymentStatus(
@@ -215,7 +202,7 @@ class OrganizationSubscriptionController extends Controller
     ): JsonResponse {
         abort_unless((int) $payment->subscription()->value('establishment_id') === (int) $establishment->getKey(), Response::HTTP_NOT_FOUND);
 
-        if ($payment->status !== 'succeeded') {
+        if ($payment->provider === 'cinetpay' && $payment->status !== 'succeeded') {
             try {
                 $this->syncPaymentStatus($payment, $cinetPay->status($payment->merchant_transaction_id));
             } catch (Throwable $exception) {
@@ -232,6 +219,30 @@ class OrganizationSubscriptionController extends Controller
         return response()->json(['data' => $this->paymentPayload($payment)]);
     }
 
+    public function simulatePayment(Request $request, Establishment $establishment, SubscriptionPayment $payment): JsonResponse
+    {
+        abort_unless(app()->environment('local', 'testing'), Response::HTTP_NOT_FOUND);
+        abort_unless($payment->provider === 'fake', Response::HTTP_NOT_FOUND);
+        abort_unless((int) $payment->subscription()->value('establishment_id') === (int) $establishment->getKey(), Response::HTTP_NOT_FOUND);
+
+        $validated = $request->validate([
+            'outcome' => ['required', Rule::in(['succeeded', 'failed'])],
+        ]);
+        $succeeded = $validated['outcome'] === 'succeeded';
+
+        $this->syncPaymentStatus($payment, [
+            'merchant_transaction_id' => $payment->merchant_transaction_id,
+            'status' => $succeeded ? 'SUCCESS' : 'FAILED',
+            'code' => $succeeded ? 100 : 2003,
+            'transaction_id' => $payment->provider_transaction_id,
+            'amount' => $payment->provider_amount,
+            'currency' => $payment->provider_currency,
+            'simulated' => true,
+        ]);
+
+        return response()->json(['data' => $this->paymentPayload($payment->refresh())]);
+    }
+
     public function webhook(Request $request, CinetPayService $cinetPay): JsonResponse
     {
         $validated = $request->validate([
@@ -241,6 +252,8 @@ class OrganizationSubscriptionController extends Controller
         $payment = SubscriptionPayment::query()
             ->where('merchant_transaction_id', $validated['merchant_transaction_id'])
             ->firstOrFail();
+
+        abort_unless($payment->provider === 'cinetpay', Response::HTTP_NOT_FOUND);
 
         if ($payment->notify_token_hash === null
             || ! hash_equals($payment->notify_token_hash, hash('sha256', $validated['notify_token']))) {
@@ -397,7 +410,10 @@ class OrganizationSubscriptionController extends Controller
                 ->take(5)
                 ->map(fn (SubscriptionPayment $payment): array => [
                     'id' => (string) $payment->getKey(),
+                    'provider' => $payment->provider,
                     'status' => $payment->status,
+                    'amount_settled' => $payment->amount_settled,
+                    'currency_settled' => $payment->currency_settled,
                     'created_at' => $payment->created_at?->toISOString(),
                 ])
                 ->values()
@@ -410,6 +426,7 @@ class OrganizationSubscriptionController extends Controller
     {
         return [
             'id' => (string) $payment->getKey(),
+            'provider' => $payment->provider,
             'merchant_transaction_id' => $payment->merchant_transaction_id,
             'status' => $payment->status,
             'amount_original' => $payment->amount_original,

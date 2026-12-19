@@ -6,6 +6,15 @@ return [
         'url' => env('FRONTEND_URL', 'http://localhost:3000'),
     ],
 
+    'payment' => [
+        'driver' => env('PAYMENT_GATEWAY', 'fake'),
+    ],
+
+    'sms' => [
+        'driver' => env('SMS_DRIVER', 'fake'),
+        'daily_cap' => (int) env('SMS_DAILY_CAP', 500),
+    ],
+
     'cinetpay' => [
         'api_url' => env('CINETPAY_API_URL', 'https://api.cinetpay.net'),
         'api_key' => env('CINETPAY_API_KEY'),

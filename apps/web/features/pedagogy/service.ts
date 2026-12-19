@@ -3,6 +3,74 @@ import { run } from '@/lib/api/run'
 import { demoDb, demoId, nowIso } from '@/lib/demo/db'
 import type { Evaluation, EvaluationType, Period, SchoolYear, Subject } from '@/types/domain'
 
+interface ApiAcademicCourse {
+  id: string
+  school_year_id: string
+  academic_structure_node_id: string
+  structure_label: string
+  code: string
+  label: string
+  activity_type: string | null
+  is_active: boolean
+}
+
+interface ApiAcademicCourseCollection {
+  data: ApiAcademicCourse[]
+}
+
+interface ApiAcademicCourseResponse {
+  data: ApiAcademicCourse
+}
+
+interface ApiAcademicPeriod {
+  id: string
+  school_year_id: string
+  label: string
+  position: number
+  is_open: boolean
+}
+
+interface ApiAcademicPeriodCollection {
+  data: ApiAcademicPeriod[]
+}
+
+interface ApiAcademicPeriodResponse {
+  data: ApiAcademicPeriod
+}
+
+export interface AcademicCourseInput {
+  schoolYearId: string
+  academicStructureNodeId: string
+  code: string
+  label: string
+  activityType: string
+}
+
+function mapApiAcademicCourse(course: ApiAcademicCourse, schoolId: string): Subject {
+  return {
+    id: course.id,
+    schoolId,
+    schoolYearId: course.school_year_id,
+    academicStructureNodeId: course.academic_structure_node_id,
+    structureLabel: course.structure_label,
+    code: course.code,
+    name: course.label,
+    activityType: course.activity_type,
+    isActive: course.is_active,
+  }
+}
+
+function mapApiAcademicPeriod(period: ApiAcademicPeriod, schoolId: string): Period {
+  return {
+    id: period.id,
+    schoolId,
+    yearId: period.school_year_id,
+    label: period.label,
+    order: period.position,
+    status: period.is_open ? 'ouverte' : 'cloturee',
+  }
+}
+
 export interface EvaluationRow extends Evaluation {
   className: string
   subjectName: string
@@ -48,8 +116,126 @@ function pct(score: number, max: number) {
  */
 export const pedagogyService = {
   years: (schoolId: string) => run(() => apiClient.get<SchoolYear[]>(`/schools/${schoolId}/years`), () => demoDb().years.filter((y) => y.schoolId === schoolId)),
-  periods: (schoolId: string) => run(() => apiClient.get<Period[]>(`/schools/${schoolId}/periods`), () => demoDb().periods.filter((p) => p.schoolId === schoolId).sort((a, b) => a.order - b.order)),
+  periods: (schoolId: string, schoolYearId?: string) => run(
+    async () => {
+      const response = await apiClient.get<ApiAcademicPeriodCollection>(`/v1/establishments/${schoolId}/academic-periods`, {
+        query: { school_year_id: schoolYearId },
+      })
+      if (!Array.isArray(response?.data)) throw new Error('Les périodes scolaires reçues sont invalides.')
+      return response.data.map((period) => mapApiAcademicPeriod(period, schoolId))
+    },
+    () => demoDb().periods
+      .filter((period) => period.schoolId === schoolId && (!schoolYearId || period.yearId === schoolYearId))
+      .sort((left, right) => left.order - right.order),
+  ),
+  createAcademicPeriod: (schoolId: string, schoolYearId: string, input: { label: string; position: number }) => run(
+    async () => {
+      const response = await apiClient.post<ApiAcademicPeriodResponse>(`/v1/establishments/${schoolId}/academic-periods`, {
+        school_year_id: schoolYearId,
+        label: input.label.trim(),
+        position: input.position,
+      })
+      return mapApiAcademicPeriod(response.data, schoolId)
+    },
+    () => {
+      const db = demoDb()
+      if (db.periods.some((period) => period.yearId === schoolYearId && period.label.trim().toLocaleLowerCase() === input.label.trim().toLocaleLowerCase())) {
+        throw new Error('Cette période existe déjà pour cette année scolaire.')
+      }
+      const period: Period = {
+        id: demoId('period'),
+        schoolId,
+        yearId: schoolYearId,
+        label: input.label.trim(),
+        order: input.position,
+        status: 'ouverte',
+      }
+      db.periods.push(period)
+      return period
+    },
+  ),
+  setAcademicPeriodOpen: (schoolId: string, periodId: string, isOpen: boolean) => run(
+    async () => {
+      const response = await apiClient.patch<ApiAcademicPeriodResponse>(`/v1/establishments/${schoolId}/academic-periods/${periodId}`, { is_open: isOpen })
+      return mapApiAcademicPeriod(response.data, schoolId)
+    },
+    () => {
+      const period = demoDb().periods.find((item) => item.id === periodId && item.schoolId === schoolId)
+      if (!period) throw new Error('Période introuvable dans cet établissement.')
+      period.status = isOpen ? 'ouverte' : 'cloturee'
+      return period
+    },
+  ),
   subjects: (schoolId: string) => run(() => apiClient.get<Subject[]>(`/schools/${schoolId}/subjects`), () => demoDb().subjects.filter((s) => s.schoolId === schoolId)),
+  academicCourses: (schoolId: string, schoolYearId?: string) => run(
+    async () => {
+      const response = await apiClient.get<ApiAcademicCourseCollection>(`/v1/establishments/${schoolId}/academic-courses`, {
+        query: { school_year_id: schoolYearId },
+      })
+      return response.data.map((course) => mapApiAcademicCourse(course, schoolId))
+    },
+    () => demoDb().subjects.filter((subject) => subject.schoolId === schoolId && (!schoolYearId || !subject.schoolYearId || subject.schoolYearId === schoolYearId)),
+  ),
+  createAcademicCourse: (schoolId: string, input: AcademicCourseInput) => run(
+    async () => {
+      const response = await apiClient.post<ApiAcademicCourseResponse>(`/v1/establishments/${schoolId}/academic-courses`, {
+        school_year_id: input.schoolYearId,
+        academic_structure_node_id: input.academicStructureNodeId,
+        code: input.code.trim(),
+        label: input.label.trim(),
+        activity_type: input.activityType.trim() || null,
+      })
+      return mapApiAcademicCourse(response.data, schoolId)
+    },
+    () => {
+      const db = demoDb()
+      if (db.subjects.some((subject) => subject.academicStructureNodeId === input.academicStructureNodeId && subject.code.toLowerCase() === input.code.trim().toLowerCase())) {
+        throw new Error('Ce code est déjà utilisé pour ce niveau et cette année scolaire.')
+      }
+      const subject: Subject = {
+        id: demoId('course'),
+        schoolId,
+        schoolYearId: input.schoolYearId,
+        academicStructureNodeId: input.academicStructureNodeId,
+        code: input.code.trim().toUpperCase(),
+        name: input.label.trim(),
+        activityType: input.activityType.trim() || null,
+        isActive: true,
+      }
+      db.subjects.push(subject)
+      return subject
+    },
+  ),
+  updateAcademicCourse: (schoolId: string, courseId: string, input: Pick<AcademicCourseInput, 'code' | 'label' | 'activityType'>) => run(
+    async () => {
+      const response = await apiClient.patch<ApiAcademicCourseResponse>(`/v1/establishments/${schoolId}/academic-courses/${courseId}`, {
+        code: input.code.trim(),
+        label: input.label.trim(),
+        activity_type: input.activityType.trim() || null,
+      })
+      return mapApiAcademicCourse(response.data, schoolId)
+    },
+    () => {
+      const subject = demoDb().subjects.find((item) => item.id === courseId && item.schoolId === schoolId)
+      if (!subject) throw new Error('Cours introuvable dans cet établissement.')
+      subject.code = input.code.trim().toUpperCase()
+      subject.name = input.label.trim()
+      subject.activityType = input.activityType.trim() || null
+      return subject
+    },
+  ),
+  setAcademicCourseActive: (schoolId: string, courseId: string, isActive: boolean) => run(
+    async () => {
+      const response = await apiClient.patch<ApiAcademicCourseResponse>(`/v1/establishments/${schoolId}/academic-courses/${courseId}`, { is_active: isActive })
+      return mapApiAcademicCourse(response.data, schoolId)
+    },
+    () => {
+      const subject = demoDb().subjects.find((item) => item.id === courseId && item.schoolId === schoolId)
+      if (!subject) throw new Error('Cours introuvable dans cet établissement.')
+      subject.isActive = isActive
+      return subject
+    },
+  ),
   evaluationTypes: (schoolId: string) => run(() => apiClient.get<EvaluationType[]>(`/schools/${schoolId}/evaluation-types`), () => demoDb().evaluationTypes.filter((t) => t.schoolId === schoolId)),
 
   evaluations: (schoolId: string) =>

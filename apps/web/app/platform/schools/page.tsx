@@ -13,6 +13,8 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { tenancyService, type EstablishmentSummary } from '@/features/tenancy/service'
+import { EstablishmentLocationFields } from '@/components/common/establishment-location-fields'
+import { emptyEstablishmentLocationDraft, toEstablishmentLocationInput, type EstablishmentLocationDraft } from '@/features/geography/service'
 import { useAction } from '@/lib/hooks/use-school'
 import { formatDate } from '@/lib/utils/format'
 import type { EstablishmentProfileOption, EstablishmentProfileOptionField } from '@/types/domain'
@@ -25,6 +27,7 @@ export default function PlatformSchoolsPage() {
   const columns: Column<EstablishmentSummary>[] = [
     { id: 'name', header: 'Établissement', value: (establishment) => establishment.name, sortable: true, className: 'w-[24%] whitespace-normal', cell: (establishment) => <div className="flex flex-col break-words"><span className="font-medium">{establishment.name}</span><span className="font-mono text-xs text-muted-foreground">{establishment.code ?? 'Code en attente'}</span></div> },
     { id: 'organization', header: 'Organisation', value: (establishment) => establishment.organizationName, sortable: true, className: 'w-[14%] whitespace-normal', cell: (establishment) => <span className="break-words">{establishment.organizationName}</span> },
+    { id: 'location', header: 'Localisation', value: (establishment) => [establishment.quartier, establishment.commune, establishment.city, establishment.province].filter(Boolean).join(', '), className: 'w-[18%] whitespace-normal', cell: (establishment) => <span className="break-words">{[establishment.quartier, establishment.commune, establishment.city, establishment.province].filter(Boolean).join(', ') || 'Non renseignée'}</span> },
     { id: 'profile', header: 'Profil', value: (establishment) => establishment.profile?.schoolType ?? '', className: 'w-[25%] whitespace-normal', cell: (establishment) => establishment.profile ? <div className="flex flex-col break-words"><span>{establishment.profile.schoolType}</span><span className="text-xs text-muted-foreground">{establishment.profile.administrativeStatus ?? 'Statut non renseigné'}{establishment.profile.managementNetwork ? ` · ${establishment.profile.managementNetwork}` : ''}</span></div> : <span className="text-muted-foreground">À configurer</span> },
     { id: 'created', header: 'Création', value: (establishment) => establishment.createdAt, className: 'w-[9%] whitespace-normal', cell: (establishment) => <span className="whitespace-nowrap">{formatDate(establishment.createdAt)}</span> },
   ]
@@ -63,6 +66,7 @@ function CreateEstablishmentDialog({ open, onOpenChange }: { open: boolean; onOp
   const { exec, pending } = useAction()
   const [organizationId, setOrganizationId] = useState('')
   const [name, setName] = useState('')
+  const [location, setLocation] = useState<EstablishmentLocationDraft>(emptyEstablishmentLocationDraft)
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
@@ -70,20 +74,21 @@ function CreateEstablishmentDialog({ open, onOpenChange }: { open: boolean; onOp
     if (!organizationId || !trimmedName) return
 
     const created = await exec(
-      () => tenancyService.createEstablishment({ organizationId, name: trimmedName }),
+      () => tenancyService.createEstablishment({ organizationId, name: trimmedName, ...toEstablishmentLocationInput(location) }),
       { success: 'Établissement créé.', revalidate: ['establishments', 'organizations'] },
     )
 
     if (created) {
       setOrganizationId('')
       setName('')
+      setLocation(emptyEstablishmentLocationDraft)
       onOpenChange(false)
     }
   }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         <form onSubmit={submit} className="flex flex-col gap-4">
           <DialogHeader>
             <DialogTitle>Nouvel établissement</DialogTitle>
@@ -115,6 +120,7 @@ function CreateEstablishmentDialog({ open, onOpenChange }: { open: boolean; onOp
               onChange={(event) => setName(event.target.value)}
             />
           </div>
+          <EstablishmentLocationFields value={location} onChange={setLocation} />
           <DialogFooter>
             <Button type="button" variant="outline" disabled={pending} onClick={() => onOpenChange(false)}>Annuler</Button>
             <Button type="submit" disabled={pending || !organizationId || !name.trim()}>Créer</Button>

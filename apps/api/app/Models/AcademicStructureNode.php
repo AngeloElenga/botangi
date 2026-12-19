@@ -37,6 +37,11 @@ class AcademicStructureNode extends Model
         return $this->hasMany(Classroom::class);
     }
 
+    public function academicCourses(): HasMany
+    {
+        return $this->hasMany(AcademicCourse::class);
+    }
+
     protected function casts(): array
     {
         return [

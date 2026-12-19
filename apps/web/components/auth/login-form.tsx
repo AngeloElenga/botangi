@@ -22,7 +22,7 @@ export function LoginForm() {
   const { login, status, defaultHref } = useAuth()
   const router = useRouter()
   const params = useSearchParams()
-  const [email, setEmail] = useState('')
+  const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
   const [show, setShow] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -30,6 +30,7 @@ export function LoginForm() {
   const pendingRef = useRef(false)
   const passwordReset = params.get('passwordReset') === 'success'
   const emailVerified = params.get('verified') === 'success'
+  const invitationAccepted = params.get('invitation') === 'success'
 
   useEffect(() => {
     if (status === 'authenticated') router.replace(params.get('next') || defaultHref)
@@ -39,14 +40,14 @@ export function LoginForm() {
     e.preventDefault()
     if (pendingRef.current) return
     setError(null)
-    if (!email.trim() || !password) {
-      setError('Renseignez votre e-mail et votre mot de passe.')
+    if (!identifier.trim() || !password) {
+      setError('Renseignez votre e-mail ou téléphone et votre mot de passe.')
       return
     }
     pendingRef.current = true
     setPending(true)
     try {
-      const session = await login(email, password)
+      const session = await login(identifier, password)
       const next = params.get('next')
       router.replace(next && next.startsWith('/') ? next : homeFor(session.user.memberships, session.schools.length))
     } catch (err) {
@@ -69,10 +70,15 @@ export function LoginForm() {
           Adresse confirmée. Vous pouvez vous connecter; votre période d’essai a démarré.
         </p>
       )}
+      {invitationAccepted && (
+        <p role="status" className="rounded-md border border-success/30 bg-success/10 px-3 py-2 text-sm text-success">
+          Invitation confirmée. Vous pouvez vous connecter avec votre téléphone et votre nouveau mot de passe.
+        </p>
+      )}
       <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
         <div className="flex flex-col gap-2">
-          <Label htmlFor="email">Adresse e-mail</Label>
-          <Input id="email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="nom@exemple.cd" aria-invalid={!!error} />
+          <Label htmlFor="email">E-mail ou téléphone</Label>
+          <Input id="email" type="text" inputMode="email" autoComplete="username" value={identifier} onChange={(e) => setIdentifier(e.target.value)} placeholder="nom@exemple.cd ou +243…" aria-invalid={!!error} />
         </div>
         <div className="flex flex-col gap-2">
           <div className="flex items-center justify-between">
@@ -93,7 +99,7 @@ export function LoginForm() {
         </Button>
       </form>
 
-      {IS_DEMO && <DemoAccounts disabled={pending} onPick={(mail) => { setEmail(mail); setPassword(authService.demoPassword); setError(null) }} />}
+      {IS_DEMO && <DemoAccounts disabled={pending} onPick={(mail) => { setIdentifier(mail); setPassword(authService.demoPassword); setError(null) }} />}
     </div>
   )
 }

@@ -65,6 +65,86 @@ class OrganizationEstablishmentControllerTest extends TestCase
         $this->assertTrue(EstablishmentSubscription::query()->firstOrFail()->trial_ends_at->isFuture());
     }
 
+    public function test_le_gestionnaire_modifie_les_informations_sans_changer_le_code_botangi(): void
+    {
+        $organization = Organization::factory()->create();
+        $establishment = $organization->establishments()->create(['name' => 'École avant']);
+        $code = $establishment->code;
+        $this->connecterGestionnaire($organization);
+
+        $this->patchJson("/api/v1/organizations/{$organization->id}/establishments/{$establishment->id}", [
+            'name' => 'École après',
+            'address' => 'Avenue de la Paix, 12',
+        ])
+            ->assertOk()
+            ->assertJsonPath('data.name', 'École après')
+            ->assertJsonPath('data.code', $code)
+            ->assertJsonPath('data.address', 'Avenue de la Paix, 12');
+
+        $this->assertDatabaseHas('establishments', [
+            'id' => $establishment->id,
+            'name' => 'École après',
+            'code' => $code,
+            'address' => 'Avenue de la Paix, 12',
+        ]);
+    }
+
+    public function test_le_gestionnaire_ne_peut_pas_modifier_un_etablissement_d_une_autre_organisation(): void
+    {
+        $organization = Organization::factory()->create();
+        $otherOrganization = Organization::factory()->create();
+        $otherEstablishment = $otherOrganization->establishments()->create(['name' => 'École voisine']);
+        $this->connecterGestionnaire($organization);
+
+        $this->patchJson("/api/v1/organizations/{$organization->id}/establishments/{$otherEstablishment->id}", [
+            'name' => 'Modification interdite',
+        ])->assertNotFound();
+
+        $this->assertDatabaseHas('establishments', [
+            'id' => $otherEstablishment->id,
+            'name' => 'École voisine',
+        ]);
+    }
+
+    public function test_le_gestionnaire_peut_modifier_les_informations_de_son_etablissement_depuis_son_espace(): void
+    {
+        $organization = Organization::factory()->create();
+        $establishment = $organization->establishments()->create(['name' => 'École avant']);
+        $code = $establishment->code;
+        $this->connecterGestionnaire($organization);
+
+        $this->patchJson("/api/v1/establishments/{$establishment->id}", [
+            'name' => 'École renommée',
+        ])
+            ->assertOk()
+            ->assertJsonPath('data.name', 'École renommée')
+            ->assertJsonPath('data.code', $code);
+    }
+
+    public function test_un_administrateur_botangi_ne_peut_pas_modifier_les_informations_dans_l_espace_etablissement(): void
+    {
+        $organization = Organization::factory()->create();
+        $establishment = $organization->establishments()->create(['name' => 'École du client']);
+        $administrator = User::factory()->create(['is_active' => true]);
+        $role = Role::factory()->create(['scope' => Role::SCOPE_PLATFORM]);
+        $role->permissions()->attach(Permission::query()->where('code', 'settings.manage')->firstOrFail());
+        $administrator->platformRoles()->attach($role, [
+            'valid_from' => now()->subMinute(),
+            'valid_until' => null,
+            'revoked_at' => null,
+        ]);
+        $this->actingAs($administrator, 'sanctum');
+
+        $this->patchJson("/api/v1/establishments/{$establishment->id}", [
+            'name' => 'Modification interdite',
+        ])->assertForbidden();
+
+        $this->assertDatabaseHas('establishments', [
+            'id' => $establishment->id,
+            'name' => 'École du client',
+        ]);
+    }
+
     public function test_un_administrateur_botangi_ne_peut_pas_creer_un_etablissement_dans_une_organisation(): void
     {
         $organization = Organization::factory()->create();

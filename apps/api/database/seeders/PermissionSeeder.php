@@ -27,6 +27,16 @@ class PermissionSeeder extends Seeder
                 'description' => 'Créer les dossiers des élèves et valider leur inscription dans l’établissement.',
             ],
             [
+                'code' => 'staff.view',
+                'name' => 'Consulter le personnel',
+                'description' => 'Consulter les dossiers des membres du personnel de l’établissement.',
+            ],
+            [
+                'code' => 'staff.manage',
+                'name' => 'Gérer le personnel',
+                'description' => 'Créer et mettre à jour les dossiers et fonctions du personnel de l’établissement.',
+            ],
+            [
                 'code' => 'guardians.view',
                 'name' => 'Consulter les parents et tuteurs',
                 'description' => 'Consulter les responsables liés aux élèves de l’établissement.',

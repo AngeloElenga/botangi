@@ -15,9 +15,10 @@ interface AuthContextValue {
   setActiveSchoolId: (id: string) => void
   setActiveOrganizationId: (id: string) => void
   can: (permission: string) => boolean
+  refresh: () => Promise<void>
   spaces: Space[]
   defaultHref: string
-  login: (email: string, password: string) => Promise<SessionPayload>
+  login: (identifier: string, password: string) => Promise<SessionPayload>
   logout: () => Promise<void>
 }
 
@@ -107,10 +108,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setOrgId(id)
       },
       can: (permission) => perms.has(permission),
+      refresh: async () => {
+        const payload = await authService.me()
+        hydrate(payload)
+      },
       spaces,
       defaultHref: spaces[0] ? SPACE_HOME[spaces[0]] : '/login',
-      login: async (email, password) => {
-        const payload = await authService.login(email, password)
+      login: async (identifier, password) => {
+        const payload = await authService.login(identifier, password)
         hydrate(payload)
         return payload
       },

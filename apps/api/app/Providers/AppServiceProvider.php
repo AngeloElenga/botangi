@@ -2,6 +2,11 @@
 
 namespace App\Providers;
 
+use App\Payments\CinetPaySubscriptionPaymentGateway;
+use App\Payments\FakeSubscriptionPaymentGateway;
+use App\Payments\SubscriptionPaymentGateway;
+use App\Sms\FakeSmsGateway;
+use App\Sms\SmsGateway;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -16,7 +21,32 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->bind(SmsGateway::class, function (): SmsGateway {
+            $driver = config('services.sms.driver');
+
+            if ($driver === 'fake' && app()->isProduction()) {
+                throw new \RuntimeException('Le SMS simulé est interdit en production. Configurez un fournisseur SMS.');
+            }
+
+            return match ($driver) {
+                'fake' => new FakeSmsGateway,
+                default => throw new \RuntimeException("Fournisseur SMS inconnu : {$driver}"),
+            };
+        });
+
+        $this->app->bind(SubscriptionPaymentGateway::class, function (): SubscriptionPaymentGateway {
+            $driver = config('services.payment.driver');
+
+            if ($driver === 'fake' && app()->isProduction()) {
+                throw new \RuntimeException('Le paiement simulé est interdit en production. Configurez CinetPay.');
+            }
+
+            return match ($driver) {
+                'fake' => new FakeSubscriptionPaymentGateway,
+                'cinetpay' => app(CinetPaySubscriptionPaymentGateway::class),
+                default => throw new \RuntimeException("Passerelle de paiement inconnue : {$driver}"),
+            };
+        });
     }
 
     /**

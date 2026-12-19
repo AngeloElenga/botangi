@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 #[Fillable([
     'establishment_subscription_id',
+    'provider',
     'merchant_transaction_id',
     'provider_transaction_id',
     'provider_payment_token',

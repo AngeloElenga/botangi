@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import useSWR from 'swr'
-import { UserPlus } from 'lucide-react'
+import { MailPlus, UserPlus } from 'lucide-react'
 import { toast } from 'sonner'
 import { PageHeader } from '@/components/layout/page-header'
 import { RequirePermission } from '@/components/layout/app-shell'
@@ -21,6 +21,7 @@ import type { User } from '@/types/domain'
 export default function AdministrationPage() {
   const { schoolId, school } = useSchool()
   const [inviting, setInviting] = useState(false)
+  const { exec, pending: sendingAgain } = useAction()
   const key = school ? ['school-users', schoolId] : null
   const { data, error, isLoading, mutate } = useSWR(key, () => tenancyService.establishmentUsers(schoolId))
   const rows = Array.isArray(data)
@@ -28,15 +29,37 @@ export default function AdministrationPage() {
     : []
   type Row = (typeof rows)[number]
   const columns: Column<Row>[] = [
-    { id: 'name', header: 'Utilisateur', value: (row) => row.name, sortable: true, cell: (row) => <div className="flex flex-col"><span className="font-medium">{row.name}</span><span className="text-xs text-muted-foreground">{row.email}</span></div> },
+    { id: 'name', header: 'Utilisateur', value: (row) => row.name, sortable: true, cell: (row) => <div className="flex flex-col"><span className="font-medium">{row.name}</span><span className="text-xs text-muted-foreground">{row.email ?? row.phone ?? '—'}</span></div> },
     { id: 'role', header: 'Rôle', value: (row) => row.roleLabel, sortable: true, cell: (row) => <StatusBadge tone="primary">{row.roleLabel}</StatusBadge> },
+    { id: 'invitation', header: 'Première connexion', value: (row) => row.invitationPending ? 'En attente' : 'Terminée', cell: (row) => row.invitationPending ? <StatusBadge tone="warning">En attente</StatusBadge> : <StatusBadge tone="success">Terminée</StatusBadge> },
+    { id: 'actions', header: '', cell: (row) => row.invitationPending ? (
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        disabled={sendingAgain}
+        onClick={async () => {
+          const result = await exec(
+            () => tenancyService.resendEstablishmentInvitation({ establishmentId: schoolId, userId: row.id }),
+            { revalidate: ['school-users'] },
+          )
+          if (result) {
+            const message = result.manualCode ? `${result.message} Code à remettre : ${result.manualCode}` : result.message
+            if (!result.invitationSent && !result.invitationLogged && !result.manualCode) toast.error(message)
+            else toast.success(message)
+          }
+        }}
+      >
+        <MailPlus />{sendingAgain ? 'Renvoi…' : 'Renvoyer l’invitation'}
+      </Button>
+    ) : <span className="text-xs text-muted-foreground">—</span> },
   ]
 
   return (
     <RequirePermission permission="settings.manage">
       <PageHeader
         title="Administration de l’établissement"
-        description="Consultez les comptes affectés à cet établissement et invitez vos agents."
+        description="Consultez les comptes affectés à cet établissement, suivez leur première connexion et renvoyez leur invitation."
         actions={<Button onClick={() => setInviting(true)}><UserPlus />Inviter un agent</Button>}
       />
       <DataTable data={data === undefined ? undefined : rows} isLoading={isLoading} error={error} onRetry={mutate} columns={columns} getRowId={(row) => row.id} exportName="utilisateurs-etablissement" />
@@ -58,12 +81,16 @@ function InviteEstablishmentUserDialog({
 }) {
   const roles = useSWR(open ? ['establishment-roles', establishmentId] : null, () => tenancyService.establishmentRoles(establishmentId))
   const { exec, pending } = useAction()
-  const [form, setForm] = useState({ name: '', email: '', roleId: '' })
+  const [form, setForm] = useState({ name: '', email: '', phone: '', roleId: '' })
   const selectedRole = roles.data?.find((role) => role.id === form.roleId)
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
     if (!selectedRole) return
+    if (!form.email.trim() && !form.phone.trim()) {
+      toast.error('Renseignez un e-mail ou un numéro de téléphone.')
+      return
+    }
 
     const result = await exec(
       () => tenancyService.inviteEstablishmentUser({ establishmentId, ...form }),
@@ -71,9 +98,10 @@ function InviteEstablishmentUserDialog({
     )
 
     if (!result) return
-    if (result.created && !result.invitationSent) toast.error(result.message)
-    else toast.success(result.message)
-    setForm({ name: '', email: '', roleId: '' })
+    const message = result.manualCode ? `${result.message} Code à remettre : ${result.manualCode}` : result.message
+    if (result.created && !result.invitationSent && !result.invitationLogged && !result.manualCode) toast.error(message)
+    else toast.success(message)
+    setForm({ name: '', email: '', phone: '', roleId: '' })
     onOpenChange(false)
     await onInvited()
   }
@@ -84,15 +112,19 @@ function InviteEstablishmentUserDialog({
         <form onSubmit={submit} className="flex flex-col gap-4">
           <DialogHeader>
             <DialogTitle>Inviter un agent</DialogTitle>
-            <DialogDescription>Le compte sera limité à cet établissement. Un lien sécurisé sera envoyé aux nouveaux utilisateurs.</DialogDescription>
+            <DialogDescription>Le compte sera limité à cet établissement. Choisissez l’e-mail ou le téléphone de l’agent. Sans e-mail, Botangi envoie un code SMS.</DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-2">
             <Label htmlFor="establishment-user-name">Nom complet</Label>
             <Input id="establishment-user-name" required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} />
           </div>
           <div className="flex flex-col gap-2">
-            <Label htmlFor="establishment-user-email">Adresse e-mail</Label>
-            <Input id="establishment-user-email" type="email" required value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} />
+            <Label htmlFor="establishment-user-email">Adresse e-mail (facultative)</Label>
+            <Input id="establishment-user-email" type="email" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value, phone: '' })} />
+          </div>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="establishment-user-phone">Téléphone (si pas d’e-mail)</Label>
+            <Input id="establishment-user-phone" type="tel" autoComplete="tel" placeholder="+243812345678" value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value, email: '' })} />
           </div>
           <div className="flex flex-col gap-2">
             <Label>Rôle dans cet établissement</Label>

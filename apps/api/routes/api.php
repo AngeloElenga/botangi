@@ -1,7 +1,12 @@
 <?php
 
+use App\Http\Controllers\Api\V1\EstablishmentAcademicCourseController;
+use App\Http\Controllers\Api\V1\EstablishmentAcademicPeriodController;
+use App\Http\Controllers\Api\V1\EstablishmentDetailsController;
+use App\Http\Controllers\Api\V1\EstablishmentStaffController;
 use App\Http\Controllers\Api\V1\EstablishmentStudentController;
 use App\Http\Controllers\Api\V1\EstablishmentUserController;
+use App\Http\Controllers\Api\V1\GeoController;
 use App\Http\Controllers\Api\V1\OrganizationEstablishmentController;
 use App\Http\Controllers\Api\V1\OrganizationSubscriptionController;
 use App\Http\Controllers\Api\V1\OrganizationUserController;
@@ -30,6 +35,13 @@ Route::get('/v1/health', function (): JsonResponse {
 })->name('api.v1.health');
 
 Route::prefix('v1')->name('api.v1.')->group(function (): void {
+    Route::get('/geo/provinces', [GeoController::class, 'provinces'])->name('geo.provinces');
+    Route::get('/geo/cities', [GeoController::class, 'cities'])->name('geo.cities');
+    Route::get('/geo/communes', [GeoController::class, 'communes'])->name('geo.communes');
+    Route::get('/geo/communes/{commune}/quartiers', [GeoController::class, 'quartiers'])
+        ->whereNumber('commune')
+        ->name('geo.quartiers');
+
     Route::get('/subscription-plans', [RegistrationController::class, 'plans'])
         ->name('subscription-plans.index');
 
@@ -52,13 +64,54 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
         ->middleware('throttle:password-reset')
         ->name('auth.reset-password');
 
+    Route::post('/auth/accept-invitation', [SessionController::class, 'acceptInvitation'])
+        ->middleware('throttle:5,1')
+        ->name('auth.invitation.accept');
+
     Route::middleware(['auth:sanctum', EnsureActiveUser::class])->group(function (): void {
         Route::get('/auth/me', [SessionController::class, 'show'])->name('auth.me');
         Route::post('/auth/logout', [SessionController::class, 'destroy'])->name('auth.logout');
 
+        Route::patch('/establishments/{establishment}', [EstablishmentDetailsController::class, 'update'])
+            ->whereNumber('establishment')
+            ->middleware('permission:settings.manage')
+            ->name('establishments.details.update');
+
         Route::prefix('establishments/{establishment}')
             ->name('establishments.')
             ->group(function (): void {
+                Route::get('/staff', [EstablishmentStaffController::class, 'index'])
+                    ->whereNumber('establishment')
+                    ->middleware(['subscription.active', 'permission:staff.view'])
+                    ->name('staff.index');
+
+                Route::post('/staff', [EstablishmentStaffController::class, 'store'])
+                    ->whereNumber('establishment')
+                    ->middleware(['subscription.active', 'permission:staff.manage'])
+                    ->name('staff.store');
+
+                Route::patch('/staff/{staffMember}', [EstablishmentStaffController::class, 'update'])
+                    ->whereNumber('establishment')
+                    ->whereNumber('staffMember')
+                    ->middleware(['subscription.active', 'permission:staff.manage'])
+                    ->name('staff.update');
+
+                Route::get('/staff-functions', [EstablishmentStaffController::class, 'functions'])
+                    ->whereNumber('establishment')
+                    ->middleware(['subscription.active', 'permission:staff.view'])
+                    ->name('staff-functions.index');
+
+                Route::post('/staff-functions', [EstablishmentStaffController::class, 'storeFunction'])
+                    ->whereNumber('establishment')
+                    ->middleware(['subscription.active', 'permission:staff.manage'])
+                    ->name('staff-functions.store');
+
+                Route::patch('/staff-functions/{staffFunction}', [EstablishmentStaffController::class, 'updateFunction'])
+                    ->whereNumber('establishment')
+                    ->whereNumber('staffFunction')
+                    ->middleware(['subscription.active', 'permission:staff.manage'])
+                    ->name('staff-functions.update');
+
                 Route::get('/classes', [ClassroomController::class, 'index'])
                     ->whereNumber('establishment')
                     ->middleware('subscription.active')
@@ -133,10 +186,47 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
                     ->whereNumber('establishment')
                     ->name('users.invitations.store');
 
+                Route::post('/users/{user}/invitations/resend', [EstablishmentUserController::class, 'resendInvitation'])
+                    ->whereNumber('establishment')
+                    ->whereNumber('user')
+                    ->name('users.invitations.resend');
+
                 Route::get('/school-years', [SchoolYearController::class, 'index'])
                     ->whereNumber('establishment')
                     ->middleware('subscription.active')
                     ->name('school-years.index');
+
+                Route::get('/academic-courses', [EstablishmentAcademicCourseController::class, 'index'])
+                    ->whereNumber('establishment')
+                    ->middleware('subscription.active')
+                    ->name('academic-courses.index');
+
+                Route::post('/academic-courses', [EstablishmentAcademicCourseController::class, 'store'])
+                    ->whereNumber('establishment')
+                    ->middleware('subscription.active')
+                    ->name('academic-courses.store');
+
+                Route::patch('/academic-courses/{academicCourse}', [EstablishmentAcademicCourseController::class, 'update'])
+                    ->whereNumber('establishment')
+                    ->whereNumber('academicCourse')
+                    ->middleware('subscription.active')
+                    ->name('academic-courses.update');
+
+                Route::get('/academic-periods', [EstablishmentAcademicPeriodController::class, 'index'])
+                    ->whereNumber('establishment')
+                    ->middleware(['subscription.active', 'permission:students.view'])
+                    ->name('academic-periods.index');
+
+                Route::post('/academic-periods', [EstablishmentAcademicPeriodController::class, 'store'])
+                    ->whereNumber('establishment')
+                    ->middleware(['subscription.active', 'permission:settings.manage'])
+                    ->name('academic-periods.store');
+
+                Route::patch('/academic-periods/{academicPeriod}', [EstablishmentAcademicPeriodController::class, 'update'])
+                    ->whereNumber('establishment')
+                    ->whereNumber('academicPeriod')
+                    ->middleware(['subscription.active', 'permission:settings.manage'])
+                    ->name('academic-periods.update');
 
                 Route::get('/profile-options', [EstablishmentProfileOptionController::class, 'indexForEstablishment'])
                     ->whereNumber('establishment')
@@ -254,6 +344,10 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
             ->group(function (): void {
                 Route::post('/establishments', [OrganizationEstablishmentController::class, 'store'])
                     ->name('establishments.store');
+
+                Route::patch('/establishments/{establishment}', [OrganizationEstablishmentController::class, 'update'])
+                    ->whereNumber('establishment')
+                    ->name('establishments.update');
             });
 
         Route::prefix('organizations/{organization}')
@@ -264,6 +358,9 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
                 Route::get('/user-roles', [OrganizationUserController::class, 'roles'])->name('users.roles');
                 Route::get('/users', [OrganizationUserController::class, 'index'])->name('users.index');
                 Route::post('/users/invitations', [OrganizationUserController::class, 'invite'])->name('users.invitations.store');
+                Route::post('/users/{user}/invitations/resend', [OrganizationUserController::class, 'resendInvitation'])
+                    ->whereNumber('user')
+                    ->name('users.invitations.resend');
             });
 
         Route::prefix('organizations/{organization}')
@@ -299,5 +396,17 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
                     ->whereNumber('payment')
                     ->name('subscription.payments.show');
             });
+
+        if (app()->environment('local', 'testing')) {
+            Route::prefix('establishments/{establishment}')
+                ->name('establishments.')
+                ->whereNumber('establishment')
+                ->middleware('permission:org.billing.manage')
+                ->group(function (): void {
+                    Route::post('/subscription/payments/{payment}/simulate', [OrganizationSubscriptionController::class, 'simulatePayment'])
+                        ->whereNumber('payment')
+                        ->name('subscription.payments.simulate');
+                });
+        }
     });
 });

@@ -9,6 +9,7 @@ use App\Models\Organization;
 use App\Models\Role;
 use App\Models\SubscriptionPlan;
 use App\Models\User;
+use App\Services\EstablishmentLocation;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -42,14 +43,14 @@ class RegistrationController extends Controller
 
     public function store(Request $request): JsonResponse
     {
-        $validated = $request->validate([
+        $validated = $request->validate(array_merge([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email:rfc', 'max:255', 'unique:users,email'],
             'password' => ['required', 'string', Password::min(12), 'confirmed'],
             'organization_name' => ['required', 'string', 'max:255'],
             'establishment_name' => ['required', 'string', 'max:255'],
             'plan_id' => ['nullable', 'integer', 'exists:subscription_plans,id'],
-        ]);
+        ], EstablishmentLocation::rules($request)));
 
         $email = Str::lower(trim($validated['email']));
 
@@ -101,7 +102,7 @@ class RegistrationController extends Controller
                 'organization_id' => $organization->getKey(),
                 'name' => trim($validated['establishment_name']),
                 'matricule_prefix' => $this->matriculePrefix($validated['establishment_name']),
-            ]);
+            ] + EstablishmentLocation::values($validated));
 
             $user->organizationRoles()->attach($organizationManager->getKey(), [
                 'organization_id' => $organization->getKey(),

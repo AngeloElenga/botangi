@@ -1,5 +1,6 @@
 import { apiClient } from '@/lib/api/client'
 import { IS_DEMO } from '@/lib/config/env'
+import type { EstablishmentLocationInput } from '@/features/geography/service'
 
 export interface SubscriptionOffer {
   id: string
@@ -36,7 +37,7 @@ export const registrationService = {
     organization_name: string
     establishment_name: string
     plan_id: string
-  }): Promise<RegistrationResponse> {
+  } & EstablishmentLocationInput): Promise<RegistrationResponse> {
     if (IS_DEMO) {
       throw new Error('Le serveur Laravel n’est pas connecté. Configurez NEXT_PUBLIC_API_URL pour activer l’inscription.')
     }

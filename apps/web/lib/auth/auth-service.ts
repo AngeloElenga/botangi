@@ -26,6 +26,18 @@ interface ApiSessionSchool {
   organization_id: string
   name: string
   matricule_prefix: string | null
+  province_id?: string | null
+  province?: string | null
+  city_id?: string | null
+  city?: string | null
+  commune_id?: string | null
+  commune?: string | null
+  quartier_id?: string | null
+  quartier?: string | null
+  locality?: string | null
+  commune_name?: string | null
+  quartier_name?: string | null
+  address?: string | null
   created_at: string
   profile: { school_type: string; administrative_status: string | null; management_network: EstablishmentManagementNetwork | null } | null
 }
@@ -35,7 +47,8 @@ interface ApiSessionResponse {
     user: {
       id: string
       name: string
-      email: string
+      email: string | null
+      phone?: string | null
       status: 'active' | 'disabled'
       memberships: Array<{
         scope: ApiScope
@@ -71,6 +84,7 @@ function mapApiSession(response: ApiSessionResponse): SessionPayload {
       id: user.id,
       name: user.name,
       email: user.email,
+      phone: user.phone ?? undefined,
       status: user.status === 'active' ? 'actif' : 'desactive',
       memberships: user.memberships.map((membership) => ({
         scope: mapApiScope(membership.scope),
@@ -103,9 +117,18 @@ function mapApiSession(response: ApiSessionResponse): SessionPayload {
       shortName: school.name,
       code: school.code ?? school.matricule_prefix ?? `ETB${school.id}`,
       kind: 'autre',
-      city: '',
-      commune: '',
-      address: '',
+      province: school.province ?? '',
+      provinceId: school.province_id ?? undefined,
+      city: school.city ?? school.locality ?? '',
+      cityId: school.city_id ?? undefined,
+      commune: school.commune ?? school.commune_name ?? '',
+      communeId: school.commune_id ?? undefined,
+      quartier: school.quartier ?? school.quartier_name ?? '',
+      quartierId: school.quartier_id ?? undefined,
+      locality: school.locality ?? '',
+      communeName: school.commune_name ?? '',
+      quartierName: school.quartier_name ?? '',
+      address: school.address ?? '',
       phone: '',
       directorName: '',
       status: 'active',
@@ -161,17 +184,18 @@ export const authService = {
     }
   },
 
-  async login(email: string, password: string): Promise<SessionPayload> {
+  async login(identifier: string, password: string): Promise<SessionPayload> {
     if (IS_DEMO) {
       await demoDelay(450)
-      const user = demoDb().users.find((u) => u.email.toLowerCase() === email.trim().toLowerCase())
-      if (!user || password !== DEMO_PASSWORD) throw new ApiError(422, 'Adresse e-mail ou mot de passe incorrect.')
+      const normalizedIdentifier = identifier.trim().toLowerCase()
+      const user = demoDb().users.find((candidate) => candidate.email?.toLowerCase() === normalizedIdentifier || candidate.phone === identifier.trim())
+      if (!user || password !== DEMO_PASSWORD) throw new ApiError(422, 'E-mail/téléphone ou mot de passe incorrect.')
       if (user.status !== 'actif') throw new ApiError(403, 'Ce compte est désactivé.')
       window.sessionStorage.setItem(DEMO_SESSION_KEY, user.id)
       return buildDemoSession(user.id)!
     }
     await apiClient.csrf()
-    await apiClient.post('/v1/auth/login', { email, password })
+    await apiClient.post('/v1/auth/login', { email: identifier, password })
     const response = await apiClient.get<ApiSessionResponse>('/v1/auth/me')
     return mapApiSession(response)
   },
@@ -202,9 +226,17 @@ export const authService = {
     await apiClient.post('/v1/auth/reset-password', { ...input, password_confirmation: input.password })
   },
 
+  async acceptInvitation(input: { phone: string; code: string; password: string }) {
+    if (IS_DEMO) {
+      throw new Error('L’acceptation d’invitation nécessite une connexion à l’API Laravel.')
+    }
+    await apiClient.csrf()
+    await apiClient.post('/v1/auth/accept-invitation', { ...input, password_confirmation: input.password })
+  },
+
   demoAccounts: () =>
     demoDb().users.map((u) => ({
-      email: u.email,
+      email: u.email ?? u.phone ?? '',
       name: u.name,
       role: DEMO_ROLES.find((r) => r.id === u.memberships[0]?.roleId)?.label ?? '',
     })),

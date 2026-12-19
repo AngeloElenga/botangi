@@ -8,6 +8,7 @@ use App\Models\Establishment;
 use App\Models\Organization;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\PhoneInvitationService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -16,6 +17,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password as PasswordRule;
@@ -26,30 +28,41 @@ class SessionController extends Controller
     public function store(Request $request): Response
     {
         $credentials = $request->validate([
-            'email' => ['required', 'email:rfc', 'max:255'],
+            'email' => ['required', 'string', 'max:255'],
             'password' => ['required', 'string', 'max:255'],
         ]);
 
-        if (! Auth::guard('web')->attempt([
-            'email' => $credentials['email'],
-            'password' => $credentials['password'],
-            'is_active' => true,
-        ])) {
+        $identifier = trim($credentials['email']);
+        $isEmail = filter_var($identifier, FILTER_VALIDATE_EMAIL) !== false;
+        $user = $isEmail
+            ? User::query()->whereRaw('LOWER(email) = ?', [Str::lower($identifier)])->first()
+            : User::query()->where('phone', preg_replace('/[^0-9+]/', '', $identifier))->first();
+
+        if (! $user instanceof User || ! $user->is_active || ! Hash::check($credentials['password'], $user->password)) {
             throw ValidationException::withMessages([
-                'email' => ['Adresse e-mail ou mot de passe incorrect.'],
+                'email' => ['E-mail/téléphone ou mot de passe incorrect.'],
             ]);
         }
 
-        $user = Auth::guard('web')->user();
+        if ($user->requires_password_setup) {
+            throw ValidationException::withMessages([
+                'email' => ['Terminez la première connexion à l’aide du code reçu avant de vous connecter.'],
+            ]);
+        }
 
-        if ($user instanceof User && $user->requires_email_verification && ! $user->hasVerifiedEmail()) {
-            Auth::guard('web')->logout();
-
+        if ($isEmail && $user->requires_email_verification && ! $user->hasVerifiedEmail()) {
             throw ValidationException::withMessages([
                 'email' => ['Confirmez votre adresse e-mail avant de vous connecter.'],
             ]);
         }
 
+        if (! $isEmail && $user->phone_verified_at === null) {
+            throw ValidationException::withMessages([
+                'email' => ['Confirmez votre numéro de téléphone avant de vous connecter.'],
+            ]);
+        }
+
+        Auth::guard('web')->login($user);
         $request->session()->regenerate();
 
         return response()->noContent();
@@ -150,7 +163,7 @@ class SessionController extends Controller
             $organizations = new Collection;
         } else {
             $establishmentsQuery = Establishment::query()
-                ->with('schoolProfiles')
+                ->with(['schoolProfiles', 'province:id,name', 'city:id,name', 'commune:id,name', 'quartier:id,name'])
                 ->orderBy('name');
             $establishmentsQuery->where(function (Builder $query) use ($establishmentIds, $organizationIds): void {
                 $query->whereIn('id', $establishmentIds)
@@ -172,6 +185,7 @@ class SessionController extends Controller
                 'id' => (string) $user->getKey(),
                 'name' => $user->name,
                 'email' => $user->email,
+                'phone' => $user->phone,
                 'status' => $user->is_active ? 'active' : 'disabled',
                 'memberships' => $memberships,
             ],
@@ -190,6 +204,18 @@ class SessionController extends Controller
                     'organization_id' => (string) $establishment->organization_id,
                     'name' => $establishment->name,
                     'matricule_prefix' => $establishment->matricule_prefix,
+                    'province_id' => $establishment->province_id === null ? null : (string) $establishment->province_id,
+                    'province' => $establishment->province?->name,
+                    'city_id' => $establishment->city_id === null ? null : (string) $establishment->city_id,
+                    'city' => $establishment->city?->name,
+                    'commune_id' => $establishment->commune_id === null ? null : (string) $establishment->commune_id,
+                    'commune' => $establishment->commune?->name,
+                    'quartier_id' => $establishment->quartier_id === null ? null : (string) $establishment->quartier_id,
+                    'quartier' => $establishment->quartier?->name,
+                    'locality' => $establishment->locality,
+                    'commune_name' => $establishment->commune_name,
+                    'quartier_name' => $establishment->quartier_name,
+                    'address' => $establishment->address,
                     'created_at' => $establishment->created_at->toISOString(),
                     'profile' => $profile === null ? null : [
                         'school_type' => $profile->school_type,
@@ -217,6 +243,22 @@ class SessionController extends Controller
         ], 202);
     }
 
+    public function acceptInvitation(Request $request, PhoneInvitationService $invitations): JsonResponse
+    {
+        $validated = $request->validate([
+            'phone' => ['required', 'string', 'regex:/^\\+[1-9][0-9\\s().-]{6,20}$/'],
+            'code' => ['required', 'digits:6'],
+            'password' => ['required', 'string', PasswordRule::min(12), 'confirmed'],
+        ]);
+
+        $phone = PhoneInvitationService::normalizePhone($validated['phone']);
+        $invitations->accept($phone, $validated['code'], $validated['password']);
+
+        return response()->json([
+            'message' => 'Invitation confirmée. Vous pouvez maintenant vous connecter avec votre téléphone.',
+        ]);
+    }
+
     public function resetPassword(Request $request): JsonResponse
     {
         $validated = $request->validate([
@@ -236,6 +278,8 @@ class SessionController extends Controller
             $user->forceFill([
                 'password' => $validated['password'],
                 'remember_token' => Str::random(60),
+                'requires_password_setup' => false,
+                'email_verified_at' => $user->email_verified_at ?? now(),
             ])->save();
         });
 

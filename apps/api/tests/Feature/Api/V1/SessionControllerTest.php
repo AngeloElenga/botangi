@@ -14,7 +14,10 @@ class SessionControllerTest extends TestCase
 
     public function test_reinitialise_le_mot_de_passe_avec_une_confirmation_valide(): void
     {
-        $user = User::factory()->create(['is_active' => true]);
+        $user = User::factory()->create([
+            'is_active' => true,
+            'requires_password_setup' => true,
+        ]);
         $token = Password::createToken($user);
         $newPassword = 'Nouveau-mot-de-passe-2026';
 
@@ -28,6 +31,8 @@ class SessionControllerTest extends TestCase
             ->assertJsonPath('message', 'Le mot de passe a été mis à jour.');
 
         $this->assertTrue(Hash::check($newPassword, $user->fresh()->password));
+        $this->assertFalse($user->fresh()->requires_password_setup);
+        $this->assertNotNull($user->fresh()->email_verified_at);
     }
 
     public function test_refuse_un_mot_de_passe_sans_confirmation(): void

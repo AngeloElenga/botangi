@@ -9,6 +9,7 @@ use App\Models\EstablishmentSubscription;
 use App\Models\Organization;
 use App\Models\SubscriptionPlan;
 use App\Services\EstablishmentCodeGenerator;
+use App\Services\EstablishmentLocation;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -25,7 +26,7 @@ class OrganizationEstablishmentController extends Controller
             $organization->establishments()
                 ->with(['organization:id,name', 'schoolProfiles' => function (HasMany $query): void {
                     $query->latest('id');
-                }])
+                }, 'province:id,name', 'city:id,name', 'commune:id,name', 'quartier:id,name'])
                 ->orderBy('name')
                 ->get(),
         );
@@ -33,9 +34,9 @@ class OrganizationEstablishmentController extends Controller
 
     public function store(Request $request, Organization $organization): JsonResponse
     {
-        $validated = $request->validate([
+        $validated = $request->validate(array_merge([
             'name' => ['required', 'string', 'max:255'],
-        ]);
+        ], EstablishmentLocation::rules($request)));
         $plan = SubscriptionPlan::query()
             ->where('code', 'decouverte')
             ->where('is_active', true)
@@ -51,7 +52,7 @@ class OrganizationEstablishmentController extends Controller
             $establishment = $organization->establishments()->create([
                 'name' => trim($validated['name']),
                 'matricule_prefix' => EstablishmentCodeGenerator::matriculePrefix($validated['name']),
-            ]);
+            ] + EstablishmentLocation::values($validated));
             $trialDays = (int) $plan->trial_days;
             $trialStartsAt = now();
 
@@ -72,10 +73,39 @@ class OrganizationEstablishmentController extends Controller
             'schoolProfiles' => function (HasMany $query): void {
                 $query->latest('id');
             },
+            'province:id,name',
+            'city:id,name',
+            'commune:id,name',
+            'quartier:id,name',
         ]);
 
         return (new EstablishmentResource($establishment))
             ->response()
             ->setStatusCode(Response::HTTP_CREATED);
+    }
+
+    public function update(Request $request, Organization $organization, Establishment $establishment): JsonResponse
+    {
+        $validated = $request->validate(array_merge([
+            'name' => ['required', 'string', 'max:255'],
+        ], EstablishmentLocation::rules($request)));
+
+        $establishment = $organization->establishments()->findOrFail($establishment->getKey());
+        $establishment->update([
+            'name' => trim($validated['name']),
+        ] + EstablishmentLocation::values($validated));
+
+        $establishment->load([
+            'organization:id,name',
+            'schoolProfiles' => function (HasMany $query): void {
+                $query->latest('id');
+            },
+            'province:id,name',
+            'city:id,name',
+            'commune:id,name',
+            'quartier:id,name',
+        ]);
+
+        return (new EstablishmentResource($establishment))->response();
     }
 }

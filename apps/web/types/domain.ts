@@ -51,7 +51,16 @@ export interface School {
   code: string
   kind: SchoolKind
   city: string
+  province?: string
+  provinceId?: string
+  cityId?: string
   commune: string
+  communeId?: string
+  quartier?: string
+  quartierId?: string
+  locality?: string
+  communeName?: string
+  quartierName?: string
   address: string
   phone: string
   directorName: string
@@ -80,9 +89,10 @@ export interface Membership {
 export interface User {
   id: ID
   name: string
-  email: string
+  email: string | null
   phone?: string
   memberships: Membership[]
+  invitationPending?: boolean
   lastLoginAt?: string
   status: 'actif' | 'desactive'
 }
@@ -152,6 +162,11 @@ export interface Subject {
   schoolId: ID
   name: string
   code: string
+  schoolYearId?: ID
+  academicStructureNodeId?: ID
+  structureLabel?: string
+  activityType?: string | null
+  isActive?: boolean
 }
 
 /* ---------- People ---------- */
@@ -212,6 +227,7 @@ export interface StaffFunction {
   schoolId: ID
   label: string
   category: StaffCategory
+  isActive?: boolean
 }
 
 export interface StaffMember {

@@ -25,7 +25,10 @@ interface Offer {
 
 interface SubscriptionPayment {
   id: string
+  provider: string
   status: string
+  amount_settled: string
+  currency_settled: 'USD' | 'CDF'
   created_at: string | null
 }
 
@@ -52,9 +55,10 @@ interface ApiList<T> { data: T[] }
 interface CheckoutResponse {
   data: {
     id: string
-    checkout_url: string
+    provider: 'fake' | 'cinetpay'
+    checkout_url: string | null
     amount_settled: string
-    currency_settled: string
+    currency_settled: 'USD' | 'CDF'
     exchange_rate: string
     exchange_rate_date: string | null
   }
@@ -89,6 +93,8 @@ export function OrganizationSubscriptionView({ organizationId }: { organizationI
   const [currency, setCurrency] = useState<'USD' | 'CDF'>('USD')
   const [paymentReturned, setPaymentReturned] = useState(false)
   const [paymentResult, setPaymentResult] = useState<string | null>(null)
+  const [fakePayment, setFakePayment] = useState<{ establishmentId: string; paymentId: string; amount: string; currency: 'USD' | 'CDF' } | null>(null)
+  const [simulating, setSimulating] = useState(false)
   const [pendingEstablishment, setPendingEstablishment] = useState<string | null>(null)
   const actionRef = useRef(false)
   const { exec, pending } = useAction()
@@ -96,6 +102,20 @@ export function OrganizationSubscriptionView({ organizationId }: { organizationI
   useEffect(() => {
     const rows = subscriptions.data?.data ?? []
     setPlanChoices((current) => Object.fromEntries(rows.map((row) => [row.establishment_id, current[row.establishment_id] ?? row.plan.id])))
+  }, [subscriptions.data])
+
+  useEffect(() => {
+    const pendingFake = (subscriptions.data?.data ?? []).flatMap((subscription) =>
+      subscription.payments
+        .filter((payment) => payment.provider === 'fake' && payment.status === 'pending')
+        .map((payment) => ({
+          establishmentId: subscription.establishment_id,
+          paymentId: payment.id,
+          amount: payment.amount_settled,
+          currency: payment.currency_settled,
+        })),
+    )[0]
+    setFakePayment(pendingFake ?? null)
   }, [subscriptions.data])
 
   useEffect(() => {
@@ -112,14 +132,14 @@ export function OrganizationSubscriptionView({ organizationId }: { organizationI
       try {
         const pendingPayment = JSON.parse(stored) as { establishmentId: string; paymentId: string }
         for (let attempt = 0; attempt < 8 && !cancelled; attempt += 1) {
-          const response = await apiClient.get<{ data: { status: string } }>(
+        const response = await apiClient.get<{ data: { status: string; provider: string } }>(
             `/v1/establishments/${pendingPayment.establishmentId}/subscription/payments/${pendingPayment.paymentId}`,
           )
           if (response.data.status === 'succeeded' || response.data.status === 'failed') {
             completed = true
             setPaymentResult(response.data.status === 'succeeded'
-              ? 'Paiement confirmé par CinetPay. Votre abonnement est à jour.'
-              : 'CinetPay indique que le paiement a échoué. Vous pouvez réessayer.')
+              ? 'Paiement confirmé. Votre abonnement est à jour.'
+              : 'Le paiement a échoué. Vous pouvez réessayer.')
             messageSet = true
             window.sessionStorage.removeItem('botangi.pending.subscription.payment')
             await subscriptions.mutate()
@@ -133,7 +153,7 @@ export function OrganizationSubscriptionView({ organizationId }: { organizationI
       } finally {
         if (!cancelled && completed) router.replace('/organization/billing')
         if (!cancelled && !completed && !messageSet) {
-          setPaymentResult('CinetPay traite encore le paiement. Actualisez cette page dans un instant pour vérifier son statut.')
+          setPaymentResult('Le fournisseur traite encore le paiement. Actualisez cette page dans un instant pour vérifier son statut.')
         }
       }
     }
@@ -166,12 +186,49 @@ export function OrganizationSubscriptionView({ organizationId }: { organizationI
         })
       })
       if (result?.data) {
-        window.sessionStorage.setItem('botangi.pending.subscription.payment', JSON.stringify({ establishmentId, paymentId: result.data.id }))
-        window.location.assign(result.data.checkout_url)
+        if (result.data.provider === 'fake') {
+          setFakePayment({
+            establishmentId,
+            paymentId: result.data.id,
+            amount: result.data.amount_settled,
+            currency: result.data.currency_settled,
+          })
+          setPaymentReturned(true)
+          setPaymentResult('Mode de test actif : aucun argent ne sera encaissé. Choisissez une issue pour poursuivre le test.')
+        } else if (result.data.checkout_url) {
+          window.sessionStorage.setItem('botangi.pending.subscription.payment', JSON.stringify({ establishmentId, paymentId: result.data.id }))
+          window.location.assign(result.data.checkout_url)
+        }
       }
     } finally {
       actionRef.current = false
       setPendingEstablishment(null)
+    }
+  }
+
+  const simulatePayment = async (outcome: 'succeeded' | 'failed') => {
+    if (!fakePayment || actionRef.current) return
+    actionRef.current = true
+    setSimulating(true)
+    try {
+      const result = await exec(async () => {
+        await apiClient.csrf()
+        return apiClient.post<{ data: { status: string } }>(
+          `/v1/establishments/${fakePayment.establishmentId}/subscription/payments/${fakePayment.paymentId}/simulate`,
+          { outcome },
+        )
+      })
+      if (result?.data) {
+        setFakePayment(null)
+        setPaymentReturned(true)
+        setPaymentResult(outcome === 'succeeded'
+          ? 'Paiement de test confirmé. Aucun argent réel n’a été déplacé.'
+          : 'Échec de paiement simulé. Vous pouvez relancer un test.')
+        await subscriptions.mutate()
+      }
+    } finally {
+      actionRef.current = false
+      setSimulating(false)
     }
   }
 
@@ -192,7 +249,7 @@ export function OrganizationSubscriptionView({ organizationId }: { organizationI
   return (
     <div className="flex flex-col gap-4">
       {paymentReturned && (
-        <p role="status" className="rounded-lg border bg-muted/40 p-3 text-sm">{paymentResult ?? 'CinetPay a renvoyé votre navigateur. BOTANGI vérifie le paiement auprès du prestataire avant de confirmer l’abonnement.'}</p>
+        <p role="status" className="rounded-lg border bg-muted/40 p-3 text-sm">{paymentResult ?? 'BOTANGI vérifie le paiement auprès du prestataire avant de confirmer l’abonnement.'}</p>
       )}
       {rows.map((subscription) => {
         const canPay = Number(subscription.plan.amount) > 0 && subscription.status !== 'pending_verification'
@@ -222,8 +279,25 @@ export function OrganizationSubscriptionView({ organizationId }: { organizationI
                 <div className="flex flex-col gap-2"><Label htmlFor={`currency-${subscription.id}`}>Devise à régler</Label><Select value={currency} onValueChange={(value) => setCurrency(value as 'USD' | 'CDF')}><SelectTrigger id={`currency-${subscription.id}`}><SelectValue /></SelectTrigger><SelectContent><SelectItem value="USD">USD</SelectItem><SelectItem value="CDF">CDF</SelectItem></SelectContent></Select></div>
                 <Button disabled={pending || !/^\+[1-9][0-9]{7,14}$/.test(phoneNumber.trim())} onClick={() => void checkout(subscription.establishment_id)}>
                   {pendingEstablishment === subscription.establishment_id && <Loader2 className="animate-spin" />}
-                  Payer par CinetPay
+                  Payer l’abonnement
                 </Button>
+              </div>
+            )}
+            {fakePayment?.establishmentId === subscription.establishment_id && (
+              <div className="flex flex-col gap-3 rounded-lg border border-dashed bg-muted/30 p-4">
+                <div>
+                  <h3 className="font-medium">Paiement de test</h3>
+                  <p className="text-sm text-muted-foreground">{money(fakePayment.amount, fakePayment.currency)} · Aucun argent réel ne sera encaissé.</p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" disabled={simulating} onClick={() => void simulatePayment('succeeded')}>
+                    {simulating && <Loader2 className="animate-spin" />}
+                    Simuler un paiement réussi
+                  </Button>
+                  <Button type="button" variant="outline" disabled={simulating} onClick={() => void simulatePayment('failed')}>
+                    Simuler un refus
+                  </Button>
+                </div>
               </div>
             )}
             <p className="text-xs text-muted-foreground">Les règlements Botangi sont distincts des frais scolaires. En cas de conversion, le taux de change plateforme est figé sur l’opération.</p>
