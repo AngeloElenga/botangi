@@ -113,6 +113,11 @@ class Establishment extends Model
         return $this->hasMany(Classroom::class);
     }
 
+    public function exchangeRates(): HasMany
+    {
+        return $this->hasMany(EstablishmentExchangeRate::class);
+    }
+
     public function subscriptions(): HasMany
     {
         return $this->hasMany(EstablishmentSubscription::class);

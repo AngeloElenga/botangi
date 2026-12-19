@@ -339,6 +339,14 @@ export interface Grade {
 }
 
 /* ---------- School finance (school revenue) ---------- */
+export interface EstablishmentExchangeRate {
+  id: ID
+  schoolId: ID
+  effectiveDate: string
+  cdfPerUsd: number
+  recordedBy: string
+}
+
 export interface FeeCategory {
   id: ID
   schoolId: ID

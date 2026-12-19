@@ -16,6 +16,7 @@ import type {
   Evaluation,
   EvaluationType,
   AcademicStructureNode,
+  EstablishmentExchangeRate,
   EstablishmentProfileOption,
   Expense,
   ExpenseCategory,
@@ -126,6 +127,14 @@ export function buildSeed(today = new Date()) {
     { id: 'sch-itm', organizationId: 'org-kiese', name: 'Institut Technique Médical Kiese', shortName: 'ITM Kiese', code: 'ITMK', kind: 'itm', city: 'Kinshasa', commune: 'Kintambo', address: 'Av. Kasa-Vubu 8, Kintambo', phone: '+243 81 000 1104', directorName: 'Dr Pauline Nzuzi', status: 'active', createdAt: '2025-08-20' },
     { id: 'sch-lum', organizationId: 'org-lumiere', name: 'Complexe Scolaire La Lumière', shortName: 'La Lumière', code: 'CSLL', kind: 'primaire', city: 'Lubumbashi', commune: 'Kampemba', address: 'Av. Kasaï 33, Kampemba', phone: '+243 99 000 2101', directorName: 'Sylvie Kanku', status: 'active', createdAt: '2025-09-01' },
   ]
+
+  const exchangeRates: EstablishmentExchangeRate[] = schools.map((school, index) => ({
+    id: `rate-${school.id}`,
+    schoolId: school.id,
+    effectiveDate: TODAY,
+    cdfPerUsd: 2750 + index * 50,
+    recordedBy: 'Direction de l’établissement',
+  }))
 
   /* ---------- Years, periods, sections, classes ---------- */
   const years: SchoolYear[] = []
@@ -583,6 +592,7 @@ export function buildSeed(today = new Date()) {
     evaluations,
     grades,
     feeCategories,
+    exchangeRates,
     fees,
     charges,
     payments,

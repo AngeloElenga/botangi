@@ -52,6 +52,55 @@ class PermissionSeeder extends Seeder
                 'description' => 'Enregistrer les arrivées, départs et statuts de présence du personnel.',
             ],
             [
+                'code' => 'finance.view',
+                'name' => 'Consulter les finances scolaires',
+                'description' => 'Consulter les frais, paiements et soldes de l’établissement.',
+            ],
+            [
+                'code' => 'finance.manage',
+                'name' => 'Gérer les paramètres financiers',
+                'description' => 'Créer les frais scolaires et configurer le taux de change de l’établissement.',
+            ],
+            [
+                'code' => 'finance.collect',
+                'name' => 'Enregistrer les paiements scolaires',
+                'description' => 'Encaisser les frais et délivrer des reçus aux élèves.',
+            ],
+            [
+                'code' => 'finance.cancel',
+                'name' => 'Annuler un paiement scolaire',
+                'description' => 'Annuler un paiement avec un motif obligatoire.',
+            ],
+            [
+                'code' => 'expenses.view',
+                'name' => 'Consulter les dépenses',
+                'description' => 'Consulter les dépenses de l’établissement.',
+            ],
+            [
+                'code' => 'expenses.create',
+                'name' => 'Créer les dépenses',
+                'description' => 'Créer et soumettre des dépenses à approbation.',
+            ],
+            [
+                'code' => 'expenses.approve',
+                'name' => 'Approuver les dépenses',
+                'description' => 'Approuver ou rejeter les dépenses soumises.',
+            ],
+            [
+                'code' => 'expenses.pay',
+                'name' => 'Payer les dépenses',
+                'description' => 'Régler une dépense approuvée depuis une caisse.',
+            ],
+            [
+                'code' => 'cash.view',
+                'name' => 'Consulter la caisse',
+                'description' => 'Consulter les soldes et mouvements de caisse.',
+            ],
+            [
+                'code' => 'cash.manage',
+                'name' => 'Gérer la caisse',
+                'description' => 'Ouvrir et clôturer les caisses de l’établissement.',
+            ],           [
                 'code' => 'guardians.view',
                 'name' => 'Consulter les parents et tuteurs',
                 'description' => 'Consulter les responsables liés aux élèves de l’établissement.',

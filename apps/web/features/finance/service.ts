@@ -2,7 +2,7 @@ import { apiClient } from '@/lib/api/client'
 import { run } from '@/lib/api/run'
 import { demoDb, demoId, nowIso } from '@/lib/demo/db'
 import { cashboxBalance } from '@/lib/demo/metrics'
-import type { Cashbox, CashMovement, Expense, ExpenseCategory, Fee, FeeCategory, PaymentChannel, StudentPayment } from '@/types/domain'
+import type { Cashbox, CashMovement, EstablishmentExchangeRate, Expense, ExpenseCategory, Fee, FeeCategory, PaymentChannel, StudentPayment } from '@/types/domain'
 
 export interface FeeRow extends Fee {
   categoryLabel: string
@@ -60,6 +60,40 @@ function requireOpenBox(schoolId: string, cashboxId: string) {
  *  POST /schools/{id}/cashboxes/{cid}/open|close|adjust
  */
 export const financeService = {
+  exchangeRates: (schoolId: string) =>
+    run(
+      async () => {
+        const response = await apiClient.get<{ data: { id: string; establishment_id: string; effective_date: string; cdf_per_usd: string; recorded_by: string }[] }>(`/v1/establishments/${schoolId}/exchange-rates`)
+        return response.data.map((rate) => ({ id: rate.id, schoolId: rate.establishment_id, effectiveDate: rate.effective_date, cdfPerUsd: Number(rate.cdf_per_usd), recordedBy: rate.recorded_by }))
+      },
+      (): EstablishmentExchangeRate[] => demoDb().exchangeRates
+        .filter((rate) => rate.schoolId === schoolId)
+        .sort((a, b) => b.effectiveDate.localeCompare(a.effectiveDate)),
+    ),
+
+  saveExchangeRate: (schoolId: string, input: { effectiveDate: string; cdfPerUsd: number }, actor: string) =>
+    run(
+      async () => {
+        const response = await apiClient.post<{ data: { id: string; establishment_id: string; effective_date: string; cdf_per_usd: string; recorded_by: string } }>(`/v1/establishments/${schoolId}/exchange-rates`, { effective_date: input.effectiveDate, cdf_per_usd: input.cdfPerUsd })
+        const rate = response.data
+        return { id: rate.id, schoolId: rate.establishment_id, effectiveDate: rate.effective_date, cdfPerUsd: Number(rate.cdf_per_usd), recordedBy: rate.recorded_by }
+      },
+      (): EstablishmentExchangeRate => {
+        const db = demoDb()
+        const existing = db.exchangeRates.find((rate) => rate.schoolId === schoolId && rate.effectiveDate === input.effectiveDate)
+        if (existing) {
+          existing.cdfPerUsd = input.cdfPerUsd
+          existing.recordedBy = actor
+          audit('Taux USD/CDF modifié', `${input.cdfPerUsd} CDF pour 1 USD — ${input.effectiveDate}`, schoolId, actor)
+          return existing
+        }
+        const rate: EstablishmentExchangeRate = { id: demoId('rate'), schoolId, effectiveDate: input.effectiveDate, cdfPerUsd: input.cdfPerUsd, recordedBy: actor }
+        db.exchangeRates.push(rate)
+        audit('Taux USD/CDF enregistré', `${input.cdfPerUsd} CDF pour 1 USD — ${input.effectiveDate}`, schoolId, actor)
+        return rate
+      },
+    ),
+
   feeCategories: (schoolId: string) => run(() => apiClient.get<FeeCategory[]>(`/schools/${schoolId}/fee-categories`), () => demoDb().feeCategories.filter((c) => c.schoolId === schoolId)),
 
   fees: (schoolId: string) =>

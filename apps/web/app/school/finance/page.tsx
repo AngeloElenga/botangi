@@ -4,11 +4,11 @@ import { Suspense, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import useSWR from 'swr'
 import { Banknote, Plus } from 'lucide-react'
-import { PageHeader } from '@/components/layout/page-header'
+import { PageHeader, Section } from '@/components/layout/page-header'
 import { RequirePermission } from '@/components/layout/app-shell'
 import { StatCard, StatGrid } from '@/components/common/stat-card'
 import { Status } from '@/components/common/status-badge'
-import { LoadingBlock } from '@/components/common/states'
+import { ErrorState, LoadingBlock } from '@/components/common/states'
 import { DataTable, type Column } from '@/components/tables/data-table'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -24,6 +24,11 @@ import { formatDateTime, formatMoney, formatPercent } from '@/lib/utils/format'
 import type { PaymentChannel } from '@/types/domain'
 
 const CHANNEL: Record<PaymentChannel, string> = { especes: 'Espèces', banque: 'Banque', mobile_money: 'Mobile Money' }
+
+function localDateInputValue() {
+  const date = new Date()
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
 
 export default function FinancePage() {
   return <Suspense fallback={<LoadingBlock />}><Finance /></Suspense>
@@ -74,6 +79,7 @@ function Finance() {
           {can('finance.manage') && <Button variant="outline" onClick={() => setCreatingFee(true)}><Plus />Nouveau frais</Button>}
           {can('finance.collect') && <Button onClick={() => setCollectFor('')}><Banknote />Encaisser</Button>}
         </>} />
+      <SchoolExchangeRatePanel editable={can('finance.manage')} />
       <StatGrid>
         <StatCard label="Attendu" value={formatMoney(due)} />
         <StatCard label="Encaissé" value={formatMoney(paid)} tone="success" hint={formatPercent(due ? (paid / due) * 100 : 0, 0)} />
@@ -90,6 +96,46 @@ function Finance() {
       {creatingFee && <FeeDialog onClose={() => setCreatingFee(false)} />}
       {cancelling && <CancelDialog payment={cancelling} actor={actor} onClose={() => setCancelling(null)} />}
     </RequirePermission>
+  )
+}
+
+function SchoolExchangeRatePanel({ editable }: { editable: boolean }) {
+  const { schoolId, actor } = useSchool()
+  const { data, error, isLoading, mutate } = useSWR(['school-exchange-rates', schoolId], () => financeService.exchangeRates(schoolId))
+  const { exec, pending } = useAction()
+  const [effectiveDate, setEffectiveDate] = useState(localDateInputValue)
+  const [cdfPerUsd, setCdfPerUsd] = useState('')
+  const today = localDateInputValue()
+  const current = data?.find((rate) => rate.effectiveDate <= today)
+  const submit = () => exec(() => financeService.saveExchangeRate(schoolId, { effectiveDate, cdfPerUsd: Number(cdfPerUsd) }, actor), { success: 'Taux de l’établissement enregistré.', revalidate: ['school-exchange-rates'] })
+
+  return (
+    <Section title="Taux de change de l’établissement" description="Ce taux appartient à cet établissement. Il est distinct du taux BOTANGI et les règlements conserveront le taux appliqué le jour de l’opération.">
+      {error ? <ErrorState error={error} onRetry={mutate} /> : isLoading ? <LoadingBlock /> : (
+        <div className="flex flex-col gap-4">
+          <div className="rounded-lg border bg-muted/30 p-4">
+            {current ? (
+              <p className="text-lg font-semibold">1 USD = {current.cdfPerUsd.toLocaleString('fr-CD', { minimumFractionDigits: 2, maximumFractionDigits: 6 })} CDF</p>
+            ) : (
+              <p className="text-sm font-medium text-warning-foreground">Aucun taux propre à cet établissement n’est encore enregistré. Le taux BOTANGI ne sera pas repris ici.</p>
+            )}
+            {current && <p className="mt-1 text-xs text-muted-foreground">En vigueur depuis le {current.effectiveDate} · défini par {current.recordedBy || 'un responsable de l’établissement'}</p>}
+          </div>
+          {editable && (
+            <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+              <div className="flex flex-col gap-2"><Label htmlFor="school-rate-date">Date d’application</Label><Input id="school-rate-date" type="date" value={effectiveDate} max={today} onChange={(event) => setEffectiveDate(event.target.value)} /></div>
+              <div className="flex flex-col gap-2"><Label htmlFor="school-rate-value">Valeur en CDF pour 1 USD</Label><Input id="school-rate-value" type="number" min="0.01" step="0.01" inputMode="decimal" value={cdfPerUsd} onChange={(event) => setCdfPerUsd(event.target.value)} placeholder="Ex. 2850" /></div>
+              <Button disabled={pending || !effectiveDate || !(Number(cdfPerUsd) > 0)} onClick={submit}>Enregistrer le taux</Button>
+            </div>
+          )}
+          {(data?.length ?? 0) > 1 && (
+            <ul className="flex flex-col divide-y text-sm">
+              {data?.slice(1, 6).map((rate) => <li key={rate.id} className="flex items-center justify-between gap-3 py-2"><span>{rate.effectiveDate}</span><span className="font-mono">1 USD = {rate.cdfPerUsd.toLocaleString('fr-CD', { minimumFractionDigits: 2, maximumFractionDigits: 6 })} CDF</span></li>)}
+            </ul>
+          )}
+        </div>
+      )}
+    </Section>
   )
 }
 

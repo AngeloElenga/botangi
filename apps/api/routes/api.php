@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\V1\EstablishmentAcademicCourseController;
 use App\Http\Controllers\Api\V1\EstablishmentAcademicPeriodController;
 use App\Http\Controllers\Api\V1\EstablishmentAttendanceController;
 use App\Http\Controllers\Api\V1\EstablishmentDetailsController;
+use App\Http\Controllers\Api\V1\EstablishmentExchangeRateController;
 use App\Http\Controllers\Api\V1\EstablishmentStaffController;
 use App\Http\Controllers\Api\V1\EstablishmentStudentController;
 use App\Http\Controllers\Api\V1\EstablishmentUserController;
@@ -81,6 +82,15 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
         Route::prefix('establishments/{establishment}')
             ->name('establishments.')
             ->group(function (): void {
+                Route::get('/exchange-rates', [EstablishmentExchangeRateController::class, 'index'])
+                    ->whereNumber('establishment')
+                    ->middleware(['subscription.active', 'permission:finance.view'])
+                    ->name('exchange-rates.index');
+
+                Route::post('/exchange-rates', [EstablishmentExchangeRateController::class, 'store'])
+                    ->whereNumber('establishment')
+                    ->middleware(['subscription.active', 'permission:finance.manage'])
+                    ->name('exchange-rates.store');
                 Route::get('/staff', [EstablishmentStaffController::class, 'index'])
                     ->whereNumber('establishment')
                     ->middleware(['subscription.active', 'permission:staff.view'])
