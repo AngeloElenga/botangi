@@ -53,7 +53,7 @@ export default function TeachersPage() {
         <StatCard label="Enseignant absent" value={rows.filter((r) => r.teacherStatus === 'absent').length} tone="danger" />
         <StatCard label="Non renseignés" value={rows.filter((r) => r.teacherStatus === 'non_renseignee').length} tone="warning" />
       </StatGrid>
-      <DataTable data={data} isLoading={isLoading} error={error} onRetry={mutate} columns={columns} getRowId={(r) => r.id} exportName="presence-cours" printable searchPlaceholder="Classe, cours, enseignant…" />
+      <DataTable data={data} isLoading={isLoading} error={error} onRetry={mutate} columns={columns} getRowId={(r) => r.id} exportName="presence-cours" printable searchPlaceholder="Classe, cours, enseignant…" emptyDescription="Aucun cours n’est planifié pour cette date. Le suivi par cours sera disponible après la mise en place des horaires de classe, matières et enseignants." />
     </RequirePermission>
   )
 }

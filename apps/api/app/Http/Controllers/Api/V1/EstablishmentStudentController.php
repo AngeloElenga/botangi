@@ -9,6 +9,7 @@ use App\Models\Establishment;
 use App\Models\Guardian;
 use App\Models\SchoolYear;
 use App\Models\Student;
+use App\Models\StudentAttendance;
 use App\Models\StudentEnrollment;
 use App\Models\StudentMatriculeCounter;
 use App\Models\StudentStatusChange;
@@ -384,7 +385,27 @@ class EstablishmentStudentController extends Controller
                     ->sortByDesc('id')
                     ->map(fn (StudentEnrollment $enrollment): array => $this->enrollmentPayload($enrollment))
                     ->values(),
-                'attendance' => [],
+                'attendance' => $student->attendances()
+                    ->with('recordedBy')
+                    ->where('session_id', 'journee')
+                    ->orderByDesc('date')
+                    ->limit(30)
+                    ->get()
+                    ->map(fn (StudentAttendance $record): array => [
+                        'id' => (string) $record->getKey(),
+                        'school_id' => (string) $record->establishment_id,
+                        'student_id' => (string) $record->student_id,
+                        'class_id' => (string) $record->classroom_id,
+                        'date' => (string) $record->date,
+                        'session_id' => 'journee',
+                        'status' => $record->status,
+                        'justification' => $record->justification,
+                        'reason' => $record->reason,
+                        'attachment_name' => null,
+                        'recorded_by' => $record->recordedBy?->name ?? '',
+                        'recorded_at' => $record->recorded_at->toISOString(),
+                    ])
+                    ->values(),
                 'charges' => [],
                 'payments' => [],
                 'balance' => null,

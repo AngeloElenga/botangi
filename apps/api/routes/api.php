@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\V1\EstablishmentAcademicCourseController;
 use App\Http\Controllers\Api\V1\EstablishmentAcademicPeriodController;
+use App\Http\Controllers\Api\V1\EstablishmentAttendanceController;
 use App\Http\Controllers\Api\V1\EstablishmentDetailsController;
 use App\Http\Controllers\Api\V1\EstablishmentStaffController;
 use App\Http\Controllers\Api\V1\EstablishmentStudentController;
@@ -168,6 +169,72 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
                     ->middleware('subscription.active')
                     ->middleware('permission:students.view')
                     ->name('enrollments.index');
+
+                Route::get('/classes/{classroom}/attendance', [EstablishmentAttendanceController::class, 'roll'])
+                    ->whereNumber('establishment')
+                    ->whereNumber('classroom')
+                    ->middleware(['subscription.active', 'permission:attendance.view'])
+                    ->name('attendance.roll');
+
+                Route::put('/classes/{classroom}/attendance', [EstablishmentAttendanceController::class, 'saveRoll'])
+                    ->whereNumber('establishment')
+                    ->whereNumber('classroom')
+                    ->middleware(['subscription.active', 'permission:attendance.take'])
+                    ->name('attendance.roll.save');
+
+                Route::get('/attendance/summary', [EstablishmentAttendanceController::class, 'summary'])
+                    ->whereNumber('establishment')
+                    ->middleware(['subscription.active', 'permission:attendance.view'])
+                    ->name('attendance.summary');
+
+                Route::get('/attendance/trend', [EstablishmentAttendanceController::class, 'trend'])
+                    ->whereNumber('establishment')
+                    ->middleware(['subscription.active', 'permission:attendance.view'])
+                    ->name('attendance.trend');
+
+                Route::get('/attendance/alerts', [EstablishmentAttendanceController::class, 'alerts'])
+                    ->whereNumber('establishment')
+                    ->middleware(['subscription.active', 'permission:attendance.view'])
+                    ->name('attendance.alerts');
+
+                Route::get('/course-sessions', [EstablishmentAttendanceController::class, 'sessions'])
+                    ->whereNumber('establishment')
+                    ->middleware(['subscription.active', 'permission:staff.view'])
+                    ->name('course-sessions.index');
+
+                Route::get('/staff/presence', [EstablishmentAttendanceController::class, 'staffPresence'])
+                    ->whereNumber('establishment')
+                    ->middleware(['subscription.active', 'permission:staff.view'])
+                    ->name('staff-presence.index');
+
+                Route::post('/staff/{staffMember}/check-in', [EstablishmentAttendanceController::class, 'checkIn'])
+                    ->whereNumber('establishment')
+                    ->whereNumber('staffMember')
+                    ->middleware(['subscription.active', 'permission:staff.presence'])
+                    ->name('staff-presence.check-in');
+
+                Route::post('/staff/{staffMember}/check-out', [EstablishmentAttendanceController::class, 'checkOut'])
+                    ->whereNumber('establishment')
+                    ->whereNumber('staffMember')
+                    ->middleware(['subscription.active', 'permission:staff.presence'])
+                    ->name('staff-presence.check-out');
+
+                Route::put('/staff/{staffMember}/presence', [EstablishmentAttendanceController::class, 'setStaffStatus'])
+                    ->whereNumber('establishment')
+                    ->whereNumber('staffMember')
+                    ->middleware(['subscription.active', 'permission:staff.presence'])
+                    ->name('staff-presence.status');
+
+                Route::get('/justifications', [EstablishmentAttendanceController::class, 'justifications'])
+                    ->whereNumber('establishment')
+                    ->middleware(['subscription.active', 'permission:attendance.view'])
+                    ->name('justifications.index');
+
+                Route::patch('/justifications/{id}', [EstablishmentAttendanceController::class, 'reviewJustification'])
+                    ->whereNumber('establishment')
+                    ->whereNumber('id')
+                    ->middleware(['subscription.active', 'permission:attendance.take'])
+                    ->name('justifications.review');
             });
 
         Route::prefix('establishments/{establishment}')

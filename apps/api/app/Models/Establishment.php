@@ -93,6 +93,16 @@ class Establishment extends Model
         return $this->hasMany(StaffMember::class);
     }
 
+    public function studentAttendances(): HasMany
+    {
+        return $this->hasMany(StudentAttendance::class);
+    }
+
+    public function staffPresences(): HasMany
+    {
+        return $this->hasMany(StaffPresence::class);
+    }
+
     public function staffMatriculeCounters(): HasMany
     {
         return $this->hasMany(StaffMatriculeCounter::class);

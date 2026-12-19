@@ -37,6 +37,21 @@ class PermissionSeeder extends Seeder
                 'description' => 'Créer et mettre à jour les dossiers et fonctions du personnel de l’établissement.',
             ],
             [
+                'code' => 'attendance.view',
+                'name' => 'Consulter les présences',
+                'description' => 'Consulter les appels, les absences et les tableaux de présence de l’établissement.',
+            ],
+            [
+                'code' => 'attendance.take',
+                'name' => 'Enregistrer les présences',
+                'description' => 'Faire l’appel et traiter les justificatifs de présence de l’établissement.',
+            ],
+            [
+                'code' => 'staff.presence',
+                'name' => 'Pointer le personnel',
+                'description' => 'Enregistrer les arrivées, départs et statuts de présence du personnel.',
+            ],
+            [
                 'code' => 'guardians.view',
                 'name' => 'Consulter les parents et tuteurs',
                 'description' => 'Consulter les responsables liés aux élèves de l’établissement.',

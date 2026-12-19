@@ -31,6 +31,9 @@ class RoleSeeder extends Seeder
                     'guardians.view',
                     'staff.view',
                     'staff.manage',
+                    'attendance.view',
+                    'attendance.take',
+                    'staff.presence',
                 ],
             ],
             [
@@ -45,6 +48,9 @@ class RoleSeeder extends Seeder
                     'guardians.view',
                     'staff.view',
                     'staff.manage',
+                    'attendance.view',
+                    'attendance.take',
+                    'staff.presence',
                 ],
             ],
             [
@@ -57,6 +63,8 @@ class RoleSeeder extends Seeder
                     'students.manage',
                     'guardians.view',
                     'staff.view',
+                    'attendance.view',
+                    'attendance.take',
                 ],
             ],
             [
@@ -68,6 +76,7 @@ class RoleSeeder extends Seeder
                     'students.view',
                     'guardians.view',
                     'staff.view',
+                    'attendance.view',
                 ],
             ],
         ];

@@ -273,7 +273,7 @@ export interface StudentAttendance {
   recordedAt: string
 }
 
-export type StaffPresenceStatus = 'present' | 'retard' | 'absent' | 'permission' | 'conge'
+export type StaffPresenceStatus = 'present' | 'retard' | 'absent' | 'permission' | 'conge' | 'non_renseignee'
 export type CheckInMethod = 'manuel' | 'pointage' | 'qr' | 'nfc'
 
 /** Physical presence of a staff member (teacher or not) in the school */

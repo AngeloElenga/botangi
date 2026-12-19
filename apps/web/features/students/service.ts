@@ -78,10 +78,42 @@ interface ApiStudentDetailResponse {
     class_name: string
     guardians: ApiGuardian[]
     enrollments: (ApiEnrollment & { class_name: string })[]
-    attendance: StudentAttendance[]
+    attendance: ApiStudentAttendance[]
     charges: (StudentCharge & { label: string; paid: number })[]
     payments: StudentPayment[]
     balance: number | null
+  }
+}
+
+interface ApiStudentAttendance {
+  id: string
+  school_id: string
+  student_id: string
+  class_id: string
+  date: string
+  session_id: string
+  status: StudentAttendance['status']
+  justification: StudentAttendance['justification']
+  reason: string | null
+  attachment_name: string | null
+  recorded_by: string
+  recorded_at: string
+}
+
+function mapApiStudentAttendance(record: ApiStudentAttendance): StudentAttendance {
+  return {
+    id: record.id,
+    schoolId: record.school_id,
+    studentId: record.student_id,
+    classId: record.class_id,
+    date: record.date,
+    sessionId: record.session_id,
+    status: record.status,
+    justification: record.justification,
+    reason: record.reason ?? undefined,
+    attachmentName: record.attachment_name ?? undefined,
+    recordedBy: record.recorded_by,
+    recordedAt: record.recorded_at,
   }
 }
 
@@ -258,7 +290,7 @@ export const studentsService = {
             isPrimary: guardian.is_primary ?? false,
           })),
           enrollments: response.data.enrollments.map(mapApiEnrollment),
-          attendance: response.data.attendance,
+          attendance: response.data.attendance.map(mapApiStudentAttendance),
           charges: response.data.charges,
           payments: response.data.payments,
           balance: response.data.balance,

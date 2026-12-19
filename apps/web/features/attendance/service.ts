@@ -4,6 +4,7 @@ import { demoDb, demoId, nowIso } from '@/lib/demo/db'
 import { attendanceTrend } from '@/lib/demo/metrics'
 import type {
   CourseSession,
+  CheckInMethod,
   JustificationStatus,
   StaffMember,
   StaffPresence,
@@ -49,18 +50,90 @@ export interface JustificationRow {
   justification: JustificationStatus
 }
 
+interface ApiRollEntry {
+  student_id: string
+  name: string
+  matricule: string
+  status: StudentAttendanceStatus | null
+  reason: string | null
+}
+
+interface ApiStaffPresence extends Omit<StaffPresence, 'schoolId' | 'staffId' | 'recordedBy' | 'method'> {
+  school_id: string
+  staff_id: string
+  staff_name?: string
+  function_label?: string
+  scheduled_start?: string
+  recorded_by: string
+  method: CheckInMethod
+}
+
+interface ApiCourseSession extends Omit<CourseSession, 'schoolId' | 'staffId' | 'classId' | 'subjectId' | 'teacherStatus'> {
+  school_id: string
+  staff_id: string
+  class_id: string
+  subject_id: string
+  teacher_status: CourseSession['teacherStatus']
+  teacher_name?: string
+  class_name?: string
+  subject_name?: string
+}
+
+interface ApiJustification {
+  id: string
+  kind: 'eleve' | 'personnel'
+  person_name: string
+  context: string
+  date: string
+  status: string
+  reason?: string | null
+  attachment_name?: string | null
+  justification: JustificationStatus
+}
+
+function mapApiStaffPresence(row: ApiStaffPresence): StaffPresenceRow {
+  return {
+    id: row.id,
+    schoolId: row.school_id,
+    staffId: row.staff_id,
+    date: row.date,
+    arrival: row.arrival ?? undefined,
+    departure: row.departure ?? undefined,
+    status: row.status,
+    justification: row.justification,
+    reason: row.reason ?? undefined,
+    method: row.method,
+    recordedBy: row.recorded_by,
+    staffName: row.staff_name ?? '',
+    functionLabel: row.function_label ?? '',
+    scheduledStart: row.scheduled_start ?? '',
+  }
+}
+
+function mapApiCourseSession(row: ApiCourseSession): SessionRow {
+  return {
+    id: row.id,
+    schoolId: row.school_id,
+    staffId: row.staff_id,
+    classId: row.class_id,
+    subjectId: row.subject_id,
+    date: row.date,
+    start: row.start,
+    end: row.end,
+    teacherStatus: row.teacher_status,
+    teacherName: row.teacher_name ?? '',
+    className: row.class_name ?? '',
+    subjectName: row.subject_name ?? '',
+  }
+}
+
 function audit(action: string, target: string, schoolId: string, actor: string) {
   const db = demoDb()
   db.auditLogs.unshift({ id: demoId('audit'), at: nowIso(), actor, action, target, context: db.schools.find((s) => s.id === schoolId)?.shortName ?? '' })
 }
 
 /**
- * Endpoint hypotheses:
- *  GET  /schools/{id}/classes/{classId}/attendance?date=YYYY-MM-DD
- *  PUT  /schools/{id}/classes/{classId}/attendance   { date, entries[] }
- *  GET  /schools/{id}/staff/presence?date=           POST /schools/{id}/staff/{staffId}/check-in|check-out
- *  GET  /schools/{id}/course-sessions?date=          PATCH /schools/{id}/course-sessions/{sessionId}
- *  GET  /schools/{id}/justifications                 PATCH /schools/{id}/justifications/{id}
+ * Attendance records are persisted by Laravel; demo data is used only in demo mode.
  */
 export const attendanceService = {
   today: () => demoDb().today,
@@ -68,7 +141,10 @@ export const attendanceService = {
 
   roll: (schoolId: string, classId: string, date: string) =>
     run(
-      () => apiClient.get<RollEntry[]>(`/schools/${schoolId}/classes/${classId}/attendance`, { query: { date } }),
+      async () => {
+        const response = await apiClient.get<{ data: ApiRollEntry[] }>(`/v1/establishments/${schoolId}/classes/${classId}/attendance`, { query: { date } })
+        return response.data.map((row) => ({ studentId: row.student_id, name: row.name, matricule: row.matricule, status: row.status, reason: row.reason ?? undefined }))
+      },
       (): RollEntry[] => {
         const db = demoDb()
         return db.students
@@ -82,9 +158,12 @@ export const attendanceService = {
       150,
     ),
 
-  saveRoll: (schoolId: string, classId: string, date: string, entries: { studentId: string; status: StudentAttendanceStatus }[], actor: string) =>
+  saveRoll: (schoolId: string, classId: string, date: string, entries: { studentId: string; status: StudentAttendanceStatus; reason?: string }[], actor: string) =>
     run(
-      () => apiClient.put<void>(`/schools/${schoolId}/classes/${classId}/attendance`, { date, entries }),
+      () => apiClient.put<void>(`/v1/establishments/${schoolId}/classes/${classId}/attendance`, {
+        date,
+        entries: entries.map((entry) => ({ student_id: entry.studentId, status: entry.status, reason: entry.reason })),
+      }),
       () => {
         const db = demoDb()
         if (date > db.today) throw new Error("Impossible d'enregistrer un appel pour une date future.")
@@ -94,10 +173,12 @@ export const attendanceService = {
           const rec = db.studentAttendance.find((a) => a.studentId === e.studentId && a.date === date && a.sessionId === 'journee')
           if (rec) {
             rec.status = e.status
+            rec.reason = e.reason?.trim() || undefined
+            rec.justification = e.status === 'absent' && rec.reason ? 'en_attente' : 'aucune'
             rec.recordedBy = actor
             rec.recordedAt = nowIso()
           } else {
-            db.studentAttendance.push({ id: demoId('att'), schoolId, studentId: e.studentId, classId, date, sessionId: 'journee', status: e.status, justification: 'aucune', recordedBy: actor, recordedAt: nowIso() } satisfies StudentAttendance)
+            db.studentAttendance.push({ id: demoId('att'), schoolId, studentId: e.studentId, classId, date, sessionId: 'journee', status: e.status, justification: e.status === 'absent' && e.reason?.trim() ? 'en_attente' : 'aucune', reason: e.reason?.trim() || undefined, recordedBy: actor, recordedAt: nowIso() } satisfies StudentAttendance)
           }
         }
         audit('Appel enregistré', `${db.classes.find((c) => c.id === classId)?.name} — ${date}`, schoolId, actor)
@@ -106,7 +187,10 @@ export const attendanceService = {
 
   classSummary: (schoolId: string, date: string) =>
     run(
-      () => apiClient.get<{ classId: string; className: string; total: number; present: number; absent: number; late: number; done: boolean }[]>(`/schools/${schoolId}/attendance/summary`, { query: { date } }),
+      async () => {
+        const response = await apiClient.get<{ data: { class_id: string; class_name: string; total: number; present: number; absent: number; late: number; done: boolean }[] }>(`/v1/establishments/${schoolId}/attendance/summary`, { query: { date } })
+        return response.data.map((row) => ({ classId: row.class_id, className: row.class_name, total: row.total, present: row.present, absent: row.absent, late: row.late, done: row.done }))
+      },
       () => {
         const db = demoDb()
         return db.classes
@@ -126,12 +210,18 @@ export const attendanceService = {
       },
     ),
 
-  trend: (schoolId: string) => run(() => apiClient.get<ReturnType<typeof attendanceTrend>>(`/schools/${schoolId}/attendance/trend`), () => attendanceTrend(schoolId)),
+  trend: (schoolId: string) => run(async () => {
+    const response = await apiClient.get<{ data: ReturnType<typeof attendanceTrend> }>(`/v1/establishments/${schoolId}/attendance/trend`)
+    return response.data
+  }, () => attendanceTrend(schoolId)),
 
   /** Students above the unjustified absence threshold over the visible period */
   alerts: (schoolId: string, threshold = 3) =>
     run(
-      () => apiClient.get<{ studentId: string; name: string; className: string; absences: number; lates: number }[]>(`/schools/${schoolId}/attendance/alerts`, { query: { threshold } }),
+      async () => {
+        const response = await apiClient.get<{ data: { student_id: string; name: string; class_name: string; absences: number; lates: number }[] }>(`/v1/establishments/${schoolId}/attendance/alerts`, { query: { threshold } })
+        return response.data.map((row) => ({ studentId: row.student_id, name: row.name, className: row.class_name, absences: row.absences, lates: row.lates }))
+      },
       () => {
         const db = demoDb()
         return db.students
@@ -169,7 +259,10 @@ export const attendanceService = {
 
   staffPresence: (schoolId: string, date: string) =>
     run(
-      () => apiClient.get<StaffPresenceRow[]>(`/schools/${schoolId}/staff/presence`, { query: { date } }),
+      async () => {
+        const response = await apiClient.get<{ data: ApiStaffPresence[] }>(`/v1/establishments/${schoolId}/staff/presence`, { query: { date } })
+        return response.data.map(mapApiStaffPresence)
+      },
       (): StaffPresenceRow[] => {
         const db = demoDb()
         return db.staff
@@ -179,7 +272,7 @@ export const attendanceService = {
             const row: StaffPresence = p ?? { id: `pending-${s.id}`, schoolId, staffId: s.id, date, status: 'absent', justification: 'aucune', method: 'manuel', recordedBy: '' }
             return {
               ...row,
-              status: p ? p.status : (s.status === 'conge' ? 'conge' : ('absent' as StaffPresenceStatus)),
+              status: p ? p.status : (s.status === 'conge' ? 'conge' : ('non_renseignee' as StaffPresenceStatus)),
               staffName: `${s.firstName} ${s.lastName}`,
               functionLabel: db.staffFunctions.find((f) => f.id === s.functionId)?.label ?? '',
               scheduledStart: s.scheduledStart,
@@ -191,7 +284,10 @@ export const attendanceService = {
 
   checkIn: (schoolId: string, staffId: string, date: string, time: string, actor: string) =>
     run(
-      () => apiClient.post<StaffPresence>(`/schools/${schoolId}/staff/${staffId}/check-in`, { date, time }),
+      async () => {
+        const response = await apiClient.post<{ data: ApiStaffPresence }>(`/v1/establishments/${schoolId}/staff/${staffId}/check-in`, { date, time })
+        return mapApiStaffPresence(response.data)
+      },
       () => {
         const db = demoDb()
         const staff = db.staff.find((s) => s.id === staffId && s.schoolId === schoolId)
@@ -213,7 +309,10 @@ export const attendanceService = {
 
   checkOut: (schoolId: string, staffId: string, date: string, time: string, actor: string) =>
     run(
-      () => apiClient.post<StaffPresence>(`/schools/${schoolId}/staff/${staffId}/check-out`, { date, time }),
+      async () => {
+        const response = await apiClient.post<{ data: ApiStaffPresence }>(`/v1/establishments/${schoolId}/staff/${staffId}/check-out`, { date, time })
+        return mapApiStaffPresence(response.data)
+      },
       () => {
         const db = demoDb()
         const p = db.staffPresence.find((x) => x.staffId === staffId && x.date === date && x.schoolId === schoolId)
@@ -227,7 +326,10 @@ export const attendanceService = {
 
   setStaffStatus: (schoolId: string, staffId: string, date: string, status: StaffPresenceStatus, reason: string, actor: string) =>
     run(
-      () => apiClient.put<StaffPresence>(`/schools/${schoolId}/staff/${staffId}/presence`, { date, status, reason }),
+      async () => {
+        const response = await apiClient.put<{ data: ApiStaffPresence }>(`/v1/establishments/${schoolId}/staff/${staffId}/presence`, { date, status, reason })
+        return mapApiStaffPresence(response.data)
+      },
       () => {
         const db = demoDb()
         let p = db.staffPresence.find((x) => x.staffId === staffId && x.date === date && x.schoolId === schoolId)
@@ -245,7 +347,10 @@ export const attendanceService = {
 
   sessions: (schoolId: string, date: string) =>
     run(
-      () => apiClient.get<SessionRow[]>(`/schools/${schoolId}/course-sessions`, { query: { date } }),
+      async () => {
+        const response = await apiClient.get<{ data: ApiCourseSession[] }>(`/v1/establishments/${schoolId}/course-sessions`, { query: { date } })
+        return response.data.map(mapApiCourseSession)
+      },
       (): SessionRow[] => {
         const db = demoDb()
         return db.courseSessions
@@ -276,7 +381,20 @@ export const attendanceService = {
 
   justifications: (schoolId: string) =>
     run(
-      () => apiClient.get<JustificationRow[]>(`/schools/${schoolId}/justifications`),
+      async () => {
+        const response = await apiClient.get<{ data: ApiJustification[] }>(`/v1/establishments/${schoolId}/justifications`)
+        return response.data.map((row) => ({
+          id: row.id,
+          kind: row.kind,
+          personName: row.person_name,
+          context: row.context,
+          date: row.date,
+          status: row.status,
+          reason: row.reason ?? undefined,
+          attachmentName: row.attachment_name ?? undefined,
+          justification: row.justification,
+        }))
+      },
       (): JustificationRow[] => {
         const db = demoDb()
         const students: JustificationRow[] = db.studentAttendance
@@ -316,7 +434,7 @@ export const attendanceService = {
 
   reviewJustification: (schoolId: string, id: string, kind: 'eleve' | 'personnel', decision: 'acceptee' | 'rejetee', actor: string) =>
     run(
-      () => apiClient.patch<void>(`/schools/${schoolId}/justifications/${id}`, { kind, decision }),
+      () => apiClient.patch<void>(`/v1/establishments/${schoolId}/justifications/${id}`, { kind, decision }),
       () => {
         const db = demoDb()
         const rec = kind === 'eleve' ? db.studentAttendance.find((a) => a.id === id && a.schoolId === schoolId) : db.staffPresence.find((p) => p.id === id && p.schoolId === schoolId)

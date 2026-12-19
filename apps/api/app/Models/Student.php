@@ -40,6 +40,11 @@ class Student extends Model
         return $this->hasMany(StudentStatusChange::class);
     }
 
+    public function attendances(): HasMany
+    {
+        return $this->hasMany(StudentAttendance::class);
+    }
+
     protected function casts(): array
     {
         return [

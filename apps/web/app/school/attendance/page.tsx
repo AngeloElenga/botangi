@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import useSWR from 'swr'
-import { Check, ClipboardCheck } from 'lucide-react'
+import { Check, ClipboardCheck, LogIn, LogOut } from 'lucide-react'
 import { PageHeader, Section } from '@/components/layout/page-header'
 import { RequirePermission } from '@/components/layout/app-shell'
 import { Status } from '@/components/common/status-badge'
@@ -14,7 +14,7 @@ import { Input } from '@/components/ui/input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { attendanceService, type JustificationRow, type RollEntry } from '@/features/attendance/service'
+import { attendanceService, type JustificationRow, type RollEntry, type StaffPresenceRow } from '@/features/attendance/service'
 import { useAction, useSchool } from '@/lib/hooks/use-school'
 import { formatDate, formatLongDate } from '@/lib/utils/format'
 import type { StudentAttendanceStatus } from '@/types/domain'
@@ -46,9 +46,11 @@ export default function AttendancePage() {
         }
       />
       <Tabs defaultValue="roll">
-        <TabsList><TabsTrigger value="roll">Appel</TabsTrigger><TabsTrigger value="justifications">Justificatifs</TabsTrigger><TabsTrigger value="alerts">Absences répétées</TabsTrigger></TabsList>
+        <TabsList><TabsTrigger value="roll">Appel élèves</TabsTrigger>{can('staff.view') && <TabsTrigger value="staff">Personnel</TabsTrigger>}<TabsTrigger value="justifications">Justificatifs</TabsTrigger><TabsTrigger value="alerts">Absences répétées</TabsTrigger></TabsList>
         <TabsContent value="roll" className="flex flex-col gap-6">
-          {summary.error ? <ErrorState error={summary.error} onRetry={summary.mutate} /> : !summary.data ? <LoadingBlock /> : (
+          {summary.error ? <ErrorState error={summary.error} onRetry={summary.mutate} /> : !summary.data ? <LoadingBlock /> : summary.data.length === 0 ? (
+            <EmptyState icon={ClipboardCheck} title="Aucune classe pour l’année active" description="Créez une classe dans l’établissement pour pouvoir enregistrer l’appel des élèves." />
+          ) : (
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {summary.data.map((c) => (
                 <button key={c.classId} type="button" onClick={() => setClassId(c.classId)} aria-pressed={classId === c.classId}
@@ -59,8 +61,9 @@ export default function AttendancePage() {
               ))}
             </div>
           )}
-          {classId ? <RollSheet key={`${classId}-${date}`} classId={classId} date={date} editable={can('attendance.take')} /> : <EmptyState icon={ClipboardCheck} title="Sélectionnez une classe" description="Choisissez une classe pour faire ou consulter l'appel du jour." />}
+          {summary.data && summary.data.length > 0 && (classId ? <RollSheet key={`${classId}-${date}`} classId={classId} date={date} editable={can('attendance.take')} /> : <EmptyState icon={ClipboardCheck} title="Sélectionnez une classe" description="Choisissez une classe pour faire ou consulter l'appel du jour." />)}
         </TabsContent>
+        {can('staff.view') && <TabsContent value="staff"><StaffPresenceTab date={date} editable={can('staff.presence')} /></TabsContent>}
         <TabsContent value="justifications"><Justifications /></TabsContent>
         <TabsContent value="alerts"><Alerts /></TabsContent>
       </Tabs>
@@ -77,9 +80,9 @@ function RollSheet({ classId, date, editable }: { classId: string; date: string;
 
   if (error) return <ErrorState error={error} onRetry={mutate} />
   if (!data) return <LoadingBlock />
-  const setAll = (s: StudentAttendanceStatus) => setEntries(entries.map((e) => ({ ...e, status: s })))
+  const setAll = (s: StudentAttendanceStatus) => setEntries(entries.map((e) => ({ ...e, status: s, reason: s === 'absent' ? e.reason : undefined })))
   const missing = entries.filter((e) => !e.status).length
-  const save = () => exec(() => attendanceService.saveRoll(schoolId, classId, date, entries.map((e) => ({ studentId: e.studentId, status: e.status! })), actor), { success: 'Appel enregistré.', revalidate: ['attendance', 'metrics'] })
+  const save = () => exec(() => attendanceService.saveRoll(schoolId, classId, date, entries.map((e) => ({ studentId: e.studentId, status: e.status!, reason: e.status === 'absent' ? e.reason?.trim() : undefined })), actor), { success: 'Appel enregistré.', revalidate: ['attendance', 'metrics'] })
 
   return (
     <Section
@@ -90,9 +93,11 @@ function RollSheet({ classId, date, editable }: { classId: string; date: string;
       <ul className="flex flex-col divide-y">
         {entries.map((e, i) => (
           <li key={e.studentId} className="flex flex-wrap items-center justify-between gap-3 py-2">
-            <div className="flex min-w-0 flex-col"><span className="truncate text-sm font-medium">{e.name}</span><span className="font-mono text-xs text-muted-foreground">{e.matricule}</span></div>
+            <div className="flex min-w-0 flex-1 flex-col"><span className="truncate text-sm font-medium">{e.name}</span><span className="font-mono text-xs text-muted-foreground">{e.matricule}</span>
+              {editable && e.status === 'absent' && <Input value={e.reason ?? ''} onChange={(event) => setEntries(entries.map((entry, index) => index === i ? { ...entry, reason: event.target.value } : entry))} maxLength={1000} placeholder="Motif communiqué (facultatif)" aria-label={`Motif d’absence de ${e.name}`} className="mt-2 max-w-md" />}
+            </div>
             <ToggleGroup variant="outline" size="sm" value={e.status ? [e.status] : []} disabled={!editable || pending}
-              onValueChange={(v: string[]) => v[0] && setEntries(entries.map((x, j) => (j === i ? { ...x, status: v[0] as StudentAttendanceStatus } : x)))} aria-label={`Statut de ${e.name}`}>
+              onValueChange={(v: string[]) => v[0] && setEntries(entries.map((x, j) => (j === i ? { ...x, status: v[0] as StudentAttendanceStatus, reason: v[0] === 'absent' ? x.reason : undefined } : x)))} aria-label={`Statut de ${e.name}`}>
               {OPTIONS.map((o) => <ToggleGroupItem key={o.value} value={o.value} aria-label={o.value} className="w-9 font-mono data-[pressed]:bg-primary data-[pressed]:text-primary-foreground">{o.label}</ToggleGroupItem>)}
             </ToggleGroup>
           </li>
@@ -106,6 +111,48 @@ function RollSheet({ classId, date, editable }: { classId: string; date: string;
       )}
     </Section>
   )
+}
+
+function StaffPresenceTab({ date, editable }: { date: string; editable: boolean }) {
+  const { schoolId, actor } = useSchool()
+  const { data, error, isLoading, mutate } = useSWR(['staff-presence', schoolId, date], () => attendanceService.staffPresence(schoolId, date))
+  const { exec, pending } = useAction()
+  const [reasons, setReasons] = useState<Record<string, string>>({})
+  const rows = data ?? []
+  const columns: Column<StaffPresenceRow>[] = [
+    { id: 'staff', header: 'Agent', value: (row) => row.staffName, sortable: true, cell: (row) => <div className="flex flex-col"><span className="font-medium">{row.staffName}</span><span className="text-xs text-muted-foreground">{row.functionLabel}</span></div> },
+    { id: 'schedule', header: 'Début habituel', value: (row) => row.scheduledStart, cell: (row) => <span className="font-mono">{row.scheduledStart || '—'}</span> },
+    { id: 'arrival', header: 'Arrivée', value: (row) => row.arrival ?? '', cell: (row) => <span className="font-mono">{row.arrival ?? '—'}</span> },
+    { id: 'departure', header: 'Départ', value: (row) => row.departure ?? '', cell: (row) => <span className="font-mono">{row.departure ?? '—'}</span> },
+    { id: 'status', header: 'Statut', value: (row) => row.status, cell: (row) => <Status value={row.status} /> },
+    { id: 'actions', header: 'Actions', cell: (row) => !editable || row.status === 'conge' ? <span className="text-xs text-muted-foreground">—</span> : (
+      <div className="flex min-w-48 flex-col items-start gap-2">
+        {!row.arrival ? (
+          <Button size="sm" variant="outline" disabled={pending} onClick={() => exec(() => attendanceService.checkIn(schoolId, row.staffId, date, new Date().toTimeString().slice(0, 5), actor), { success: 'Arrivée enregistrée.', revalidate: ['staff-presence', 'metrics'] })}>
+            <LogIn />Pointer l’arrivée
+          </Button>
+        ) : !row.departure ? (
+          <Button size="sm" variant="outline" disabled={pending} onClick={() => exec(() => attendanceService.checkOut(schoolId, row.staffId, date, new Date().toTimeString().slice(0, 5), actor), { success: 'Départ enregistré.', revalidate: ['staff-presence', 'metrics'] })}>
+            <LogOut />Pointer le départ
+          </Button>
+        ) : <span className="text-xs text-muted-foreground">Journée clôturée</span>}
+        {!row.arrival && (
+          <Select value={row.status === 'absent' || row.status === 'permission' ? row.status : undefined} onValueChange={(status) => exec(() => attendanceService.setStaffStatus(schoolId, row.staffId, date, status as 'absent' | 'permission' | 'conge', '', actor), { success: 'Statut enregistré.', revalidate: ['staff-presence', 'attendance', 'metrics'] })}>
+            <SelectTrigger size="sm" className="w-44" aria-label={`Déclarer la présence de ${row.staffName}`} disabled={pending}><SelectValue placeholder="Déclarer une absence…" /></SelectTrigger>
+            <SelectContent><SelectItem value="absent">Absent</SelectItem><SelectItem value="permission">Permission</SelectItem><SelectItem value="conge">En congé</SelectItem></SelectContent>
+          </Select>
+        )}
+        {row.status === 'absent' && (
+          <div className="flex w-full gap-2">
+            <Input value={reasons[row.staffId] ?? row.reason ?? ''} onChange={(event) => setReasons({ ...reasons, [row.staffId]: event.target.value })} maxLength={1000} placeholder="Motif facultatif" aria-label={`Motif d’absence de ${row.staffName}`} className="h-8 min-w-0" />
+            <Button size="sm" variant="outline" disabled={pending || !(reasons[row.staffId] ?? row.reason ?? '').trim()} onClick={() => exec(() => attendanceService.setStaffStatus(schoolId, row.staffId, date, 'absent', (reasons[row.staffId] ?? row.reason ?? '').trim(), actor), { success: 'Motif transmis pour validation.', revalidate: ['staff-presence', 'attendance', 'metrics'] })}>Motif</Button>
+          </div>
+        )}
+      </div>
+    ) },
+  ]
+
+  return <DataTable data={data} isLoading={isLoading} error={error} onRetry={mutate} columns={columns} getRowId={(row) => row.id} exportName="presence-personnel" printable searchPlaceholder="Nom, fonction…" emptyDescription="Aucun agent à pointer pour cette date." />
 }
 
 function Justifications() {
