@@ -19,12 +19,11 @@ class EstablishmentAcademicCourseControllerTest extends PlatformApiTestCase
         $this->postJson("/api/v1/establishments/{$establishment->id}/academic-courses", [
             'school_year_id' => $schoolYear->id,
             'academic_structure_node_id' => $level->id,
-            'code' => ' bio01 ',
             'label' => 'Biologie',
             'activity_type' => 'Laboratoire et théorie',
         ])
             ->assertCreated()
-            ->assertJsonPath('data.code', 'BIO01')
+            ->assertJsonPath('data.code', 'BIO-001')
             ->assertJsonPath('data.label', 'Biologie')
             ->assertJsonPath('data.activity_type', 'Laboratoire et théorie')
             ->assertJsonPath('data.school_year_id', (string) $schoolYear->id)
@@ -32,7 +31,7 @@ class EstablishmentAcademicCourseControllerTest extends PlatformApiTestCase
 
         $this->assertDatabaseHas('academic_courses', [
             'academic_structure_node_id' => $level->id,
-            'code' => 'BIO01',
+            'code' => 'BIO-001',
             'label' => 'Biologie',
         ]);
     }
@@ -66,7 +65,6 @@ class EstablishmentAcademicCourseControllerTest extends PlatformApiTestCase
         $this->postJson("/api/v1/establishments/{$establishment->id}/academic-courses", [
             'school_year_id' => $schoolYear->id,
             'academic_structure_node_id' => $foreignLevel->id,
-            'code' => 'MAT01',
             'label' => 'Mathématiques',
         ])
             ->assertUnprocessable()
@@ -90,7 +88,6 @@ class EstablishmentAcademicCourseControllerTest extends PlatformApiTestCase
         $this->postJson("/api/v1/establishments/{$establishment->id}/academic-courses", [
             'school_year_id' => $schoolYear->id,
             'academic_structure_node_id' => $cycle->id,
-            'code' => 'FR01',
             'label' => 'Français',
         ])
             ->assertUnprocessable()
@@ -120,7 +117,7 @@ class EstablishmentAcademicCourseControllerTest extends PlatformApiTestCase
         ]);
     }
 
-    public function test_refuse_un_code_deja_utilise_dans_le_meme_niveau(): void
+    public function test_genere_un_code_unique_pour_chaque_cours_du_niveau(): void
     {
         $establishment = Establishment::factory()->create();
         $schoolYear = SchoolYear::factory()->for($establishment)->create();
@@ -138,6 +135,45 @@ class EstablishmentAcademicCourseControllerTest extends PlatformApiTestCase
             ->assertJsonValidationErrors(['code']);
 
         $this->assertDatabaseCount('academic_courses', 1);
+    }
+
+    public function test_refuse_un_code_fourni_par_le_client(): void
+    {
+        $establishment = Establishment::factory()->create();
+        $schoolYear = SchoolYear::factory()->for($establishment)->create();
+        $level = $this->creerNiveau($schoolYear);
+        $this->connecterGestionnaireEtablissementAvec('settings.manage', $establishment);
+
+        $this->postJson("/api/v1/establishments/{$establishment->id}/academic-courses", [
+            'school_year_id' => $schoolYear->id,
+            'academic_structure_node_id' => $level->id,
+            'code' => 'IMPOSE',
+            'label' => 'Sciences',
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['code']);
+
+        $this->assertDatabaseCount('academic_courses', 0);
+    }
+
+    public function test_le_code_botangi_genere_ne_peut_pas_etre_remplace_par_le_client(): void
+    {
+        $establishment = Establishment::factory()->create();
+        $schoolYear = SchoolYear::factory()->for($establishment)->create();
+        $level = $this->creerNiveau($schoolYear);
+        $course = $level->academicCourses()->create(['code' => 'MAT-001', 'label' => 'Mathématiques']);
+        $this->connecterGestionnaireEtablissementAvec('settings.manage', $establishment);
+
+        $this->patchJson("/api/v1/establishments/{$establishment->id}/academic-courses/{$course->id}", [
+            'code' => 'FAUX-999',
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['code']);
+
+        $this->assertDatabaseHas('academic_courses', [
+            'id' => $course->id,
+            'code' => 'MAT-001',
+        ]);
     }
 
     public function test_desactive_un_cours_sans_supprimer_son_historique(): void

@@ -9,11 +9,11 @@ use App\Models\AcademicStructureNode;
 use App\Models\Establishment;
 use App\Models\SchoolYear;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
-use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
-use Illuminate\Validation\Rule;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -46,25 +46,29 @@ class EstablishmentAcademicCourseController extends Controller
 
     public function store(Request $request, Establishment $establishment): JsonResponse
     {
-        $request->merge(['code' => mb_strtoupper(trim((string) $request->input('code')))]);
         $validated = $request->validate([
             'school_year_id' => ['required', 'integer'],
             'academic_structure_node_id' => ['required', 'integer'],
-            'code' => ['required', 'string', 'max:32', 'regex:/^[A-Z0-9._-]+$/'],
+            'code' => ['prohibited'],
             'label' => ['required', 'string', 'max:160'],
             'activity_type' => ['nullable', 'string', 'max:64'],
         ]);
 
-        $schoolYear = $establishment->schoolYears()->whereKey($validated['school_year_id'])->firstOrFail();
-        $structureNode = $this->activeTerminalLevel($schoolYear, $validated['academic_structure_node_id']);
-        $this->validateUniqueCode($structureNode, $validated['code']);
+        $course = DB::transaction(function () use ($establishment, $validated): AcademicCourse {
+            $schoolYear = $establishment->schoolYears()
+                ->whereKey($validated['school_year_id'])
+                ->lockForUpdate()
+                ->firstOrFail();
+            $structureNode = $this->activeTerminalLevel($schoolYear, $validated['academic_structure_node_id']);
+            $code = $this->generateCourseCode($structureNode, $validated['label']);
 
-        $course = $structureNode->academicCourses()->create([
-            'code' => $validated['code'],
-            'label' => trim($validated['label']),
-            'activity_type' => $this->normalizeActivityType($validated['activity_type'] ?? null),
-            'is_active' => true,
-        ]);
+            return $structureNode->academicCourses()->create([
+                'code' => $code,
+                'label' => trim($validated['label']),
+                'activity_type' => $this->normalizeActivityType($validated['activity_type'] ?? null),
+                'is_active' => true,
+            ]);
+        });
 
         return (new AcademicCourseResource($course->load('academicStructureNode.parent.parent.parent')))
             ->response()
@@ -80,20 +84,8 @@ class EstablishmentAcademicCourseController extends Controller
             Response::HTTP_NOT_FOUND,
         );
 
-        if (! $request->has('code')) {
-            $request->merge(['code' => $academicCourse->code]);
-        }
-        if ($request->has('code')) {
-            $request->merge(['code' => mb_strtoupper(trim((string) $request->input('code')))]);
-        }
-
         $validated = $request->validate([
-            'code' => [
-                'sometimes', 'required', 'string', 'max:32', 'regex:/^[A-Z0-9._-]+$/',
-                Rule::unique('academic_courses', 'code')
-                    ->ignore($academicCourse->id)
-                    ->where(fn (QueryBuilder $query) => $query->where('academic_structure_node_id', $academicCourse->academic_structure_node_id)),
-            ],
+            'code' => ['prohibited'],
             'label' => ['sometimes', 'required', 'string', 'max:160'],
             'activity_type' => ['sometimes', 'nullable', 'string', 'max:64'],
             'is_active' => ['sometimes', 'boolean'],
@@ -161,12 +153,21 @@ class EstablishmentAcademicCourseController extends Controller
         return true;
     }
 
-    private function validateUniqueCode(AcademicStructureNode $node, string $code): void
+    private function generateCourseCode(AcademicStructureNode $node, string $label): string
     {
-        if ($node->academicCourses()->whereRaw('LOWER(code) = ?', [mb_strtolower($code)])->exists()) {
-            throw ValidationException::withMessages([
-                'code' => ['Ce code est déjà utilisé pour ce niveau et cette année scolaire.'],
-            ]);
+        $words = preg_split('/[^A-Z0-9]+/', Str::upper(Str::ascii($label)), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $words = array_values(array_filter($words, fn (string $word): bool => ! in_array($word, ['DE', 'DES', 'DU', 'LA', 'LE', 'LES', 'ET'], true)));
+        $prefix = count($words) > 1
+            ? implode('', array_map(fn (string $word): string => substr($word, 0, 1), array_slice($words, 0, 4)))
+            : substr($words[0] ?? 'COURS', 0, 3);
+        $prefix = $prefix !== '' ? $prefix : 'COU';
+
+        for ($sequence = 1; ; $sequence++) {
+            $code = sprintf('%s-%03d', $prefix, $sequence);
+
+            if (! $node->academicCourses()->whereRaw('LOWER(code) = ?', [mb_strtolower($code)])->exists()) {
+                return $code;
+            }
         }
     }
 

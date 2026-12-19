@@ -5,10 +5,12 @@ use App\Http\Controllers\Api\V1\EstablishmentAcademicPeriodController;
 use App\Http\Controllers\Api\V1\EstablishmentAttendanceController;
 use App\Http\Controllers\Api\V1\EstablishmentDetailsController;
 use App\Http\Controllers\Api\V1\EstablishmentExchangeRateController;
+use App\Http\Controllers\Api\V1\EstablishmentSchoolFeeController;
 use App\Http\Controllers\Api\V1\EstablishmentStaffController;
 use App\Http\Controllers\Api\V1\EstablishmentStudentController;
 use App\Http\Controllers\Api\V1\EstablishmentUserController;
 use App\Http\Controllers\Api\V1\GeoController;
+use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\OrganizationEstablishmentController;
 use App\Http\Controllers\Api\V1\OrganizationSubscriptionController;
 use App\Http\Controllers\Api\V1\OrganizationUserController;
@@ -73,6 +75,8 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
     Route::middleware(['auth:sanctum', EnsureActiveUser::class])->group(function (): void {
         Route::get('/auth/me', [SessionController::class, 'show'])->name('auth.me');
         Route::post('/auth/logout', [SessionController::class, 'destroy'])->name('auth.logout');
+        Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
+        Route::post('/notifications/read-all', [NotificationController::class, 'markAllRead'])->name('notifications.read-all');
 
         Route::patch('/establishments/{establishment}', [EstablishmentDetailsController::class, 'update'])
             ->whereNumber('establishment')
@@ -91,6 +95,44 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
                     ->whereNumber('establishment')
                     ->middleware(['subscription.active', 'permission:finance.manage'])
                     ->name('exchange-rates.store');
+
+                Route::get('/fees', [EstablishmentSchoolFeeController::class, 'index'])
+                    ->whereNumber('establishment')
+                    ->middleware(['subscription.active', 'permission:finance.view'])
+                    ->name('fees.index');
+
+                Route::post('/fees', [EstablishmentSchoolFeeController::class, 'store'])
+                    ->whereNumber('establishment')
+                    ->middleware(['subscription.active', 'permission:finance.manage'])
+                    ->name('fees.store');
+
+                Route::get('/balances', [EstablishmentSchoolFeeController::class, 'balances'])
+                    ->whereNumber('establishment')
+                    ->middleware(['subscription.active', 'permission:finance.view'])
+                    ->name('balances.index');
+
+                Route::get('/students/{student}/charges', [EstablishmentSchoolFeeController::class, 'studentCharges'])
+                    ->whereNumber('establishment')
+                    ->whereNumber('student')
+                    ->middleware(['subscription.active', 'permission:finance.view'])
+                    ->name('student-charges.index');
+
+                Route::get('/payments', [EstablishmentSchoolFeeController::class, 'payments'])
+                    ->whereNumber('establishment')
+                    ->middleware(['subscription.active', 'permission:finance.view'])
+                    ->name('payments.index');
+
+                Route::post('/payments', [EstablishmentSchoolFeeController::class, 'collect'])
+                    ->whereNumber('establishment')
+                    ->middleware(['subscription.active', 'permission:finance.collect'])
+                    ->name('payments.store');
+
+                Route::post('/payments/{payment}/cancel', [EstablishmentSchoolFeeController::class, 'cancel'])
+                    ->whereNumber('establishment')
+                    ->whereNumber('payment')
+                    ->middleware(['subscription.active', 'permission:finance.cancel'])
+                    ->name('payments.cancel');
+
                 Route::get('/staff', [EstablishmentStaffController::class, 'index'])
                     ->whereNumber('establishment')
                     ->middleware(['subscription.active', 'permission:staff.view'])

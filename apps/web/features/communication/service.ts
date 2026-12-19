@@ -27,11 +27,11 @@ export const communicationService = {
       },
     ),
 
-  notifications: () => run(() => apiClient.get<AppNotification[]>('/notifications'), () => demoDb().notifications, 120),
+  notifications: () => run(() => apiClient.get<AppNotification[]>('/v1/notifications'), () => demoDb().notifications, 120),
 
   markAllRead: () =>
     run(
-      () => apiClient.post<void>('/notifications/read-all'),
+      () => apiClient.post<void>('/v1/notifications/read-all'),
       () => {
         demoDb().notifications.forEach((n) => (n.read = true))
       },

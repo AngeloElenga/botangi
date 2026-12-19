@@ -27,6 +27,8 @@ interface ApiAcademicPeriod {
   school_year_id: string
   label: string
   position: number
+  start_date: string | null
+  end_date: string | null
   is_open: boolean
 }
 
@@ -41,7 +43,6 @@ interface ApiAcademicPeriodResponse {
 export interface AcademicCourseInput {
   schoolYearId: string
   academicStructureNodeId: string
-  code: string
   label: string
   activityType: string
 }
@@ -67,6 +68,8 @@ function mapApiAcademicPeriod(period: ApiAcademicPeriod, schoolId: string): Peri
     yearId: period.school_year_id,
     label: period.label,
     order: period.position,
+    startDate: period.start_date,
+    endDate: period.end_date,
     status: period.is_open ? 'ouverte' : 'cloturee',
   }
 }
@@ -128,12 +131,14 @@ export const pedagogyService = {
       .filter((period) => period.schoolId === schoolId && (!schoolYearId || period.yearId === schoolYearId))
       .sort((left, right) => left.order - right.order),
   ),
-  createAcademicPeriod: (schoolId: string, schoolYearId: string, input: { label: string; position: number }) => run(
+  createAcademicPeriod: (schoolId: string, schoolYearId: string, input: { label: string; position: number; startDate: string; endDate: string }) => run(
     async () => {
       const response = await apiClient.post<ApiAcademicPeriodResponse>(`/v1/establishments/${schoolId}/academic-periods`, {
         school_year_id: schoolYearId,
         label: input.label.trim(),
         position: input.position,
+        start_date: input.startDate,
+        end_date: input.endDate,
       })
       return mapApiAcademicPeriod(response.data, schoolId)
     },
@@ -142,15 +147,35 @@ export const pedagogyService = {
       if (db.periods.some((period) => period.yearId === schoolYearId && period.label.trim().toLocaleLowerCase() === input.label.trim().toLocaleLowerCase())) {
         throw new Error('Cette période existe déjà pour cette année scolaire.')
       }
+      if (input.endDate < input.startDate) throw new Error('La date de fin doit être égale ou postérieure à la date de début.')
       const period: Period = {
         id: demoId('period'),
         schoolId,
         yearId: schoolYearId,
         label: input.label.trim(),
         order: input.position,
+        startDate: input.startDate,
+        endDate: input.endDate,
         status: 'ouverte',
       }
       db.periods.push(period)
+      return period
+    },
+  ),
+  updateAcademicPeriod: (schoolId: string, periodId: string, input: { startDate: string; endDate: string }) => run(
+    async () => {
+      const response = await apiClient.patch<ApiAcademicPeriodResponse>(`/v1/establishments/${schoolId}/academic-periods/${periodId}`, {
+        start_date: input.startDate,
+        end_date: input.endDate,
+      })
+      return mapApiAcademicPeriod(response.data, schoolId)
+    },
+    () => {
+      const period = demoDb().periods.find((item) => item.id === periodId && item.schoolId === schoolId)
+      if (!period) throw new Error('Période introuvable dans cet établissement.')
+      if (input.endDate < input.startDate) throw new Error('La date de fin doit être égale ou postérieure à la date de début.')
+      period.startDate = input.startDate
+      period.endDate = input.endDate
       return period
     },
   ),
@@ -181,7 +206,6 @@ export const pedagogyService = {
       const response = await apiClient.post<ApiAcademicCourseResponse>(`/v1/establishments/${schoolId}/academic-courses`, {
         school_year_id: input.schoolYearId,
         academic_structure_node_id: input.academicStructureNodeId,
-        code: input.code.trim(),
         label: input.label.trim(),
         activity_type: input.activityType.trim() || null,
       })
@@ -189,15 +213,17 @@ export const pedagogyService = {
     },
     () => {
       const db = demoDb()
-      if (db.subjects.some((subject) => subject.academicStructureNodeId === input.academicStructureNodeId && subject.code.toLowerCase() === input.code.trim().toLowerCase())) {
-        throw new Error('Ce code est déjà utilisé pour ce niveau et cette année scolaire.')
-      }
+      const words = input.label.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().split(/[^A-Z0-9]+/).filter((word) => word && !['DE', 'DES', 'DU', 'LA', 'LE', 'LES', 'ET'].includes(word))
+      const prefix = (words.length > 1 ? words.slice(0, 4).map((word) => word[0]).join('') : (words[0] ?? 'COURS').slice(0, 3)) || 'COU'
+      const existingCodes = new Set(db.subjects.filter((subject) => subject.academicStructureNodeId === input.academicStructureNodeId).map((subject) => subject.code))
+      let sequence = 1
+      while (existingCodes.has(`${prefix}-${String(sequence).padStart(3, '0')}`)) sequence++
       const subject: Subject = {
         id: demoId('course'),
         schoolId,
         schoolYearId: input.schoolYearId,
         academicStructureNodeId: input.academicStructureNodeId,
-        code: input.code.trim().toUpperCase(),
+        code: `${prefix}-${String(sequence).padStart(3, '0')}`,
         name: input.label.trim(),
         activityType: input.activityType.trim() || null,
         isActive: true,
@@ -206,10 +232,9 @@ export const pedagogyService = {
       return subject
     },
   ),
-  updateAcademicCourse: (schoolId: string, courseId: string, input: Pick<AcademicCourseInput, 'code' | 'label' | 'activityType'>) => run(
+  updateAcademicCourse: (schoolId: string, courseId: string, input: Pick<AcademicCourseInput, 'label' | 'activityType'>) => run(
     async () => {
       const response = await apiClient.patch<ApiAcademicCourseResponse>(`/v1/establishments/${schoolId}/academic-courses/${courseId}`, {
-        code: input.code.trim(),
         label: input.label.trim(),
         activity_type: input.activityType.trim() || null,
       })
@@ -218,7 +243,6 @@ export const pedagogyService = {
     () => {
       const subject = demoDb().subjects.find((item) => item.id === courseId && item.schoolId === schoolId)
       if (!subject) throw new Error('Cours introuvable dans cet établissement.')
-      subject.code = input.code.trim().toUpperCase()
       subject.name = input.label.trim()
       subject.activityType = input.activityType.trim() || null
       return subject

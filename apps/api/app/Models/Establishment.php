@@ -118,6 +118,21 @@ class Establishment extends Model
         return $this->hasMany(EstablishmentExchangeRate::class);
     }
 
+    public function schoolFees(): HasMany
+    {
+        return $this->hasMany(SchoolFee::class);
+    }
+
+    public function studentFeeCharges(): HasMany
+    {
+        return $this->hasMany(StudentFeeCharge::class);
+    }
+
+    public function studentFeePayments(): HasMany
+    {
+        return $this->hasMany(StudentFeePayment::class);
+    }
+
     public function subscriptions(): HasMany
     {
         return $this->hasMany(EstablishmentSubscription::class);

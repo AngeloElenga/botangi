@@ -29,11 +29,7 @@ function ThemeToggle() {
 }
 
 function Notifications() {
-  const { data, mutate } = useSWR(IS_DEMO ? ['notifications'] : null, () => communicationService.notifications())
-
-  // Laravel does not expose the notifications endpoints yet. Keep the demo
-  // experience available without generating repeated 404s in API mode.
-  if (!IS_DEMO) return null
+  const { data, mutate } = useSWR(['notifications'], () => communicationService.notifications())
 
   const unread = data?.filter((n) => !n.read).length ?? 0
   return (

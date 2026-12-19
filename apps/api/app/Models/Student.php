@@ -45,6 +45,16 @@ class Student extends Model
         return $this->hasMany(StudentAttendance::class);
     }
 
+    public function feeCharges(): HasMany
+    {
+        return $this->hasMany(StudentFeeCharge::class);
+    }
+
+    public function feePayments(): HasMany
+    {
+        return $this->hasMany(StudentFeePayment::class);
+    }
+
     protected function casts(): array
     {
         return [

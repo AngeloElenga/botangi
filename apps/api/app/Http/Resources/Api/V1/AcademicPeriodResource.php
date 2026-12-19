@@ -17,7 +17,11 @@ class AcademicPeriodResource extends JsonResource
             'school_year_id' => (string) $this->school_year_id,
             'label' => $this->label,
             'position' => $this->position,
+            'start_date' => $this->start_date?->format('Y-m-d'),
+            'end_date' => $this->end_date?->format('Y-m-d'),
             'is_open' => $this->is_open,
+            'closed_at' => $this->closed_at?->toISOString(),
+            'closure_type' => $this->closure_type,
         ];
     }
 }

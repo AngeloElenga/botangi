@@ -1,6 +1,6 @@
 'use client'
 
-import { Suspense, useState } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import useSWR from 'swr'
 import { Banknote, Plus } from 'lucide-react'
@@ -21,13 +21,17 @@ import { financeService, type BalanceRow, type FeeRow, type PaymentRow } from '@
 import { studentsService } from '@/features/students/service'
 import { useAction, useSchool } from '@/lib/hooks/use-school'
 import { formatDateTime, formatMoney, formatPercent } from '@/lib/utils/format'
-import type { PaymentChannel } from '@/types/domain'
+import type { Currency, PaymentChannel } from '@/types/domain'
 
 const CHANNEL: Record<PaymentChannel, string> = { especes: 'Espèces', banque: 'Banque', mobile_money: 'Mobile Money' }
 
 function localDateInputValue() {
   const date = new Date()
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+
+function normalizeSearch(value: string) {
+  return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('fr')
 }
 
 export default function FinancePage() {
@@ -44,51 +48,57 @@ function Finance() {
   const fees = useSWR(schoolId ? ['fees', schoolId] : null, () => financeService.fees(schoolId))
   const payments = useSWR(schoolId ? ['payments', schoolId] : null, () => financeService.payments(schoolId))
   const b = balances.data ?? []
-  const due = b.reduce((s, r) => s + r.due, 0)
-  const paid = b.reduce((s, r) => s + r.paid, 0)
+  const amountByCurrency = (field: 'due' | 'paid', currency: Currency) => b
+    .filter((row) => row.currency === currency)
+    .reduce((sum, row) => sum + row[field], 0)
+  const dueUsd = amountByCurrency('due', 'USD')
+  const dueCdf = amountByCurrency('due', 'CDF')
+  const paidUsd = amountByCurrency('paid', 'USD')
+  const paidCdf = amountByCurrency('paid', 'CDF')
 
   const balanceCols: Column<BalanceRow>[] = [
     { id: 'name', header: 'Élève', value: (r) => r.name, sortable: true, cell: (r) => <div className="flex flex-col"><span className="font-medium">{r.name}</span><span className="font-mono text-xs text-muted-foreground">{r.matricule}</span></div> },
     { id: 'class', header: 'Classe', value: (r) => r.className, sortable: true, cell: (r) => r.className },
-    { id: 'due', header: 'Dû', align: 'right', value: (r) => r.due, sortable: true, hideOnMobile: true, cell: (r) => <span className="font-mono">{formatMoney(r.due)}</span> },
-    { id: 'paid', header: 'Payé', align: 'right', value: (r) => r.paid, sortable: true, hideOnMobile: true, cell: (r) => <span className="font-mono">{formatMoney(r.paid)}</span> },
-    { id: 'bal', header: 'Reste', align: 'right', value: (r) => r.balance, sortable: true, cell: (r) => <span className={`font-mono ${r.balance > 0 ? 'text-destructive' : ''}`}>{formatMoney(r.balance)}</span> },
+    { id: 'currency', header: 'Devise', value: (r) => r.currency, cell: (r) => r.currency },
+    { id: 'due', header: 'Dû', align: 'right', value: (r) => r.due, sortable: true, hideOnMobile: true, cell: (r) => <span className="font-mono">{formatMoney(r.due, r.currency)}</span> },
+    { id: 'paid', header: 'Payé', align: 'right', value: (r) => r.paid, sortable: true, hideOnMobile: true, cell: (r) => <span className="font-mono">{formatMoney(r.paid, r.currency)}</span> },
+    { id: 'bal', header: 'Reste', align: 'right', value: (r) => r.balance, sortable: true, cell: (r) => <span className={`font-mono ${r.balance > 0 ? 'text-destructive' : ''}`}>{formatMoney(r.balance, r.currency)}</span> },
     { id: 'state', header: 'Situation', value: (r) => r.state, cell: (r) => <Status value={r.state} /> },
     ...(can('finance.collect') ? [{ id: 'act', header: '', value: () => '', cell: (r: BalanceRow) => r.balance > 0 && <Button size="sm" variant="outline" onClick={() => setCollectFor(r.studentId)}>Encaisser</Button> }] : []),
   ]
   const feeCols: Column<FeeRow>[] = [
     { id: 'label', header: 'Frais', value: (r) => r.label, sortable: true, cell: (r) => <div className="flex flex-col"><span className="font-medium">{r.label}</span><span className="text-xs text-muted-foreground">{r.categoryLabel} · {r.periodLabel}</span></div> },
     { id: 'classes', header: 'Classes', value: (r) => r.classLabels, hideOnMobile: true, cell: (r) => <span className="text-sm text-muted-foreground">{r.classLabels}</span> },
-    { id: 'amount', header: 'Montant', align: 'right', value: (r) => r.amount, sortable: true, cell: (r) => <span className="font-mono">{formatMoney(r.amount)}</span> },
-    { id: 'rate', header: 'Recouvré', align: 'right', value: (r) => (r.expected ? r.collected / r.expected : 0), sortable: true, cell: (r) => <span className="font-mono text-sm">{formatMoney(r.collected)} <span className="text-muted-foreground">({formatPercent(r.expected ? (r.collected / r.expected) * 100 : 0, 0)})</span></span> },
+    { id: 'amount', header: 'Montant', align: 'right', value: (r) => r.amount, sortable: true, cell: (r) => <span className="font-mono">{formatMoney(r.amount, r.currency)}</span> },
+    { id: 'rate', header: 'Recouvré', align: 'right', value: (r) => (r.expected ? r.collected / r.expected : 0), sortable: true, cell: (r) => <span className="font-mono text-sm">{formatMoney(r.collected, r.currency)} <span className="text-muted-foreground">({formatPercent(r.expected ? (r.collected / r.expected) * 100 : 0, 0)})</span></span> },
   ]
   const paymentCols: Column<PaymentRow>[] = [
     { id: 'receipt', header: 'Reçu', value: (r) => r.receiptNo, sortable: true, cell: (r) => <span className="font-mono text-xs">{r.receiptNo}</span> },
     { id: 'date', header: 'Date', value: (r) => r.date, sortable: true, cell: (r) => <span className="text-sm">{formatDateTime(r.date)}</span> },
     { id: 'student', header: 'Élève', value: (r) => r.studentName, sortable: true, cell: (r) => <div className="flex flex-col"><span className="font-medium">{r.studentName}</span><span className="text-xs text-muted-foreground">{r.feeLabel}</span></div> },
-    { id: 'channel', header: 'Canal', value: (r) => r.channel, hideOnMobile: true, cell: (r) => <span className="text-sm">{CHANNEL[r.channel]} · {r.cashboxName}</span> },
-    { id: 'amount', header: 'Montant', align: 'right', value: (r) => r.amount, sortable: true, cell: (r) => <span className={`font-mono ${r.status === 'annule' ? 'line-through text-muted-foreground' : ''}`}>{formatMoney(r.amount)}</span> },
+    { id: 'channel', header: 'Canal', value: (r) => r.channel, hideOnMobile: true, cell: (r) => <span className="text-sm">{CHANNEL[r.channel]}</span> },
+    { id: 'amount', header: 'Montant reçu', align: 'right', value: (r) => r.amount, sortable: true, cell: (r) => <div className={`flex flex-col text-right font-mono ${r.status === 'annule' ? 'line-through text-muted-foreground' : ''}`}><span>{formatMoney(r.amount, r.currency)}</span>{r.currencyApplied && r.currencyApplied !== r.currency && <span className="text-xs text-muted-foreground">Appliqué : {formatMoney(r.amountApplied ?? 0, r.currencyApplied)}</span>}</div> },
     { id: 'status', header: 'Statut', value: (r) => r.status, cell: (r) => <Status value={r.status} /> },
     ...(can('finance.cancel') ? [{ id: 'act', header: '', value: () => '', cell: (r: PaymentRow) => r.status === 'valide' && <Button size="sm" variant="ghost" onClick={() => setCancelling(r)}>Annuler</Button> }] : []),
   ]
 
   return (
     <RequirePermission permission="finance.view">
-      <PageHeader title="Frais scolaires" description="Chaque encaissement génère un reçu numéroté et alimente la caisse choisie. Un paiement ne se supprime pas : il s'annule avec motif."
+      <PageHeader title="Frais scolaires" description="Les frais et les encaissements gardent leur devise. Les paiements convertis conservent le taux appliqué et un reçu traçable."
         actions={<>
           {can('finance.manage') && <Button variant="outline" onClick={() => setCreatingFee(true)}><Plus />Nouveau frais</Button>}
           {can('finance.collect') && <Button onClick={() => setCollectFor('')}><Banknote />Encaisser</Button>}
         </>} />
       <SchoolExchangeRatePanel editable={can('finance.manage')} />
       <StatGrid>
-        <StatCard label="Attendu" value={formatMoney(due)} />
-        <StatCard label="Encaissé" value={formatMoney(paid)} tone="success" hint={formatPercent(due ? (paid / due) * 100 : 0, 0)} />
-        <StatCard label="Reste à recouvrer" value={formatMoney(due - paid)} tone="warning" />
+        <StatCard label="Attendu" value={<span className="text-base">{formatMoney(dueUsd, 'USD')} · {formatMoney(dueCdf, 'CDF')}</span>} />
+        <StatCard label="Encaissé" value={<span className="text-base">{formatMoney(paidUsd, 'USD')} · {formatMoney(paidCdf, 'CDF')}</span>} tone="success" hint="USD et CDF présentés séparément" />
+        <StatCard label="Reste à recouvrer" value={<span className="text-base">{formatMoney(dueUsd - paidUsd, 'USD')} · {formatMoney(dueCdf - paidCdf, 'CDF')}</span>} tone="warning" />
         <StatCard label="Élèves non soldés" value={b.filter((r) => r.balance > 0).length} tone="danger" />
       </StatGrid>
       <Tabs defaultValue="balances">
         <TabsList><TabsTrigger value="balances">Situation des élèves</TabsTrigger><TabsTrigger value="payments">Encaissements</TabsTrigger><TabsTrigger value="fees">Grille des frais</TabsTrigger></TabsList>
-        <TabsContent value="balances"><DataTable data={balances.data} isLoading={balances.isLoading} error={balances.error} onRetry={balances.mutate} columns={balanceCols} getRowId={(r) => r.studentId} exportName="situation-frais" printable /></TabsContent>
+        <TabsContent value="balances"><DataTable data={balances.data} isLoading={balances.isLoading} error={balances.error} onRetry={balances.mutate} columns={balanceCols} getRowId={(r) => r.rowId} exportName="situation-frais" printable /></TabsContent>
         <TabsContent value="payments"><DataTable data={payments.data} isLoading={payments.isLoading} error={payments.error} columns={paymentCols} getRowId={(r) => r.id} exportName="encaissements" printable /></TabsContent>
         <TabsContent value="fees"><DataTable data={fees.data} isLoading={fees.isLoading} error={fees.error} columns={feeCols} getRowId={(r) => r.id} exportName="frais" /></TabsContent>
       </Tabs>
@@ -142,57 +152,86 @@ function SchoolExchangeRatePanel({ editable }: { editable: boolean }) {
 function CollectDialog({ initialStudentId, onClose }: { initialStudentId: string; onClose: () => void }) {
   const { schoolId, actor } = useSchool()
   const students = useSWR(['students', schoolId], () => studentsService.list(schoolId))
-  const boxes = useSWR(['cashboxes', schoolId], () => financeService.cashboxes(schoolId))
+  const classes = useSWR(['classes', schoolId], () => studentsService.classes(schoolId))
   const [studentId, setStudentId] = useState(initialStudentId)
+  const [selectedClassId, setSelectedClassId] = useState('all')
+  const [studentSearch, setStudentSearch] = useState('')
   const charges = useSWR(studentId ? ['charges', schoolId, studentId] : null, () => financeService.studentCharges(schoolId, studentId))
   const [chargeId, setChargeId] = useState('')
   const [amount, setAmount] = useState('')
+  const [currency, setCurrency] = useState<Currency>('USD')
   const [channel, setChannel] = useState<PaymentChannel>('especes')
-  const [cashboxId, setCashboxId] = useState('')
   const [reference, setReference] = useState('')
+  const idempotencyKey = useRef<string | null>(null)
+  const initializedStudent = useRef(false)
   const { exec, pending } = useAction()
+  useEffect(() => {
+    if (initializedStudent.current || !students.data) return
+    initializedStudent.current = true
+    const initialStudent = students.data.find((student) => student.id === initialStudentId)
+    if (initialStudent) setSelectedClassId(initialStudent.classId || 'all')
+  }, [students.data, initialStudentId])
+  const normalizedSearch = normalizeSearch(studentSearch.trim())
+  const visibleStudents = (students.data ?? []).filter((student) => {
+    if (student.status !== 'actif') return false
+    if (selectedClassId !== 'all' && student.classId !== selectedClassId) return false
+    if (!normalizedSearch) return true
+    const haystack = normalizeSearch(`${student.lastName} ${student.postName} ${student.firstName} ${student.matricule}`)
+    return haystack.includes(normalizedSearch)
+  })
   const charge = charges.data?.find((c) => c.id === chargeId)
   const value = Number(amount)
-  const amountError = amount && (!(value > 0) ? 'Montant invalide.' : charge && value > charge.remaining ? `Le reste dû est de ${formatMoney(charge.remaining)}.` : '')
-  const openBoxes = (boxes.data ?? []).filter((b) => b.channel === channel)
-  const valid = studentId && chargeId && value > 0 && !amountError && cashboxId && (channel === 'especes' || reference.trim())
+  const amountError = amount && (!(value > 0)
+    ? 'Montant invalide.'
+    : charge && currency === charge.currency && value > charge.remaining
+      ? `Le reste dû est de ${formatMoney(charge.remaining, charge.currency)}.`
+      : '')
+  const valid = studentId && chargeId && value > 0 && !amountError && (channel === 'especes' || reference.trim())
 
   const submit = async () => {
-    const res = await exec(() => financeService.collect(schoolId, { studentId, chargeId, amount: value, channel, cashboxId, reference: reference || undefined }, actor), { success: 'Paiement enregistré.', revalidate: ['balances', 'payments', 'fees', 'cashboxes', 'movements', 'charges', 'students', 'metrics'] })
+    idempotencyKey.current ??= crypto.randomUUID()
+    const res = await exec(() => financeService.collect(schoolId, { studentId, chargeId, amount: value, currency, channel, idempotencyKey: idempotencyKey.current!, reference: reference || undefined }, actor), { success: 'Paiement enregistré.', revalidate: ['balances', 'payments', 'fees', 'charges', 'students', 'metrics'] })
     if (res) onClose()
   }
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !pending) onClose() }}>
       <DialogContent>
-        <DialogHeader><DialogTitle>Encaisser un paiement</DialogTitle><DialogDescription>Le paiement partiel est accepté. La caisse doit être ouverte.</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>Encaisser un paiement</DialogTitle><DialogDescription>Choisissez la classe, retrouvez l’élève, puis indiquez la devise réellement reçue. Le taux du jour est exigé si elle diffère de la devise du frais.</DialogDescription></DialogHeader>
         <div className="flex flex-col gap-4">
-          <div className="flex flex-col gap-2"><Label>Élève</Label>
-            <Select value={studentId} onValueChange={(v) => { setStudentId(v); setChargeId('') }}><SelectTrigger className="w-full"><SelectValue placeholder="Choisir un élève…" /></SelectTrigger>
-              <SelectContent>{students.data?.filter((s) => s.status === 'actif').map((s) => <SelectItem key={s.id} value={s.id}>{s.lastName} {s.firstName} — {s.className}</SelectItem>)}</SelectContent>
+          <div className="flex flex-col gap-2"><Label>Classe complète</Label>
+            <Select value={selectedClassId} onValueChange={(v) => { setSelectedClassId(v ?? 'all'); setStudentId(''); setChargeId(''); setAmount(''); idempotencyKey.current = null }}><SelectTrigger className="w-full"><SelectValue placeholder="Choisir une classe…" /></SelectTrigger>
+              <SelectContent><SelectItem value="all">Toutes les classes</SelectItem>{classes.data?.map((classroom) => <SelectItem key={classroom.id} value={classroom.id}>{[classroom.structureLabel, classroom.name].filter(Boolean).join(' · ')}</SelectItem>)}</SelectContent>
             </Select>
+            {classes.error && <div className="flex items-center justify-between gap-2 text-xs text-destructive"><span>Impossible de charger les classes.</span><Button type="button" size="sm" variant="outline" disabled={classes.isValidating} onClick={() => void classes.mutate()}>Réessayer</Button></div>}
+          </div>
+          <div className="flex flex-col gap-2"><Label htmlFor="collect-student-search">Rechercher par nom, postnom, prénom ou matricule</Label><Input id="collect-student-search" value={studentSearch} onChange={(event) => setStudentSearch(event.target.value)} placeholder="Ex. KABUYA Aline ou CSB-26-0042" /></div>
+          <div className="flex flex-col gap-2"><Label>Élève</Label>
+            <Select value={studentId} onValueChange={(v) => { setStudentId(v ?? ''); setChargeId(''); setAmount(''); idempotencyKey.current = null }}><SelectTrigger className="w-full"><SelectValue placeholder="Choisir un élève…" /></SelectTrigger>
+              <SelectContent>{visibleStudents.map((student) => <SelectItem key={student.id} value={student.id}>{student.lastName} {student.postName} {student.firstName} — {student.className}</SelectItem>)}</SelectContent>
+            </Select>
+            {visibleStudents.length === 0 && <p className="text-xs text-muted-foreground">Aucun élève actif ne correspond à cette classe et à cette recherche.</p>}
           </div>
           <div className="flex flex-col gap-2"><Label>Frais</Label>
-            <Select value={chargeId} onValueChange={(v) => { setChargeId(v); const c = charges.data?.find((x) => x.id === v); if (c) setAmount(String(c.remaining)) }} disabled={!studentId}><SelectTrigger className="w-full"><SelectValue placeholder="Choisir…" /></SelectTrigger>
-              <SelectContent>{charges.data?.map((c) => <SelectItem key={c.id} value={c.id} disabled={c.remaining <= 0}>{c.label} — reste {formatMoney(c.remaining)}</SelectItem>)}</SelectContent>
+            <Select value={chargeId} onValueChange={(v) => { const nextChargeId = v ?? ''; const selected = charges.data?.find((item) => item.id === nextChargeId); setChargeId(nextChargeId); if (selected) { setCurrency(selected.currency); setAmount(String(selected.remaining)) } idempotencyKey.current = null }} disabled={!studentId}><SelectTrigger className="w-full"><SelectValue placeholder="Choisir…" /></SelectTrigger>
+              <SelectContent>{charges.data?.map((c) => <SelectItem key={c.id} value={c.id} disabled={c.remaining <= 0}>{c.label} — reste {formatMoney(c.remaining, c.currency)}</SelectItem>)}</SelectContent>
             </Select>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
-            <div className="flex flex-col gap-2"><Label htmlFor="pay-amount">Montant (USD)</Label><Input id="pay-amount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} aria-invalid={!!amountError} />{amountError && <p className="text-xs text-destructive">{amountError}</p>}</div>
+            <div className="flex flex-col gap-2"><Label>Devise reçue</Label>
+              <Select value={currency} onValueChange={(v) => { setCurrency((v ?? 'USD') as Currency); setAmount(''); idempotencyKey.current = null }}><SelectTrigger className="w-full"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="USD">Dollar américain (USD)</SelectItem><SelectItem value="CDF">Franc congolais (CDF)</SelectItem></SelectContent></Select>
+            </div>
+            <div className="flex flex-col gap-2"><Label htmlFor="pay-amount">Montant reçu ({currency})</Label><Input id="pay-amount" inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value); idempotencyKey.current = null }} aria-invalid={!!amountError} />{amountError && <p className="text-xs text-destructive">{amountError}</p>}</div>
             <div className="flex flex-col gap-2"><Label>Canal</Label>
-              <Select value={channel} onValueChange={(v) => { setChannel(v as PaymentChannel); setCashboxId('') }}><SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+              <Select value={channel} onValueChange={(v) => { setChannel((v ?? 'especes') as PaymentChannel); idempotencyKey.current = null }}><SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
                 <SelectContent>{Object.entries(CHANNEL).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}</SelectContent>
               </Select>
             </div>
-            <div className="flex flex-col gap-2"><Label>Caisse</Label>
-              <Select value={cashboxId} onValueChange={(v) => setCashboxId(v ?? "")}><SelectTrigger className="w-full"><SelectValue placeholder="Choisir…" /></SelectTrigger>
-                <SelectContent>{openBoxes.map((b) => <SelectItem key={b.id} value={b.id} disabled={b.status !== 'ouverte'}>{b.name}{b.status !== 'ouverte' ? ' (fermée)' : ''}</SelectItem>)}</SelectContent>
-              </Select>
-            </div>
-            {channel !== 'especes' && <div className="flex flex-col gap-2"><Label htmlFor="pay-ref">Référence de transaction</Label><Input id="pay-ref" value={reference} onChange={(e) => setReference(e.target.value)} className="font-mono" /></div>}
+            {channel !== 'especes' && <div className="flex flex-col gap-2"><Label htmlFor="pay-ref">Référence de transaction</Label><Input id="pay-ref" value={reference} onChange={(e) => { setReference(e.target.value); idempotencyKey.current = null }} className="font-mono" /></div>}
           </div>
         </div>
-        <DialogFooter><Button variant="outline" disabled={pending} onClick={onClose}>Annuler</Button><Button disabled={!valid || pending} onClick={submit}>Encaisser {value > 0 ? formatMoney(value) : ''}</Button></DialogFooter>
+        {charge && currency !== charge.currency && <p className="text-xs text-muted-foreground">Le montant appliqué au frais sera calculé par Laravel au taux daté de cet établissement.</p>}
+        <DialogFooter><Button variant="outline" disabled={pending} onClick={onClose}>Annuler</Button><Button disabled={!valid || pending} onClick={submit}>Encaisser {value > 0 ? formatMoney(value, currency) : ''}</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   )
@@ -200,25 +239,33 @@ function CollectDialog({ initialStudentId, onClose }: { initialStudentId: string
 
 function FeeDialog({ onClose }: { onClose: () => void }) {
   const { schoolId, actor } = useSchool()
-  const categories = useSWR(['fee-categories', schoolId], () => financeService.feeCategories(schoolId))
   const { exec, pending } = useAction()
-  const [f, setF] = useState({ categoryId: '', label: '', amount: '', periodLabel: 'Annuel' })
-  const valid = f.categoryId && f.label.trim() && Number(f.amount) > 0
+  const idempotencyKey = useRef<string | null>(null)
+  const [f, setF] = useState({ categoryLabel: '', label: '', amount: '', currency: 'USD' as Currency, periodLabel: 'Annuel' })
+  const valid = f.categoryLabel.trim() && f.label.trim() && Number(f.amount) > 0
+  const update = (next: typeof f) => {
+    setF(next)
+    idempotencyKey.current = null
+  }
   const submit = async () => {
-    const ok = await exec(() => financeService.createFee(schoolId, { ...f, amount: Number(f.amount), classIds: 'all' }, actor), { success: 'Frais créé et appliqué aux élèves.', revalidate: ['fees', 'balances', 'charges', 'metrics'] })
+    idempotencyKey.current ??= crypto.randomUUID()
+    const ok = await exec(() => financeService.createFee(schoolId, { ...f, categoryLabel: f.categoryLabel.trim(), label: f.label.trim(), periodLabel: f.periodLabel.trim(), amount: Number(f.amount), idempotencyKey: idempotencyKey.current! }, actor), { success: 'Frais créé et appliqué aux élèves inscrits.', revalidate: ['fees', 'balances', 'charges', 'metrics'] })
     if (ok) onClose()
   }
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !pending) onClose() }}>
       <DialogContent>
-        <DialogHeader><DialogTitle>Nouveau frais</DialogTitle><DialogDescription>Appliqué à tous les élèves actifs de l&apos;établissement.</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>Nouveau frais</DialogTitle><DialogDescription>Rattaché à l’année scolaire active et appliqué aux élèves actuellement inscrits. Les nouvelles inscriptions recevront aussi ce frais.</DialogDescription></DialogHeader>
         <div className="grid gap-4 sm:grid-cols-2">
-          <div className="flex flex-col gap-2"><Label>Catégorie</Label>
-            <Select value={f.categoryId} onValueChange={(v) => setF({ ...f, categoryId: v })}><SelectTrigger className="w-full"><SelectValue placeholder="Choisir…" /></SelectTrigger><SelectContent>{categories.data?.map((c) => <SelectItem key={c.id} value={c.id}>{c.label}</SelectItem>)}</SelectContent></Select>
+          <div className="flex flex-col gap-2"><Label htmlFor="fee-category">Catégorie</Label>
+            <Input id="fee-category" value={f.categoryLabel} onChange={(event) => update({ ...f, categoryLabel: event.target.value })} placeholder="Ex. Inscription, minerval, transport" />
           </div>
-          <div className="flex flex-col gap-2"><Label htmlFor="fee-period">Période</Label><Input id="fee-period" value={f.periodLabel} onChange={(e) => setF({ ...f, periodLabel: e.target.value })} /></div>
-          <div className="flex flex-col gap-2 sm:col-span-2"><Label htmlFor="fee-label">Libellé</Label><Input id="fee-label" value={f.label} onChange={(e) => setF({ ...f, label: e.target.value })} /></div>
-          <div className="flex flex-col gap-2"><Label htmlFor="fee-amount">Montant (USD)</Label><Input id="fee-amount" inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></div>
+          <div className="flex flex-col gap-2"><Label htmlFor="fee-period">Période</Label><Input id="fee-period" value={f.periodLabel} onChange={(e) => update({ ...f, periodLabel: e.target.value })} /></div>
+          <div className="flex flex-col gap-2 sm:col-span-2"><Label htmlFor="fee-label">Libellé</Label><Input id="fee-label" value={f.label} onChange={(e) => update({ ...f, label: e.target.value })} /></div>
+          <div className="flex flex-col gap-2"><Label htmlFor="fee-amount">Montant ({f.currency})</Label><Input id="fee-amount" inputMode="decimal" value={f.amount} onChange={(e) => update({ ...f, amount: e.target.value })} /></div>
+          <div className="flex flex-col gap-2"><Label>Devise du frais</Label>
+            <Select value={f.currency} onValueChange={(value) => update({ ...f, currency: (value ?? 'USD') as Currency })}><SelectTrigger className="w-full"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="USD">Dollar américain (USD)</SelectItem><SelectItem value="CDF">Franc congolais (CDF)</SelectItem></SelectContent></Select>
+          </div>
         </div>
         <DialogFooter><Button variant="outline" disabled={pending} onClick={onClose}>Annuler</Button><Button disabled={!valid || pending} onClick={submit}>Créer</Button></DialogFooter>
       </DialogContent>
@@ -237,7 +284,7 @@ function CancelDialog({ payment, actor, onClose }: { payment: PaymentRow; actor:
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !pending) onClose() }}>
       <DialogContent>
-        <DialogHeader><DialogTitle>Annuler le reçu {payment.receiptNo}</DialogTitle><DialogDescription>{formatMoney(payment.amount)} — {payment.studentName}. Une écriture de sortie sera passée en caisse.</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>Annuler le reçu {payment.receiptNo}</DialogTitle><DialogDescription>{formatMoney(payment.amount, payment.currency)} — {payment.studentName}. Le paiement restera dans l’historique avec son motif et ne comptera plus dans le solde.</DialogDescription></DialogHeader>
         <div className="flex flex-col gap-2"><Label htmlFor="cancel-reason">Motif (obligatoire)</Label><Textarea id="cancel-reason" value={reason} onChange={(e) => setReason(e.target.value)} /></div>
         <DialogFooter><Button variant="outline" disabled={pending} onClick={onClose}>Retour</Button><Button variant="destructive" disabled={reason.trim().length < 5 || pending} onClick={submit}>Confirmer l&apos;annulation</Button></DialogFooter>
       </DialogContent>

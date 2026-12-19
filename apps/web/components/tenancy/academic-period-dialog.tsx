@@ -16,6 +16,8 @@ export function AcademicPeriodDialog({ establishmentId, onOpenChange }: { establ
   const years = useSWR(['school-years', establishmentId], () => tenancyService.schoolYears(establishmentId))
   const [schoolYearId, setSchoolYearId] = useState('')
   const [label, setLabel] = useState('')
+  const [startDate, setStartDate] = useState('')
+  const [endDate, setEndDate] = useState('')
   const periods = useSWR(
     schoolYearId ? ['periods', establishmentId, schoolYearId] : null,
     () => pedagogyService.periods(establishmentId, schoolYearId),
@@ -28,15 +30,32 @@ export function AcademicPeriodDialog({ establishmentId, onOpenChange }: { establ
   }, [years.data, schoolYearId])
 
   const nextPosition = Math.max(0, ...(periods.data ?? []).map((period) => period.order)) + 1
+  const selectedYear = years.data?.find((year) => year.id === schoolYearId)
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
-    if (!schoolYearId || !label.trim()) return
+    if (!schoolYearId || !label.trim() || !startDate || !endDate) return
 
     const created = await exec(
-      () => pedagogyService.createAcademicPeriod(establishmentId, schoolYearId, { label: label.trim(), position: nextPosition }),
+      () => pedagogyService.createAcademicPeriod(establishmentId, schoolYearId, { label: label.trim(), position: nextPosition, startDate, endDate }),
       { success: 'Période ajoutée à l’année scolaire.', revalidate: ['periods'] },
     )
-    if (created) setLabel('')
+    if (created) {
+      setLabel('')
+      setStartDate('')
+      setEndDate('')
+    }
+  }
+
+  const saveDates = async (event: React.FormEvent<HTMLFormElement>, periodId: string) => {
+    event.preventDefault()
+    const fields = new FormData(event.currentTarget)
+    const nextStartDate = String(fields.get('start_date') ?? '')
+    const nextEndDate = String(fields.get('end_date') ?? '')
+    const saved = await exec(
+      () => pedagogyService.updateAcademicPeriod(establishmentId, periodId, { startDate: nextStartDate, endDate: nextEndDate }),
+      { success: 'Dates de la période mises à jour.', revalidate: ['periods'] },
+    )
+    if (saved) await periods.mutate()
   }
 
   return (
@@ -45,7 +64,7 @@ export function AcademicPeriodDialog({ establishmentId, onOpenChange }: { establ
         <DialogHeader>
           <DialogTitle>Périodes scolaires</DialogTitle>
           <DialogDescription>
-            Définissez les périodes utilisées par cet établissement pour l’année choisie. Les libellés et le nombre de périodes restent configurables.
+            Définissez les périodes de l’année et leurs dates. Botangi avertira l’établissement trois jours avant la clôture, puis clôturera automatiquement à la date de fin. Vous pouvez aussi clôturer une période manuellement.
           </DialogDescription>
         </DialogHeader>
 
@@ -70,13 +89,23 @@ export function AcademicPeriodDialog({ establishmentId, onOpenChange }: { establ
               </Select>
             </div>
 
-            <form onSubmit={submit} className="grid gap-3 rounded-lg border p-3 sm:grid-cols-[1fr_auto] sm:items-end">
-              <div className="flex flex-col gap-2">
+            <form onSubmit={submit} className="grid gap-3 rounded-lg border p-3 sm:grid-cols-2">
+              <div className="flex flex-col gap-2 sm:col-span-2">
                 <Label htmlFor="academic-period-label">Nom de la période</Label>
                 <Input id="academic-period-label" required maxLength={64} value={label} placeholder="Ex. Premier semestre, Période 1…" onChange={(event) => setLabel(event.target.value)} />
                 <p className="text-xs text-muted-foreground">Ordre d’affichage : {nextPosition}</p>
               </div>
-              <Button type="submit" disabled={pending || !schoolYearId || !label.trim() || periods.isLoading || !!periods.error}>{pending ? 'Ajout…' : 'Ajouter la période'}</Button>
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="academic-period-start">Date de début</Label>
+                <Input id="academic-period-start" type="date" required min={selectedYear?.startDate ?? undefined} max={selectedYear?.endDate ?? undefined} value={startDate} onChange={(event) => setStartDate(event.target.value)} />
+              </div>
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="academic-period-end">Date de fin</Label>
+                <Input id="academic-period-end" type="date" required min={startDate || selectedYear?.startDate || undefined} max={selectedYear?.endDate ?? undefined} value={endDate} onChange={(event) => setEndDate(event.target.value)} />
+              </div>
+              <div className="flex justify-end sm:col-span-2">
+                <Button type="submit" disabled={pending || !schoolYearId || !label.trim() || !startDate || !endDate || periods.isLoading || !!periods.error}>{pending ? 'Ajout…' : 'Ajouter la période'}</Button>
+              </div>
             </form>
 
             <section className="flex flex-col gap-2" aria-label="Périodes enregistrées">
@@ -93,24 +122,37 @@ export function AcademicPeriodDialog({ establishmentId, onOpenChange }: { establ
               ) : (
                 <ul className="divide-y rounded-lg border">
                   {periods.data.map((period) => (
-                    <li key={period.id} className="flex flex-wrap items-center justify-between gap-3 p-3">
-                      <div className="flex min-w-0 items-center gap-3">
-                        <span className="w-7 shrink-0 text-center font-mono text-xs text-muted-foreground">{period.order}</span>
-                        <span className="break-words text-sm font-medium">{period.label}</span>
-                        <Status value={period.status} />
+                    <li key={period.id} className="flex flex-col gap-3 p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex min-w-0 items-center gap-3">
+                          <span className="w-7 shrink-0 text-center font-mono text-xs text-muted-foreground">{period.order}</span>
+                          <span className="break-words text-sm font-medium">{period.label}</span>
+                          <Status value={period.status} />
+                        </div>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={pending}
+                          onClick={() => void exec(
+                            () => pedagogyService.setAcademicPeriodOpen(establishmentId, period.id, period.status !== 'ouverte'),
+                            { success: period.status === 'ouverte' ? 'Période clôturée manuellement.' : 'Période rouverte.', revalidate: ['periods'] },
+                          )}
+                        >
+                          {period.status === 'ouverte' ? 'Clôturer manuellement' : 'Rouvrir'}
+                        </Button>
                       </div>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        disabled={pending}
-                        onClick={() => void exec(
-                          () => pedagogyService.setAcademicPeriodOpen(establishmentId, period.id, period.status !== 'ouverte'),
-                          { success: period.status === 'ouverte' ? 'Période clôturée.' : 'Période rouverte.', revalidate: ['periods'] },
-                        )}
-                      >
-                        {period.status === 'ouverte' ? 'Clôturer' : 'Rouvrir'}
-                      </Button>
+                      <form key={`${period.id}-${period.startDate ?? ''}-${period.endDate ?? ''}`} onSubmit={(event) => void saveDates(event, period.id)} className="grid gap-2 rounded-md bg-muted/30 p-2 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+                        <div className="flex flex-col gap-1">
+                          <Label htmlFor={`period-start-${period.id}`} className="text-xs">Début</Label>
+                          <Input id={`period-start-${period.id}`} name="start_date" type="date" required min={selectedYear?.startDate ?? undefined} max={selectedYear?.endDate ?? undefined} defaultValue={period.startDate ?? ''} className="h-9" />
+                        </div>
+                        <div className="flex flex-col gap-1">
+                          <Label htmlFor={`period-end-${period.id}`} className="text-xs">Fin</Label>
+                          <Input id={`period-end-${period.id}`} name="end_date" type="date" required min={selectedYear?.startDate ?? undefined} max={selectedYear?.endDate ?? undefined} defaultValue={period.endDate ?? ''} className="h-9" />
+                        </div>
+                        <Button type="submit" size="sm" variant="outline" disabled={pending}>{pending ? 'Enregistrement…' : 'Enregistrer les dates'}</Button>
+                      </form>
                     </li>
                   ))}
                 </ul>

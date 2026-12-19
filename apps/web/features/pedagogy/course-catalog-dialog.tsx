@@ -22,7 +22,6 @@ export function CourseCatalogDialog({ establishmentId, onOpenChange }: { establi
   const { exec, pending } = useAction()
   const [editing, setEditing] = useState<Subject | null>(null)
   const [nodeId, setNodeId] = useState('')
-  const [code, setCode] = useState('')
   const [label, setLabel] = useState('')
   const [activityType, setActivityType] = useState('')
 
@@ -46,7 +45,6 @@ export function CourseCatalogDialog({ establishmentId, onOpenChange }: { establi
 
   const clearForm = () => {
     setEditing(null)
-    setCode('')
     setLabel('')
     setActivityType('')
   }
@@ -54,22 +52,20 @@ export function CourseCatalogDialog({ establishmentId, onOpenChange }: { establi
   const startEditing = (course: Subject) => {
     setEditing(course)
     setNodeId(course.academicStructureNodeId ?? '')
-    setCode(course.code)
     setLabel(course.name)
     setActivityType(course.activityType ?? '')
   }
 
   const save = async (event: React.FormEvent) => {
     event.preventDefault()
-    if (!code.trim() || !label.trim() || (!editing && (!schoolYearId || !nodeId))) return
+    if (!label.trim() || (!editing && (!schoolYearId || !nodeId))) return
 
     const result = await exec(
       () => editing
-        ? pedagogyService.updateAcademicCourse(establishmentId, editing.id, { code, label, activityType })
+        ? pedagogyService.updateAcademicCourse(establishmentId, editing.id, { label, activityType })
         : pedagogyService.createAcademicCourse(establishmentId, {
           schoolYearId,
           academicStructureNodeId: nodeId,
-          code,
           label,
           activityType,
         } satisfies AcademicCourseInput),
@@ -95,7 +91,7 @@ export function CourseCatalogDialog({ establishmentId, onOpenChange }: { establi
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>Référentiel des cours</DialogTitle>
-          <DialogDescription>Configurez les cours par année et par niveau de cet établissement. Les codes, intitulés et types d’activité restent propres à sa structure.</DialogDescription>
+          <DialogDescription>Configurez les cours par année et par niveau. Botangi attribue automatiquement un code unique à chaque cours de ce niveau.</DialogDescription>
         </DialogHeader>
 
         <div className="flex flex-col gap-2">
@@ -131,9 +127,9 @@ export function CourseCatalogDialog({ establishmentId, onOpenChange }: { establi
                 {levelOptions.length === 0 && !structure.isLoading && !structure.error && <p className="text-xs text-muted-foreground">Ajoutez ou complétez d’abord les niveaux terminaux dans la structure pédagogique.</p>}
               </div>
               <fieldset disabled={pending} className="grid gap-3 sm:col-span-2 sm:grid-cols-2">
-                <div className="flex flex-col gap-2">
-                  <Label htmlFor="course-code">Code du cours</Label>
-                  <Input id="course-code" required maxLength={32} pattern="[A-Za-z0-9._-]+" title="Utilisez des lettres, chiffres, points, tirets ou soulignements." value={code} onChange={(event) => setCode(event.target.value.toUpperCase())} placeholder="Ex. BIO01" />
+                <div className="flex flex-col justify-center gap-1 rounded-md border bg-muted/30 px-3 py-2 text-sm">
+                  <span className="font-medium">Code Botangi</span>
+                  <span className="font-mono text-muted-foreground">{editing?.code ?? 'Attribué automatiquement à la création'}</span>
                 </div>
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="course-label">Intitulé</Label>
@@ -146,7 +142,7 @@ export function CourseCatalogDialog({ establishmentId, onOpenChange }: { establi
                 </div>
                 <div className="flex flex-wrap justify-end gap-2 sm:col-span-2">
                   {editing && <Button type="button" variant="outline" disabled={pending} onClick={clearForm}>Annuler la modification</Button>}
-                  <Button type="submit" disabled={pending || !schoolYearId || !nodeId || !code.trim() || !label.trim()}>
+                  <Button type="submit" disabled={pending || !schoolYearId || !nodeId || !label.trim()}>
                     {editing ? <Pencil /> : <Plus />}{pending ? 'Enregistrement…' : editing ? 'Enregistrer' : 'Ajouter le cours'}
                   </Button>
                 </div>

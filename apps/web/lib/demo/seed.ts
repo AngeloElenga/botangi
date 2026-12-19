@@ -427,6 +427,9 @@ export function buildSeed(today = new Date()) {
       { id: `${school.id}-cb1`, schoolId: school.id, name: 'Caisse principale', channel: 'especes', currency: 'USD', status: 'ouverte', openingBalance: 150, openedAt: `${TODAY}T07:15:00` },
       { id: `${school.id}-cb2`, schoolId: school.id, name: 'Compte bancaire', channel: 'banque', currency: 'USD', status: 'ouverte', openingBalance: 2400, openedAt: `${DAYS[0]}T08:00:00` },
       { id: `${school.id}-cb3`, schoolId: school.id, name: 'Mobile Money', channel: 'mobile_money', currency: 'USD', status: 'ouverte', openingBalance: 0, openedAt: `${DAYS[0]}T08:00:00` },
+      { id: `${school.id}-cb4`, schoolId: school.id, name: 'Caisse CDF', channel: 'especes', currency: 'CDF', status: 'ouverte', openingBalance: 0, openedAt: `${TODAY}T07:15:00` },
+      { id: `${school.id}-cb5`, schoolId: school.id, name: 'Compte bancaire CDF', channel: 'banque', currency: 'CDF', status: 'ouverte', openingBalance: 0, openedAt: `${DAYS[0]}T08:00:00` },
+      { id: `${school.id}-cb6`, schoolId: school.id, name: 'Mobile Money CDF', channel: 'mobile_money', currency: 'CDF', status: 'ouverte', openingBalance: 0, openedAt: `${DAYS[0]}T08:00:00` },
     )
     cashMovements.push(
       { id: `${school.id}-mv-open`, schoolId: school.id, cashboxId: `${school.id}-cb1`, direction: 'entree', amount: 150, label: 'Fonds d’ouverture', source: 'ouverture', date: `${TODAY}T07:15:00`, actor: 'Comptable', status: 'valide' },

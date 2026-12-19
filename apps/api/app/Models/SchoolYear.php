@@ -35,6 +35,11 @@ class SchoolYear extends Model
         return $this->hasMany(Classroom::class);
     }
 
+    public function schoolFees(): HasMany
+    {
+        return $this->hasMany(SchoolFee::class);
+    }
+
     public function studentEnrollments(): HasMany
     {
         return $this->hasMany(StudentEnrollment::class);

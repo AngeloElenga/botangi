@@ -134,6 +134,8 @@ export interface Period {
   yearId: ID
   label: string
   order: number
+  startDate?: string | null
+  endDate?: string | null
   status: 'ouverte' | 'cloturee'
 }
 
@@ -356,7 +358,8 @@ export interface FeeCategory {
 export interface Fee {
   id: ID
   schoolId: ID
-  categoryId: ID
+  categoryId?: ID
+  categoryLabel?: string
   label: string
   amount: number
   currency: Currency
@@ -382,8 +385,13 @@ export interface StudentPayment {
   chargeId: ID
   amount: number
   currency: Currency
+  amountApplied?: number
+  currencyApplied?: Currency
+  exchangeRate?: number | null
+  exchangeRateDate?: string | null
+  exchangeRateScope?: string | null
   channel: PaymentChannel
-  cashboxId: ID
+  cashboxId?: ID | null
   reference?: string
   receiptNo: string
   date: string

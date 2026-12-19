@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Actions\ApplySchoolFeesToEnrollmentAction;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Api\V1\StudentResource;
 use App\Models\Classroom;
@@ -42,7 +43,7 @@ class EstablishmentStudentController extends Controller
         return StudentResource::collection($students);
     }
 
-    public function store(Request $request, Establishment $establishment): JsonResponse
+    public function store(Request $request, Establishment $establishment, ApplySchoolFeesToEnrollmentAction $applySchoolFees): JsonResponse
     {
         $idempotencyKey = trim((string) $request->header('Idempotency-Key'));
 
@@ -88,7 +89,7 @@ class EstablishmentStudentController extends Controller
             'guardian.relation' => ['required', Rule::in(['pere', 'mere', 'tuteur', 'autre'])],
         ]);
 
-        [$student, $wasCreated] = DB::transaction(function () use ($establishment, $validated, $idempotencyKey, $registrationFingerprint): array {
+        [$student, $wasCreated] = DB::transaction(function () use ($applySchoolFees, $establishment, $validated, $idempotencyKey, $registrationFingerprint): array {
             $lockedEstablishment = Establishment::query()
                 ->whereKey($establishment->id)
                 ->lockForUpdate()
@@ -183,6 +184,7 @@ class EstablishmentStudentController extends Controller
                 'is_current' => true,
                 'enrolled_at' => now()->toDateString(),
             ]);
+            $applySchoolFees->handle($schoolYear, $enrollment->load('student'));
 
             $student->load('guardians');
             $student->setRelation('currentEnrollment', $enrollment->load('classroom'));

@@ -4,7 +4,7 @@ export function formatMoney(amount: number, currency: Currency = 'USD') {
   return new Intl.NumberFormat('fr-CD', {
     style: 'currency',
     currency,
-    maximumFractionDigits: currency === 'CDF' ? 0 : 2,
+    maximumFractionDigits: 2,
     minimumFractionDigits: 0,
   }).format(amount)
 }
