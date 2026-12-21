@@ -163,12 +163,14 @@ class EstablishmentAttendanceController extends Controller
         }
 
         $classes = $schoolYear->classrooms()
+            ->with('academicStructureNode.parent.parent.parent.parent')
             ->withCount(['studentEnrollments as total' => function (Builder $query): void {
                 $query->where('is_current', true)
                     ->whereHas('student', fn (Builder $studentQuery) => $studentQuery->where('status', 'actif'));
             }])
-            ->orderBy('name')
-            ->get();
+            ->get()
+            ->sortBy(fn (Classroom $classroom): string => $classroom->pedagogical_sort_key)
+            ->values();
         $records = StudentAttendance::query()
             ->where('establishment_id', $establishment->getKey())
             ->where('school_year_id', $schoolYear->getKey())
@@ -183,7 +185,9 @@ class EstablishmentAttendanceController extends Controller
 
                 return [
                     'class_id' => (string) $classroom->getKey(),
-                    'class_name' => $classroom->name,
+                    'class_name' => $classroom->full_name,
+                    'class_full_name' => $classroom->full_name,
+                    'group_label' => $classroom->group_label,
                     'total' => (int) $classroom->total,
                     'present' => $entries->where('status', 'present')->count(),
                     'absent' => $entries->where('status', 'absent')->count(),
@@ -242,7 +246,7 @@ class EstablishmentAttendanceController extends Controller
         }
 
         $records = StudentAttendance::query()
-            ->with(['student', 'classroom'])
+            ->with(['student', 'classroom.academicStructureNode.parent.parent.parent.parent'])
             ->where('establishment_id', $establishment->getKey())
             ->where('school_year_id', $schoolYear->getKey())
             ->where('session_id', 'journee')
@@ -266,7 +270,9 @@ class EstablishmentAttendanceController extends Controller
             return [
                 'student_id' => (string) $student->getKey(),
                 'name' => trim($student->last_name.' '.($student->post_name ?? '').' '.$student->first_name),
-                'class_name' => $latest->classroom?->name ?? '',
+                'class_name' => $latest->classroom?->full_name ?? '',
+                'class_full_name' => $latest->classroom?->full_name ?? '',
+                'group_label' => $latest->classroom?->group_label ?? 'Autres classes',
                 'absences' => $studentRecords->where('status', 'absent')->count(),
                 'lates' => $studentRecords->where('status', 'retard')->count(),
             ];
@@ -556,7 +562,7 @@ class EstablishmentAttendanceController extends Controller
             'id' => (string) $record->getKey(),
             'kind' => 'eleve',
             'person_name' => $student === null ? '' : trim($student->last_name.' '.$student->first_name),
-            'context' => $record->classroom?->name ?? '',
+            'context' => $record->classroom?->full_name ?? '',
             'date' => (string) $record->date,
             'status' => $record->status,
             'reason' => $record->reason,

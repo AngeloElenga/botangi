@@ -7,6 +7,7 @@ use App\Http\Resources\Api\V1\AcademicPeriodResource;
 use App\Models\AcademicPeriod;
 use App\Models\Establishment;
 use App\Models\SchoolYear;
+use App\Services\AcademicPeriodCalendarGenerator;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Http\JsonResponse;
@@ -39,8 +40,31 @@ class EstablishmentAcademicPeriodController extends Controller
         }
 
         return AcademicPeriodResource::collection(
-            $schoolYear->academicPeriods()->orderBy('position')->orderBy('id')->get(),
+            $schoolYear->academicPeriods()->with('parent')->orderBy('position')->orderBy('id')->get(),
         );
+    }
+
+    public function generateStandard(Request $request, Establishment $establishment, AcademicPeriodCalendarGenerator $generator): JsonResponse
+    {
+        $validated = $request->validate([
+            'school_year_id' => [
+                'required',
+                'integer',
+                Rule::exists('school_years', 'id')->where(fn (QueryBuilder $query) => $query->where('establishment_id', $establishment->id)),
+            ],
+            'regime' => ['sometimes', Rule::in(['semestriel', 'trimestriel'])],
+        ]);
+        $schoolYear = $establishment->schoolYears()->findOrFail($validated['school_year_id']);
+        $regime = $validated['regime'] ?? $schoolYear->academic_regime ?? 'semestriel';
+        $result = $generator->generate($schoolYear, $regime);
+
+        return response()->json([
+            'data' => [
+                'school_year_id' => (string) $schoolYear->getKey(),
+                'regime' => $regime,
+                ...$result,
+            ],
+        ]);
     }
 
     public function store(Request $request, Establishment $establishment): JsonResponse
@@ -58,6 +82,8 @@ class EstablishmentAcademicPeriodController extends Controller
                 'max:64',
                 Rule::unique('academic_periods', 'label')->where(fn (QueryBuilder $query) => $query->where('school_year_id', $request->input('school_year_id'))),
             ],
+            'parent_id' => ['sometimes', 'nullable', 'integer'],
+            'type' => ['sometimes', Rule::in(AcademicPeriod::TYPES)],
             'position' => [
                 'required',
                 'integer',
@@ -73,12 +99,18 @@ class EstablishmentAcademicPeriodController extends Controller
                 ->whereKey($validated['school_year_id'])
                 ->lockForUpdate()
                 ->firstOrFail();
-            $this->validatePeriodRange($schoolYear, $validated['start_date'], $validated['end_date']);
+            $parentId = $validated['parent_id'] ?? null;
+            $type = $validated['type'] ?? 'PERIODE';
+            $this->validateParent($schoolYear, $parentId, $type);
+            $this->validatePeriodRange($schoolYear, $validated['start_date'], $validated['end_date'], $parentId);
 
             return $schoolYear->academicPeriods()->create([
                 ...$validated,
+                'parent_id' => $parentId,
+                'type' => $type,
                 'label' => trim($validated['label']),
                 'is_open' => true,
+                'is_active' => true,
             ]);
         });
 
@@ -115,6 +147,8 @@ class EstablishmentAcademicPeriodController extends Controller
                     ->where(fn (QueryBuilder $query) => $query->where('school_year_id', $academicPeriod->school_year_id)),
             ],
             'is_open' => ['sometimes', 'boolean'],
+            'parent_id' => ['sometimes', 'nullable', 'integer'],
+            'type' => ['sometimes', Rule::in(AcademicPeriod::TYPES)],
             'start_date' => ['sometimes', 'required', 'date'],
             'end_date' => ['sometimes', 'required', 'date'],
         ]);
@@ -134,8 +168,12 @@ class EstablishmentAcademicPeriodController extends Controller
                 ->whereKey($academicPeriod->id)
                 ->lockForUpdate()
                 ->firstOrFail();
+            $parentId = array_key_exists('parent_id', $validated) ? $validated['parent_id'] : $period->parent_id;
+            $type = $validated['type'] ?? $period->type;
             $startDate = $validated['start_date'] ?? $period->start_date?->format('Y-m-d');
             $endDate = $validated['end_date'] ?? $period->end_date?->format('Y-m-d');
+
+            $this->validateParent($schoolYear, $parentId, $type, $period);
 
             $datesChanged = array_key_exists('start_date', $validated) || array_key_exists('end_date', $validated);
 
@@ -146,7 +184,17 @@ class EstablishmentAcademicPeriodController extends Controller
             }
 
             if ($startDate !== null && $endDate !== null) {
-                $this->validatePeriodRange($schoolYear, $startDate, $endDate);
+                $this->validatePeriodRange($schoolYear, $startDate, $endDate, $parentId, $period);
+            }
+
+            if ($period->children()->exists() && $type !== 'SEMESTRE') {
+                throw ValidationException::withMessages([
+                    'type' => ['Un élément parent contenant des périodes ne peut pas changer de type.'],
+                ]);
+            }
+
+            if ($type === 'SEMESTRE') {
+                $this->validateChildrenWithinParent($period, $startDate, $endDate);
             }
 
             if ($datesChanged && (
@@ -174,14 +222,47 @@ class EstablishmentAcademicPeriodController extends Controller
                 $validated['label'] = trim($validated['label']);
             }
 
+            $validated['parent_id'] = $parentId;
+            $validated['type'] = $type;
+
             $period->update($validated);
+
+            if (($validated['is_open'] ?? null) === false && $type === 'SEMESTRE') {
+                $this->closeChildren($period, $period->closure_type ?? 'manuelle');
+            }
         });
 
         return (new AcademicPeriodResource($academicPeriod->refresh()))->response();
     }
 
-    private function validatePeriodRange(SchoolYear $schoolYear, string $startDate, string $endDate): void
+    private function validateParent(SchoolYear $schoolYear, ?int $parentId, string $type, ?AcademicPeriod $period = null): void
     {
+        if ($parentId === null) {
+            return;
+        }
+
+        if ($period !== null && (int) $period->getKey() === $parentId) {
+            throw ValidationException::withMessages([
+                'parent_id' => ['Une période ne peut pas être son propre parent.'],
+            ]);
+        }
+
+        $parent = $schoolYear->academicPeriods()->whereKey($parentId)->first();
+
+        if (! $parent instanceof AcademicPeriod || $parent->type !== 'SEMESTRE' || $type === 'SEMESTRE' || $type === 'TRIMESTRE') {
+            throw ValidationException::withMessages([
+                'parent_id' => ['Choisissez un semestre de la même année scolaire comme parent.'],
+            ]);
+        }
+    }
+
+    private function validatePeriodRange(
+        SchoolYear $schoolYear,
+        string $startDate,
+        string $endDate,
+        ?int $parentId = null,
+        ?AcademicPeriod $period = null,
+    ): void {
         $start = CarbonImmutable::parse($startDate)->startOfDay();
         $end = CarbonImmutable::parse($endDate)->startOfDay();
 
@@ -197,6 +278,62 @@ class EstablishmentAcademicPeriodController extends Controller
                 'start_date' => ['Les dates de la période doivent rester dans les limites de l’année scolaire.'],
             ]);
         }
+
+        if ($parentId !== null) {
+            $parent = $schoolYear->academicPeriods()->whereKey($parentId)->first();
+
+            if ($parent?->start_date && $start->lt($parent->start_date->startOfDay())) {
+                throw ValidationException::withMessages([
+                    'start_date' => ['La période enfant doit commencer à la date de début de son semestre ou après.'],
+                ]);
+            }
+
+            if ($parent?->end_date && $end->gt($parent->end_date->startOfDay())) {
+                throw ValidationException::withMessages([
+                    'end_date' => ['La période enfant doit se terminer à la date de fin de son semestre ou avant.'],
+                ]);
+            }
+        }
+
+        if ($period?->type === 'SEMESTRE' || $parentId === null) {
+            $children = $period?->children()->get() ?? collect();
+
+            foreach ($children as $child) {
+                if (($child->start_date && $start->gt($child->start_date->startOfDay()))
+                    || ($child->end_date && $end->lt($child->end_date->startOfDay()))) {
+                    throw ValidationException::withMessages([
+                        'start_date' => ['Les dates du semestre doivent englober les dates de toutes ses périodes enfants.'],
+                    ]);
+                }
+            }
+        }
+    }
+
+    private function validateChildrenWithinParent(AcademicPeriod $period, ?string $startDate, ?string $endDate): void
+    {
+        if ($startDate === null || $endDate === null) {
+            return;
+        }
+
+        foreach ($period->children()->get() as $child) {
+            if (($child->start_date && $child->start_date->lt(CarbonImmutable::parse($startDate)->startOfDay()))
+                || ($child->end_date && $child->end_date->gt(CarbonImmutable::parse($endDate)->startOfDay()))) {
+                throw ValidationException::withMessages([
+                    'start_date' => ['Les dates du semestre doivent englober les dates de toutes ses périodes enfants.'],
+                ]);
+            }
+        }
+    }
+
+    private function closeChildren(AcademicPeriod $period, string $closureType): void
+    {
+        $period->children()
+            ->where('is_open', true)
+            ->update([
+                'is_open' => false,
+                'closed_at' => now(),
+                'closure_type' => $closureType,
+            ]);
 
     }
 

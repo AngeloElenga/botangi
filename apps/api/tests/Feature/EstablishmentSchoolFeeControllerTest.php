@@ -2,13 +2,17 @@
 
 namespace Tests\Feature;
 
+use App\Actions\ApplySchoolFeesToEnrollmentAction;
 use App\Models\AcademicStructureNode;
+use App\Models\Cashbox;
 use App\Models\Classroom;
 use App\Models\Establishment;
 use App\Models\SchoolFee;
+use App\Models\SchoolYear;
 use App\Models\Student;
 use App\Models\StudentEnrollment;
 use App\Models\StudentFeeCharge;
+use App\Models\StudentFeeChargeAdjustment;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Tests\Feature\Api\V1\Platform\PlatformApiTestCase;
@@ -20,7 +24,7 @@ class EstablishmentSchoolFeeControllerTest extends PlatformApiTestCase
         $establishment = Establishment::factory()->create();
         $classroom = $this->creerClasseCourante($establishment);
         $student = $this->inscrireEleve($classroom);
-        $this->connecterGestionnaireEtablissementAvec('finance.manage', $establishment);
+        $this->connecterGestionnaireEtablissementAvecPermissions(['finance.manage', 'finance.view'], $establishment);
 
         $this->creerFrais($establishment, ['currency' => 'CDF', 'amount' => '25000.00'])
             ->assertCreated()
@@ -87,6 +91,367 @@ class EstablishmentSchoolFeeControllerTest extends PlatformApiTestCase
         ]);
     }
 
+    public function test_charge_les_categories_standard_et_cree_une_categorie_personnalisee(): void
+    {
+        $establishment = Establishment::factory()->create();
+        $this->creerClasseCourante($establishment);
+        $this->connecterGestionnaireEtablissementAvecPermissions(['finance.view', 'finance.manage'], $establishment);
+
+        $this->getJson($this->url($establishment, '/fee-categories'))
+            ->assertOk()
+            ->assertJsonCount(8, 'data')
+            ->assertJsonPath('data.0.code', 'inscription');
+
+        $this->postJson($this->url($establishment, '/fee-categories'), [
+            'name' => 'Frais de laboratoire spécialisé',
+            'code' => 'laboratoire_specialise',
+            'reference_currency' => 'CDF',
+            'is_required' => true,
+            'display_order' => 90,
+        ])
+            ->assertCreated()
+            ->assertJsonPath('data.code', 'laboratoire_specialise')
+            ->assertJsonPath('data.reference_currency', 'CDF')
+            ->assertJsonPath('data.is_required', true);
+
+        $this->assertDatabaseCount('fee_categories', 9);
+    }
+
+    public function test_cree_un_frais_annuel_avec_une_categorie_existante_sans_libelle_legacy(): void
+    {
+        $establishment = Establishment::factory()->create();
+        $this->creerClasseCourante($establishment);
+        $this->connecterGestionnaireEtablissementAvecPermissions(['finance.view', 'finance.manage'], $establishment);
+
+        $categories = $this->getJson($this->url($establishment, '/fee-categories'))
+            ->assertOk()
+            ->json('data');
+        $minerval = collect($categories)->firstWhere('code', 'minerval');
+
+        $this->postJson($this->url($establishment, '/fees'), [
+            'category_id' => $minerval['id'],
+            'label' => 'Minerval 2026-2027',
+            'amount' => '120.00',
+            'currency' => 'USD',
+            'frequency' => 'annuel',
+            'targets' => [['type' => 'all', 'id' => null]],
+            'due_dates' => ['2026-10-01'],
+            'idempotency_key' => (string) Str::uuid(),
+        ])
+            ->assertCreated()
+            ->assertJsonPath('data.category_id', $minerval['id'])
+            ->assertJsonPath('data.category_label', 'Minerval')
+            ->assertJsonPath('data.frequency', 'annuel')
+            ->assertJsonPath('data.installments.0.label', 'Annuel');
+    }
+
+    public function test_repartit_un_frais_trimestriel_au_centime_pres(): void
+    {
+        $establishment = Establishment::factory()->create();
+        $classroom = $this->creerClasseCourante($establishment);
+        $student = $this->inscrireEleve($classroom);
+        $this->connecterGestionnaireEtablissementAvecPermissions(['finance.manage', 'finance.view'], $establishment);
+
+        $response = $this->creerFrais($establishment, [
+            'category_label' => 'Minerval',
+            'frequency' => 'trimestriel',
+            'amount' => '100.00',
+            'targets' => [['type' => 'all', 'id' => null]],
+        ])
+            ->assertCreated()
+            ->assertJsonPath('data.frequency', 'trimestriel')
+            ->assertJsonPath('data.installments.0.label', 'T1')
+            ->assertJsonPath('data.installments.0.amount', '33.34')
+            ->assertJsonPath('data.installments.1.amount', '33.33')
+            ->assertJsonPath('data.installments.2.amount', '33.33');
+
+        $this->assertSame($student->getKey(), (int) $establishment->studentFeeCharges()->firstOrFail()->student_id);
+        $this->assertSame(3, $establishment->studentFeeCharges()->count());
+        $this->assertSame(10000, $establishment->studentFeeCharges()->get()->sum(fn (StudentFeeCharge $charge): int => (int) round((float) $charge->amount * 100)));
+        $this->assertSame(3, count($response->json('data.installments')));
+
+        $this->getJson($this->url($establishment, "/students/{$student->getKey()}/charges"))
+            ->assertOk()
+            ->assertJsonPath('data.0.installment_label', 'T1')
+            ->assertJsonPath('data.0.installment_id', $response->json('data.installments.0.id'));
+    }
+
+    public function test_limite_un_frais_au_cycle_choisi_et_aux_inscriptions_futures_de_ce_cycle(): void
+    {
+        $establishment = Establishment::factory()->create();
+        $schoolYear = $establishment->schoolYears()->create([
+            'label' => '2026-2027',
+            'start_date' => '2026-09-01',
+            'end_date' => '2027-07-01',
+            'is_current' => true,
+        ]);
+        $cycle = AcademicStructureNode::query()->create([
+            'school_year_id' => $schoolYear->getKey(),
+            'kind' => 'cycle',
+            'label' => 'Enseignement primaire',
+            'position' => 1,
+            'is_active' => true,
+        ]);
+        $primaryClass = $this->ajouterClasse($schoolYear, '1re Primaire', $cycle->getKey());
+        $secondaryCycle = AcademicStructureNode::query()->create([
+            'school_year_id' => $schoolYear->getKey(),
+            'kind' => 'cycle',
+            'label' => 'Humanités',
+            'position' => 2,
+            'is_active' => true,
+        ]);
+        $secondaryClass = $this->ajouterClasse($schoolYear, '1re H Sciences', $secondaryCycle->getKey());
+        $primaryStudent = $this->inscrireEleve($primaryClass);
+        $secondaryStudent = $this->inscrireEleve($secondaryClass);
+        $this->connecterGestionnaireEtablissementAvec('finance.manage', $establishment);
+
+        $fee = $this->creerFrais($establishment, [
+            'category_label' => 'Minerval',
+            'amount' => '60.00',
+            'frequency' => 'semestriel',
+            'targets' => [['type' => 'cycle', 'id' => $cycle->getKey()]],
+        ])
+            ->assertCreated()
+            ->assertJsonCount(2, 'data.installments')
+            ->json('data');
+
+        $this->assertDatabaseCount('student_fee_charges', 2);
+        $this->assertDatabaseHas('student_fee_charges', [
+            'school_fee_id' => $fee['id'],
+            'student_id' => $primaryStudent->getKey(),
+            'amount' => '30.00',
+        ]);
+        $this->assertDatabaseMissing('student_fee_charges', [
+            'school_fee_id' => $fee['id'],
+            'student_id' => $secondaryStudent->getKey(),
+        ]);
+
+        $futureStudent = Student::factory()->create(['establishment_id' => $establishment->getKey()]);
+        $futureEnrollment = StudentEnrollment::query()->create([
+            'establishment_id' => $establishment->getKey(),
+            'student_id' => $futureStudent->getKey(),
+            'school_year_id' => $schoolYear->getKey(),
+            'classroom_id' => $primaryClass->getKey(),
+            'type' => 'inscription',
+            'is_current' => true,
+            'enrolled_at' => now()->toDateString(),
+        ]);
+        app(ApplySchoolFeesToEnrollmentAction::class)->handle($schoolYear, $futureEnrollment);
+
+        $this->assertDatabaseCount('student_fee_charges', 4);
+        $this->assertDatabaseHas('student_fee_charges', [
+            'school_fee_id' => $fee['id'],
+            'student_id' => $futureStudent->getKey(),
+            'amount' => '30.00',
+        ]);
+    }
+
+    public function test_le_tarif_de_portee_plus_precise_supplante_le_cycle_sans_effacer_la_charge_historique(): void
+    {
+        $establishment = Establishment::factory()->create();
+        $schoolYear = $establishment->schoolYears()->create([
+            'label' => '2026-2027',
+            'start_date' => '2026-09-01',
+            'end_date' => '2027-07-01',
+            'is_current' => true,
+        ]);
+        $cycle = AcademicStructureNode::query()->create([
+            'school_year_id' => $schoolYear->getKey(),
+            'kind' => 'cycle',
+            'label' => 'Humanités techniques',
+            'position' => 1,
+            'is_active' => true,
+        ]);
+        $filiere = AcademicStructureNode::query()->create([
+            'school_year_id' => $schoolYear->getKey(),
+            'parent_id' => $cycle->getKey(),
+            'kind' => 'filiere',
+            'label' => 'Sciences infirmières',
+            'position' => 1,
+            'is_active' => true,
+        ]);
+        $classroom = $this->ajouterClasse($schoolYear, '1re A2 Infirmière', $filiere->getKey());
+        $student = $this->inscrireEleve($classroom);
+        $this->connecterGestionnaireEtablissementAvecPermissions(['finance.manage', 'finance.view', 'finance.collect'], $establishment);
+
+        $cycleFee = $this->creerFrais($establishment, [
+            'category_label' => 'Minerval',
+            'amount' => '100.00',
+            'targets' => [['type' => 'cycle', 'id' => $cycle->getKey()]],
+        ])->assertCreated()->json('data');
+        $oldCharge = $establishment->studentFeeCharges()->where('school_fee_id', $cycleFee['id'])->firstOrFail();
+
+        $filiereFee = $this->creerFrais($establishment, [
+            'category_label' => 'Minerval',
+            'amount' => '150.00',
+            'targets' => [['type' => 'filiere', 'id' => $filiere->getKey()]],
+        ])->assertCreated()->json('data');
+
+        $this->assertDatabaseCount('student_fee_charges', 2);
+        $this->assertDatabaseHas('student_fee_charges', [
+            'id' => $oldCharge->getKey(),
+            'school_fee_id' => $cycleFee['id'],
+        ]);
+        $this->assertNotNull($oldCharge->fresh()->superseded_at);
+        $this->assertDatabaseHas('student_fee_charges', [
+            'school_fee_id' => $filiereFee['id'],
+            'student_id' => $student->getKey(),
+            'amount' => '150.00',
+            'superseded_at' => null,
+        ]);
+
+        $otherCategory = $this->creerFrais($establishment, [
+            'category_label' => 'Frais d’inscription',
+            'amount' => '20.00',
+            'targets' => [['type' => 'class', 'id' => $classroom->getKey()]],
+        ])
+            ->assertCreated()
+            ->assertJsonPath('data.targets.0.label', '1re A2 Sciences infirmières')
+            ->json('data');
+
+        $this->assertDatabaseHas('student_fee_charges', [
+            'school_fee_id' => $otherCategory['id'],
+            'student_id' => $student->getKey(),
+            'amount' => '20.00',
+            'superseded_at' => null,
+        ]);
+        $this->getJson($this->url($establishment, "/students/{$student->getKey()}/charges"))
+            ->assertOk()
+            ->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.0.due', '150.00');
+
+        $this->postJson($this->url($establishment, '/payments'), $this->donneesPaiement($student, $oldCharge, ['amount' => '1.00']))
+            ->assertNotFound();
+    }
+
+    public function test_refuse_de_supplanter_un_tarif_dont_une_charge_a_deja_un_paiement(): void
+    {
+        $establishment = Establishment::factory()->create();
+        $schoolYear = $establishment->schoolYears()->create([
+            'label' => '2026-2027',
+            'start_date' => '2026-09-01',
+            'end_date' => '2027-07-01',
+            'is_current' => true,
+        ]);
+        $cycle = AcademicStructureNode::query()->create([
+            'school_year_id' => $schoolYear->getKey(),
+            'kind' => 'cycle',
+            'label' => 'Humanités techniques',
+            'position' => 1,
+            'is_active' => true,
+        ]);
+        $filiere = AcademicStructureNode::query()->create([
+            'school_year_id' => $schoolYear->getKey(),
+            'parent_id' => $cycle->getKey(),
+            'kind' => 'filiere',
+            'label' => 'Sciences infirmières',
+            'position' => 1,
+            'is_active' => true,
+        ]);
+        $classroom = $this->ajouterClasse($schoolYear, '1re A2 Infirmière', $filiere->getKey());
+        $student = $this->inscrireEleve($classroom);
+        $this->connecterGestionnaireEtablissementAvecPermissions(['finance.manage', 'finance.collect'], $establishment);
+        $cycleFee = $this->creerFrais($establishment, [
+            'category_label' => 'Minerval',
+            'amount' => '100.00',
+            'targets' => [['type' => 'cycle', 'id' => $cycle->getKey()]],
+        ])->assertCreated()->json('data');
+        $charge = $establishment->studentFeeCharges()->where('school_fee_id', $cycleFee['id'])->firstOrFail();
+
+        $this->postJson($this->url($establishment, '/payments'), $this->donneesPaiement($student, $charge, ['amount' => '1.00']))
+            ->assertCreated();
+
+        $this->creerFrais($establishment, [
+            'category_label' => 'Minerval',
+            'amount' => '150.00',
+            'targets' => [['type' => 'filiere', 'id' => $filiere->getKey()]],
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['targets']);
+
+        $this->assertDatabaseCount('school_fees', 1);
+        $this->assertDatabaseHas('student_fee_charges', [
+            'id' => $charge->getKey(),
+            'superseded_at' => null,
+        ]);
+        $this->assertDatabaseCount('student_fee_payments', 1);
+    }
+
+    public function test_journalise_une_reduction_et_son_annulation_par_ecriture_inverse(): void
+    {
+        $establishment = Establishment::factory()->create();
+        $classroom = $this->creerClasseCourante($establishment);
+        $student = $this->inscrireEleve($classroom);
+        $user = $this->connecterGestionnaireEtablissementAvecPermissions(['finance.manage', 'finance.collect', 'finance.view'], $establishment);
+        $this->creerFrais($establishment, ['amount' => '100.00'])->assertCreated();
+        $charge = $establishment->studentFeeCharges()->firstOrFail();
+
+        $discount = $this->postJson($this->url($establishment, "/charges/{$charge->getKey()}/discounts"), [
+            'amount' => '20.00',
+            'reason' => 'Aide accordée par la direction',
+        ])
+            ->assertCreated()
+            ->assertJsonPath('data.type', 'reduction')
+            ->assertJsonPath('data.amount', '20.00')
+            ->assertJsonPath('data.author_id', (string) $user->getKey())
+            ->json('data');
+
+        $this->postJson($this->url($establishment, '/payments'), $this->donneesPaiement($student, $charge, ['amount' => '70.00']))
+            ->assertCreated();
+
+        $this->postJson($this->url($establishment, '/payments'), $this->donneesPaiement($student, $charge, ['amount' => '11.00']))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['amount']);
+
+        $this->postJson($this->url($establishment, "/charges/{$charge->getKey()}/discounts"), [
+            'amount' => '11.00',
+            'reason' => 'Deuxième aide',
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['amount']);
+
+        $this->getJson($this->url($establishment, "/students/{$student->getKey()}/charges"))
+            ->assertOk()
+            ->assertJsonPath('data.0.discount_amount', '20.00')
+            ->assertJsonPath('data.0.due', '80.00')
+            ->assertJsonPath('data.0.paid', '70.00')
+            ->assertJsonPath('data.0.remaining', '10.00')
+            ->assertJsonPath('data.0.adjustments.0.reason', 'Aide accordée par la direction');
+
+        $this->postJson($this->url($establishment, "/charges/{$charge->getKey()}/discounts/{$discount['id']}/reverse"), [
+            'reason' => 'Correction : aide attribuée par erreur',
+        ])
+            ->assertCreated()
+            ->assertJsonPath('data.type', 'annulation')
+            ->assertJsonPath('data.amount', '-20.00')
+            ->assertJsonPath('data.reversal_of_discount_id', $discount['id']);
+
+        $this->postJson($this->url($establishment, "/charges/{$charge->getKey()}/discounts/{$discount['id']}/reverse"), [
+            'reason' => 'Nouvelle tentative d’annulation',
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['adjustment']);
+
+        $this->assertDatabaseCount('student_fee_charge_adjustments', 2);
+        $this->assertDatabaseHas('student_fee_charge_adjustments', [
+            'id' => $discount['id'],
+            'entry_type' => 'reduction',
+            'amount' => '20.00',
+            'reason' => 'Aide accordée par la direction',
+        ]);
+        $this->getJson($this->url($establishment, "/students/{$student->getKey()}/charges"))
+            ->assertOk()
+            ->assertJsonPath('data.0.discount_amount', '0.00')
+            ->assertJsonPath('data.0.due', '100.00')
+            ->assertJsonPath('data.0.paid', '70.00')
+            ->assertJsonPath('data.0.remaining', '30.00')
+            ->assertJsonPath('data.0.adjustments.0.is_reversed', true)
+            ->assertJsonPath('data.0.adjustments.1.amount', '-20.00');
+
+        $this->expectException(\LogicException::class);
+        StudentFeeChargeAdjustment::query()->findOrFail($discount['id'])->delete();
+    }
+
     public function test_convertit_un_encaissement_cdf_en_usd_avec_le_taux_exact_du_jour(): void
     {
         $establishment = Establishment::factory()->create();
@@ -129,6 +494,7 @@ class EstablishmentSchoolFeeControllerTest extends PlatformApiTestCase
             'amount_applied' => '10.00',
             'exchange_rate' => '2800.000000',
         ]);
+        $this->assertDatabaseCount('cash_movements', 1);
     }
 
     public function test_refuse_la_conversion_sans_taux_du_jour_et_ne_cree_pas_de_paiement(): void
@@ -187,6 +553,27 @@ class EstablishmentSchoolFeeControllerTest extends PlatformApiTestCase
         $this->assertDatabaseCount('student_fee_payments', 0);
     }
 
+    public function test_refuse_un_paiement_dans_une_caisse_fermee(): void
+    {
+        $establishment = Establishment::factory()->create();
+        $classroom = $this->creerClasseCourante($establishment);
+        $student = $this->inscrireEleve($classroom);
+        $this->connecterGestionnaireEtablissementAvecPermissions(['finance.manage', 'finance.collect'], $establishment);
+        $this->creerFrais($establishment)->assertCreated();
+        $charge = $establishment->studentFeeCharges()->firstOrFail();
+        $cashbox = $this->caisseOuverte($establishment, 'especes', 'USD');
+        $cashbox->update(['status' => 'fermee', 'closed_at' => now()]);
+
+        $this->postJson($this->url($establishment, '/payments'), $this->donneesPaiement($student, $charge, [
+            'cashbox_id' => $cashbox->getKey(),
+        ]))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['cashbox_id']);
+
+        $this->assertDatabaseCount('student_fee_payments', 0);
+        $this->assertDatabaseCount('cash_movements', 0);
+    }
+
     public function test_annule_un_paiement_en_conservant_le_recu_et_retablit_le_solde(): void
     {
         $establishment = Establishment::factory()->create();
@@ -206,6 +593,10 @@ class EstablishmentSchoolFeeControllerTest extends PlatformApiTestCase
             'id' => $paymentId,
             'status' => 'annule',
             'cancel_reason' => 'Erreur de saisie',
+        ]);
+        $this->assertDatabaseHas('cash_movements', [
+            'student_fee_payment_id' => $paymentId,
+            'status' => 'annule',
         ]);
         $this->getJson($this->url($establishment, '/balances'))
             ->assertOk()
@@ -250,6 +641,25 @@ class EstablishmentSchoolFeeControllerTest extends PlatformApiTestCase
         ]);
     }
 
+    private function ajouterClasse(SchoolYear $schoolYear, string $name, int $parentId): Classroom
+    {
+        $node = AcademicStructureNode::query()->create([
+            'school_year_id' => $schoolYear->getKey(),
+            'parent_id' => $parentId,
+            'kind' => 'niveau',
+            'label' => $name,
+            'position' => 0,
+            'is_active' => true,
+        ]);
+
+        return $schoolYear->classrooms()->create([
+            'establishment_id' => $schoolYear->establishment_id,
+            'academic_structure_node_id' => $node->getKey(),
+            'name' => $name,
+            'capacity' => 45,
+        ]);
+    }
+
     private function inscrireEleve(Classroom $classroom): Student
     {
         $schoolYear = $classroom->schoolYear;
@@ -288,14 +698,32 @@ class EstablishmentSchoolFeeControllerTest extends PlatformApiTestCase
     /** @return array<string, mixed> */
     private function donneesPaiement(Student $student, StudentFeeCharge $charge, array $overrides = []): array
     {
+        $channel = (string) ($overrides['channel'] ?? 'especes');
+        $currency = (string) ($overrides['currency'] ?? 'USD');
+
         return array_replace([
             'student_id' => $student->getKey(),
             'charge_id' => $charge->getKey(),
             'amount' => '1.00',
-            'currency' => 'USD',
-            'channel' => 'especes',
+            'currency' => $currency,
+            'channel' => $channel,
+            'cashbox_id' => $this->caisseOuverte($charge->establishment, $channel, $currency)->getKey(),
             'idempotency_key' => (string) Str::uuid(),
         ], $overrides);
+    }
+
+    private function caisseOuverte(Establishment $establishment, string $channel, string $currency): Cashbox
+    {
+        return $establishment->cashboxes()->firstOrCreate(
+            ['name' => ucfirst(str_replace('_', ' ', $channel)).' '.$currency],
+            [
+                'channel' => $channel,
+                'currency' => $currency,
+                'status' => 'ouverte',
+                'opened_at' => now(),
+                'opening_balance' => '0.00',
+            ],
+        );
     }
 
     private function url(Establishment $establishment, string $path): string

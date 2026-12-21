@@ -114,7 +114,11 @@ export interface SchoolYearConfiguration {
   startDate: string | null
   endDate: string | null
   isCurrent: boolean
+  academicRegime?: AcademicRegime
 }
+
+export type AcademicRegime = 'semestriel' | 'trimestriel'
+export type AcademicPeriodType = 'SEMESTRE' | 'PERIODE' | 'EXAMEN' | 'TRIMESTRE'
 
 export type AcademicStructureKind = 'cycle' | 'niveau' | 'section' | 'option' | 'filiere'
 
@@ -134,9 +138,14 @@ export interface Period {
   yearId: ID
   label: string
   order: number
+  parentId?: ID | null
+  type?: AcademicPeriodType
+  isActive?: boolean
   startDate?: string | null
   endDate?: string | null
   status: 'ouverte' | 'cloturee'
+  closedAt?: string | null
+  closureType?: string | null
 }
 
 export interface Section {
@@ -157,6 +166,9 @@ export interface ClassRoom {
   schoolYearId?: ID
   academicStructureNodeId?: ID
   structureLabel?: string
+  fullName?: string
+  groupLabel?: string
+  division?: string | null
 }
 
 export interface Subject {
@@ -353,6 +365,11 @@ export interface FeeCategory {
   id: ID
   schoolId: ID
   label: string
+  code?: string
+  referenceCurrency?: Currency
+  isRequired?: boolean
+  displayOrder?: number
+  isActive?: boolean
 }
 
 export interface Fee {
@@ -376,6 +393,20 @@ export interface StudentCharge {
   amount: number
   discount: number
   currency: Currency
+  discounts?: StudentFeeDiscount[]
+}
+
+export interface StudentFeeDiscount {
+  id: ID
+  chargeId: ID
+  kind: 'remise' | 'annulation'
+  amount: number
+  reason: string
+  recordedAt: string
+  recordedBy: string
+  reversalOfId: ID | null
+  isReversed?: boolean
+  reversalId?: ID | null
 }
 
 export interface StudentPayment {
@@ -387,6 +418,7 @@ export interface StudentPayment {
   currency: Currency
   amountApplied?: number
   currencyApplied?: Currency
+  allocations?: PaymentAllocation[]
   exchangeRate?: number | null
   exchangeRateDate?: string | null
   exchangeRateScope?: string | null
@@ -398,6 +430,13 @@ export interface StudentPayment {
   recordedBy: string
   status: 'valide' | 'annule'
   cancelReason?: string
+}
+
+export interface PaymentAllocation {
+  chargeId: ID
+  feeLabel: string
+  amountApplied: number
+  currencyApplied: Currency
 }
 
 /* ---------- School expenses ---------- */
@@ -460,6 +499,7 @@ export interface CashMovement {
   cashboxId: ID
   direction: 'entree' | 'sortie'
   amount: number
+  currency?: Currency
   label: string
   source: 'paiement_eleve' | 'depense' | 'ajustement' | 'ouverture' | 'cloture'
   sourceRef?: string

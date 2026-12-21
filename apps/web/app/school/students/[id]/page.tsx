@@ -3,7 +3,7 @@
 import { use, useState } from 'react'
 import Link from 'next/link'
 import useSWR from 'swr'
-import { ArrowLeft, ArrowRightLeft, Ban, Phone } from 'lucide-react'
+import { ArrowLeft, ArrowRightLeft, Ban, Pencil, Phone } from 'lucide-react'
 import { PageHeader, Section } from '@/components/layout/page-header'
 import { RequirePermission } from '@/components/layout/app-shell'
 import { Status, StatusBadge } from '@/components/common/status-badge'
@@ -13,13 +13,14 @@ import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
+import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { studentsService } from '@/features/students/service'
+import { getClassFullName, studentsService, type StudentUpdateInput } from '@/features/students/service'
 import { useAction, useSchool } from '@/lib/hooks/use-school'
 import { formatDate, formatMoney, formatPercent } from '@/lib/utils/format'
-import type { StudentStatus } from '@/types/domain'
+import type { Student, StudentStatus } from '@/types/domain'
 
 const RELATION: Record<string, string> = { pere: 'Père', mere: 'Mère', tuteur: 'Tuteur', autre: 'Autre' }
 const ENROLL: Record<string, string> = { inscription: 'Inscription', reinscription: 'Réinscription', transfert_entrant: 'Transfert entrant', changement_classe: 'Changement de classe' }
@@ -28,7 +29,7 @@ export default function StudentDetailPage({ params }: { params: Promise<{ id: st
   const { id } = use(params)
   const { schoolId, can } = useSchool()
   const { data, error, isLoading, mutate } = useSWR(schoolId ? ['students', schoolId, id] : null, () => studentsService.get(schoolId, id))
-  const [dialog, setDialog] = useState<'class' | 'status' | null>(null)
+  const [dialog, setDialog] = useState<'identity' | 'class' | 'status' | null>(null)
 
   if (error) return <ErrorState error={error} onRetry={mutate} />
   if (isLoading || !data) return <LoadingBlock rows={6} />
@@ -44,6 +45,7 @@ export default function StudentDetailPage({ params }: { params: Promise<{ id: st
         description={`Matricule ${s.matricule} · ${data.className} · inscrit le ${formatDate(s.enrolledAt)}`}
         actions={can('students.manage') && (
           <>
+            <Button variant="outline" onClick={() => setDialog('identity')}><Pencil />Modifier les informations</Button>
             <Button variant="outline" onClick={() => setDialog('class')}><ArrowRightLeft />Changer de classe</Button>
             <Button variant="outline" onClick={() => setDialog('status')}><Ban />Statut</Button>
           </>
@@ -125,9 +127,72 @@ export default function StudentDetailPage({ params }: { params: Promise<{ id: st
           </Section>
         </TabsContent>
       </Tabs>
+      {dialog === 'identity' && <EditStudentDialog student={s} onClose={() => setDialog(null)} onSaved={() => mutate()} />}
       {dialog === 'class' && <ChangeClassDialog studentId={s.id} currentClassId={s.classId} onClose={() => setDialog(null)} />}
       {dialog === 'status' && <StatusDialog studentId={s.id} current={s.status} onClose={() => setDialog(null)} />}
     </RequirePermission>
+  )
+}
+
+function EditStudentDialog({ student, onClose, onSaved }: { student: Student; onClose: () => void; onSaved: () => Promise<unknown> }) {
+  const { schoolId } = useSchool()
+  const { exec, pending } = useAction()
+  const [form, setForm] = useState<StudentUpdateInput>({
+    lastName: student.lastName,
+    postName: student.postName,
+    firstName: student.firstName,
+    gender: student.gender,
+    birthDate: student.birthDate,
+    birthPlace: student.birthPlace,
+    address: student.address,
+    officialStateId: student.officialStateId ?? '',
+  })
+
+  const set = (field: keyof StudentUpdateInput) => (event: React.ChangeEvent<HTMLInputElement>) => {
+    setForm((current) => ({ ...current, [field]: event.target.value }))
+  }
+
+  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const updated = await exec(
+      () => studentsService.update(schoolId, student.id, form),
+      { success: 'Informations de l’élève mises à jour.', revalidate: ['students', 'guardians', 'metrics'] },
+    )
+    if (updated) {
+      await onSaved()
+      onClose()
+    }
+  }
+
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open && !pending) onClose() }}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>Modifier les informations de l’élève</DialogTitle>
+          <DialogDescription>Le matricule interne et l’historique des inscriptions restent inchangés.</DialogDescription>
+        </DialogHeader>
+        <form id="edit-student-form" onSubmit={(event) => void submit(event)} className="grid min-w-0 gap-4 sm:grid-cols-2">
+          <div className="flex min-w-0 flex-col gap-2"><Label htmlFor="edit-student-last-name">Nom</Label><Input id="edit-student-last-name" required maxLength={120} value={form.lastName} onChange={set('lastName')} className="uppercase" /></div>
+          <div className="flex min-w-0 flex-col gap-2"><Label htmlFor="edit-student-post-name">Post-nom</Label><Input id="edit-student-post-name" maxLength={120} value={form.postName} onChange={set('postName')} className="uppercase" /></div>
+          <div className="flex min-w-0 flex-col gap-2"><Label htmlFor="edit-student-first-name">Prénom</Label><Input id="edit-student-first-name" required maxLength={120} value={form.firstName} onChange={set('firstName')} /></div>
+          <div className="flex min-w-0 flex-col gap-2">
+            <Label>Sexe</Label>
+            <Select value={form.gender} onValueChange={(value) => setForm((current) => ({ ...current, gender: (value ?? current.gender) as StudentUpdateInput['gender'] }))}>
+              <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+              <SelectContent><SelectItem value="F">Féminin</SelectItem><SelectItem value="M">Masculin</SelectItem></SelectContent>
+            </Select>
+          </div>
+          <div className="flex min-w-0 flex-col gap-2"><Label htmlFor="edit-student-birth-date">Date de naissance</Label><Input id="edit-student-birth-date" required type="date" value={form.birthDate} onChange={set('birthDate')} /></div>
+          <div className="flex min-w-0 flex-col gap-2"><Label htmlFor="edit-student-birth-place">Lieu de naissance</Label><Input id="edit-student-birth-place" maxLength={255} value={form.birthPlace} onChange={set('birthPlace')} /></div>
+          <div className="flex min-w-0 flex-col gap-2 sm:col-span-2"><Label htmlFor="edit-student-address">Adresse</Label><Input id="edit-student-address" maxLength={255} value={form.address} onChange={set('address')} /></div>
+          <div className="flex min-w-0 flex-col gap-2 sm:col-span-2"><Label htmlFor="edit-student-official-id">Numéro officiel d’État</Label><Input id="edit-student-official-id" maxLength={64} value={form.officialStateId ?? ''} onChange={set('officialStateId')} placeholder="TENAFEP, TENASOSP, EXETAT, ESU…" /></div>
+        </form>
+        <DialogFooter>
+          <Button type="button" variant="outline" disabled={pending} onClick={onClose}>Annuler</Button>
+          <Button type="submit" form="edit-student-form" disabled={pending || !form.lastName.trim() || !form.firstName.trim() || !form.birthDate}>{pending ? 'Enregistrement…' : 'Enregistrer'}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -151,7 +216,7 @@ function ChangeClassDialog({ studentId, currentClassId, onClose }: { studentId: 
         <DialogHeader><DialogTitle>Changer de classe</DialogTitle><DialogDescription>Les frais déjà payés sont conservés ; l&apos;historique est tracé.</DialogDescription></DialogHeader>
         <div className="flex flex-col gap-2"><Label>Nouvelle classe</Label>
           <Select value={classId} onValueChange={(v) => setClassId(v ?? "")}><SelectTrigger className="w-full"><SelectValue placeholder="Choisir…" /></SelectTrigger>
-            <SelectContent>{classes.data?.filter((c) => c.id !== currentClassId).map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}</SelectContent>
+            <SelectContent>{classes.data?.filter((c) => c.id !== currentClassId).map((c) => <SelectItem key={c.id} value={c.id}>{getClassFullName(c)}</SelectItem>)}</SelectContent>
           </Select>
         </div>
         <div className="flex flex-col gap-2"><Label htmlFor="cc-note">Motif</Label><Textarea id="cc-note" value={note} onChange={(e) => setNote(e.target.value)} /></div>

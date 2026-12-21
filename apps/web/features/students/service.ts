@@ -23,6 +23,7 @@ interface ApiStudent {
   address: string | null
   class_id: string | null
   class_name: string | null
+  class_full_name?: string | null
   school_year_id: string | null
   status: StudentStatus
   guardian_ids: string[]
@@ -76,6 +77,7 @@ interface ApiStudentDetailResponse {
   data: {
     student: ApiStudent
     class_name: string
+    class_full_name?: string
     guardians: ApiGuardian[]
     enrollments: (ApiEnrollment & { class_name: string })[]
     attendance: ApiStudentAttendance[]
@@ -129,6 +131,7 @@ interface ApiEnrollment {
   note: string | null
   student_name?: string
   class_name?: string
+  class_full_name?: string
 }
 
 interface ApiEnrollmentCollection {
@@ -162,7 +165,7 @@ function mapApiEnrollment(enrollment: ApiEnrollment): Enrollment & { className: 
     isCurrent: enrollment.is_current,
     date: enrollment.date,
     note: enrollment.note ?? undefined,
-    className: enrollment.class_name ?? '',
+    className: enrollment.class_full_name ?? enrollment.class_name ?? '',
     studentName: enrollment.student_name,
   }
 }
@@ -171,6 +174,7 @@ export interface ClassRow extends ClassRoom {
   sectionLabel: string
   studentCount: number
   titularName?: string
+  capacityExceeded?: boolean
 }
 
 interface ApiClassroom {
@@ -179,9 +183,15 @@ interface ApiClassroom {
   school_year_id: string
   academic_structure_node_id: string
   structure_label: string
+  full_name?: string
+  group_label?: string | null
+  division?: string | null
+  class_teacher_id?: string | null
+  class_teacher_name?: string | null
   name: string
   capacity: number
   student_count: number
+  capacity_exceeded?: boolean
 }
 
 interface ApiClassroomCollection {
@@ -199,20 +209,31 @@ function mapApiClassroom(classroom: ApiClassroom): ClassRow {
     schoolYearId: classroom.school_year_id,
     academicStructureNodeId: classroom.academic_structure_node_id,
     structureLabel: classroom.structure_label,
+    fullName: classroom.full_name ?? classroom.name,
+    groupLabel: classroom.group_label ?? undefined,
+    division: classroom.division ?? null,
+    titularId: classroom.class_teacher_id ?? undefined,
     sectionId: classroom.academic_structure_node_id,
     sectionLabel: classroom.structure_label,
     name: classroom.name,
     level: classroom.structure_label,
     capacity: classroom.capacity,
     studentCount: classroom.student_count,
+    titularName: classroom.class_teacher_name ?? undefined,
+    capacityExceeded: classroom.capacity_exceeded ?? classroom.student_count > classroom.capacity,
   }
+}
+
+export function getClassFullName(classroom: Pick<ClassRow, 'fullName' | 'name'>): string {
+  return classroom.fullName?.trim() || classroom.name.trim()
 }
 
 export interface CreateClassInput {
   schoolYearId: string
   academicStructureNodeId: string
-  name: string
-  capacity: number
+  division?: string | null
+  name?: string
+  capacity?: number
 }
 
 export interface GuardianRow extends Guardian {
@@ -232,6 +253,8 @@ export interface StudentInput {
   classId: string
   guardian: { existingId?: string; fullName: string; phone: string; email?: string; relation: GuardianLink['relation'] }
 }
+
+export type StudentUpdateInput = Pick<Student, 'lastName' | 'postName' | 'firstName' | 'gender' | 'birthDate' | 'birthPlace' | 'address' | 'officialStateId'>
 
 function audit(action: string, target: string, schoolId: string) {
   const db = demoDb()
@@ -256,7 +279,7 @@ export const studentsService = {
         const response = await apiClient.get<ApiStudentCollection>(`/v1/establishments/${schoolId}/students`)
         return response.data.map((student) => ({
           ...mapApiStudent(student),
-          className: student.class_name ?? '',
+          className: student.class_full_name ?? student.class_name ?? '',
           primaryGuardian: student.primary_guardian ?? undefined,
           balance: student.balance,
         }))
@@ -269,7 +292,7 @@ export const studentsService = {
             const link = db.guardianLinks.find((l) => l.studentId === s.id && l.isPrimary) ?? db.guardianLinks.find((l) => l.studentId === s.id)
             return {
               ...s,
-              className: db.classes.find((c) => c.id === s.classId)?.name ?? '',
+              className: (() => { const classroom = db.classes.find((c) => c.id === s.classId); return classroom ? getClassFullName(classroom) : '' })(),
               primaryGuardian: db.guardians.find((g) => g.id === link?.guardianId)?.fullName,
               balance: studentBalance(s.id),
             }
@@ -283,7 +306,7 @@ export const studentsService = {
         const response = await apiClient.get<ApiStudentDetailResponse>(`/v1/establishments/${schoolId}/students/${studentId}`)
         return {
           student: mapApiStudent(response.data.student),
-          className: response.data.class_name,
+          className: response.data.class_full_name ?? response.data.class_name,
           guardians: response.data.guardians.map((guardian) => ({
             ...mapApiGuardian(guardian),
             relation: guardian.relation ?? 'autre',
@@ -303,11 +326,11 @@ export const studentsService = {
         const links = db.guardianLinks.filter((l) => l.studentId === studentId)
         return {
           student,
-          className: db.classes.find((c) => c.id === student.classId)?.name ?? '',
+          className: (() => { const classroom = db.classes.find((c) => c.id === student.classId); return classroom ? getClassFullName(classroom) : '' })(),
           guardians: links.map((l) => ({ ...db.guardians.find((g) => g.id === l.guardianId)!, relation: l.relation, isPrimary: l.isPrimary })),
           enrollments: db.enrollments
             .filter((e) => e.studentId === studentId)
-            .map((e) => ({ ...e, className: db.classes.find((c) => c.id === e.classId)?.name ?? '' }))
+            .map((e) => { const classroom = db.classes.find((c) => c.id === e.classId); return { ...e, className: classroom ? getClassFullName(classroom) : '' } })
             .sort((a, b) => b.date.localeCompare(a.date)),
           attendance: db.studentAttendance.filter((a) => a.studentId === studentId && a.sessionId === 'journee').sort((a, b) => b.date.localeCompare(a.date)),
           charges: db.charges
@@ -319,6 +342,37 @@ export const studentsService = {
           payments: db.payments.filter((p) => p.studentId === studentId).sort((a, b) => b.date.localeCompare(a.date)),
           balance: studentBalance(studentId),
         }
+      },
+    ),
+
+  update: (schoolId: string, studentId: string, input: StudentUpdateInput) =>
+    run(
+      async () => {
+        const response = await apiClient.patch<ApiStudentResponse>(`/v1/establishments/${schoolId}/students/${studentId}`, {
+          numero_officiel_etat: input.officialStateId?.trim() || null,
+          last_name: input.lastName.trim(),
+          post_name: input.postName.trim() || null,
+          first_name: input.firstName.trim(),
+          gender: input.gender,
+          birth_date: input.birthDate,
+          birth_place: input.birthPlace.trim() || null,
+          address: input.address.trim() || null,
+        })
+        return mapApiStudent(response.data)
+      },
+      () => {
+        const student = demoDb().students.find((item) => item.id === studentId && item.schoolId === schoolId)
+        if (!student) throw new Error('Élève introuvable dans cet établissement.')
+        student.lastName = input.lastName.trim().toUpperCase()
+        student.postName = input.postName.trim().toUpperCase()
+        student.firstName = input.firstName.trim()
+        student.gender = input.gender
+        student.birthDate = input.birthDate
+        student.birthPlace = input.birthPlace.trim()
+        student.address = input.address.trim()
+        student.officialStateId = input.officialStateId?.trim() || null
+        audit('Dossier élève modifié', `${student.lastName} ${student.postName} ${student.firstName}`, schoolId)
+        return student
       },
     ),
 
@@ -463,13 +517,66 @@ export const studentsService = {
       },
     ),
 
+  generateClasses: (schoolId: string, schoolYearId: string) =>
+    run(
+      async () => {
+        const response = await apiClient.post<{ data: { created_count: number } }>(`/v1/establishments/${schoolId}/classes/generate`, {
+          school_year_id: schoolYearId,
+        })
+        return response.data.created_count
+      },
+      () => {
+        const db = demoDb()
+        const nodes = db.academicStructureNodes.filter((node) => node.schoolYearId === schoolYearId && node.isActive)
+        const leafLevels = nodes.filter((node) => node.kind === 'niveau' && !nodes.some((candidate) => candidate.parentId === node.id))
+        let createdCount = 0
+
+        for (const node of leafLevels) {
+          if (db.classes.some((classroom) => classroom.schoolYearId === schoolYearId && classroom.academicStructureNodeId === node.id && !classroom.division)) continue
+          const path = [node]
+          let parentId = node.parentId
+          while (parentId && path.length <= nodes.length) {
+            const parent = nodes.find((candidate) => candidate.id === parentId)
+            if (!parent) break
+            path.unshift(parent)
+            parentId = parent.parentId
+          }
+          const groupLabel = [...path].reverse().find((item) => item.kind === 'option' || item.kind === 'filiere')?.label
+            ?? path.find((item) => item.kind === 'cycle')?.label
+            ?? path[0]?.label
+            ?? 'Classes'
+          const className = path.map((item) => item.label).join(' › ')
+          const classroom: ClassRoom = {
+            id: demoId('class'),
+            schoolId,
+            schoolYearId,
+            academicStructureNodeId: node.id,
+            sectionId: node.id,
+            structureLabel: node.label,
+            groupLabel,
+            name: node.label,
+            fullName: className,
+            level: node.label,
+            division: null,
+            capacity: 45,
+          }
+          db.classes.push(classroom)
+          createdCount += 1
+        }
+
+        audit('Classes générées', `${createdCount} classe(s) — ${schoolYearId}`, schoolId)
+        return createdCount
+      },
+    ),
+
   createClass: (schoolId: string, input: CreateClassInput) =>
     run(
       async () => {
         const response = await apiClient.post<ApiClassroomResponse>(`/v1/establishments/${schoolId}/classes`, {
           school_year_id: input.schoolYearId,
           academic_structure_node_id: input.academicStructureNodeId,
-          name: input.name,
+          division: input.division?.trim().toUpperCase() || null,
+          ...(input.name?.trim() ? { name: input.name.trim() } : {}),
           capacity: input.capacity,
         })
         return mapApiClassroom(response.data)
@@ -483,9 +590,11 @@ export const studentsService = {
         if (node.kind !== 'niveau' || db.academicStructureNodes.some((item) => item.parentId === node.id && item.schoolYearId === input.schoolYearId && item.isActive)) {
           throw new Error('Choisissez un niveau de classe actif sans sous-élément.')
         }
-        if (!Number.isInteger(input.capacity) || input.capacity < 1) throw new Error('La capacité doit être un nombre entier supérieur à zéro.')
-        const duplicate = db.classes.some((item) => item.schoolYearId === input.schoolYearId && item.academicStructureNodeId === input.academicStructureNodeId && item.name.trim().toLocaleLowerCase() === input.name.trim().toLocaleLowerCase())
-        if (duplicate) throw new Error('Une classe portant ce nom existe déjà pour cet élément pédagogique.')
+        const capacity = input.capacity ?? 45
+        if (!Number.isInteger(capacity) || capacity < 1) throw new Error('La capacité doit être un nombre entier supérieur à zéro.')
+        const division = input.division?.trim().toUpperCase() || null
+        const duplicate = db.classes.some((item) => item.schoolYearId === input.schoolYearId && item.academicStructureNodeId === input.academicStructureNodeId && (item.division?.trim().toUpperCase() || null) === division)
+        if (duplicate) throw new Error('Une classe avec cette division existe déjà pour ce niveau pédagogique.')
 
         const classroom: ClassRoom = {
           id: demoId('class'),
@@ -494,13 +603,51 @@ export const studentsService = {
           academicStructureNodeId: node.id,
           structureLabel: node.label,
           sectionId: node.id,
-          name: input.name.trim(),
+          division,
+          name: input.name?.trim() || division || node.label,
+          fullName: [node.label, division].filter(Boolean).join(' '),
           level: node.label,
-          capacity: input.capacity,
+          capacity,
         }
         db.classes.push(classroom)
-        audit('Classe créée', `${classroom.name} — ${node.label}`, schoolId)
+        audit('Classe créée', getClassFullName(classroom), schoolId)
         return { ...classroom, sectionLabel: node.label, studentCount: 0 }
+      },
+    ),
+
+  updateClass: (schoolId: string, classId: string, input: { capacity: number; division: string | null; academicStructureNodeId: string; titularId: string | null }) =>
+    run(
+      async () => {
+        const response = await apiClient.patch<ApiClassroomResponse>(`/v1/establishments/${schoolId}/classes/${classId}`, {
+          capacity: input.capacity,
+          division: input.division?.trim().toUpperCase() || null,
+          academic_structure_node_id: input.academicStructureNodeId,
+          class_teacher_id: input.titularId,
+        })
+        return mapApiClassroom(response.data)
+      },
+      () => {
+        const db = demoDb()
+        const classroom = db.classes.find((item) => item.id === classId && item.schoolId === schoolId)
+        if (!classroom) throw new Error('Classe introuvable dans cet établissement.')
+        if (!Number.isInteger(input.capacity) || input.capacity < 1) throw new Error('La capacité doit être un nombre entier supérieur à zéro.')
+        const division = input.division?.trim().toUpperCase() || null
+        const duplicate = db.classes.some((item) => item.id !== classId && item.schoolYearId === classroom.schoolYearId && item.academicStructureNodeId === input.academicStructureNodeId && (item.division?.trim().toUpperCase() || null) === division)
+        if (duplicate) throw new Error('Une classe avec cette division existe déjà pour ce niveau pédagogique.')
+        const node = db.academicStructureNodes.find((item) => item.id === input.academicStructureNodeId && item.schoolYearId === classroom.schoolYearId && item.isActive)
+        if (!node) throw new Error('Choisissez un niveau de classe actif de cette année.')
+        classroom.academicStructureNodeId = node.id
+        classroom.structureLabel = node.label
+        classroom.level = node.label
+        classroom.sectionId = node.id
+        classroom.division = division
+        classroom.name = division || node.label
+        classroom.fullName = [node.label, division].filter(Boolean).join(' ')
+        classroom.capacity = input.capacity
+        classroom.titularId = input.titularId ?? undefined
+        const titular = db.staff.find((member) => member.id === input.titularId)
+        audit('Classe modifiée', getClassFullName(classroom), schoolId)
+        return { ...classroom, sectionLabel: node.label, studentCount: db.students.filter((student) => student.classId === classId && student.status === 'actif').length, titularName: titular ? `${titular.firstName} ${titular.lastName}` : undefined }
       },
     ),
 
@@ -518,7 +665,8 @@ export const studentsService = {
           .filter((e) => e.schoolId === schoolId)
           .map((e) => {
             const st = db.students.find((s) => s.id === e.studentId)
-            return { ...e, studentName: st ? `${st.lastName} ${st.postName} ${st.firstName}` : '', className: db.classes.find((c) => c.id === e.classId)?.name ?? '' }
+            const classroom = db.classes.find((c) => c.id === e.classId)
+            return { ...e, studentName: st ? `${st.lastName} ${st.postName} ${st.firstName}` : '', className: classroom ? getClassFullName(classroom) : '' }
           })
           .sort((a, b) => b.date.localeCompare(a.date))
       },
@@ -544,7 +692,8 @@ export const studentsService = {
             const st = db.students.find((s) => s.id === l.studentId)!
             if (!g) return
             const row = map.get(g.id) ?? { ...g, children: [] }
-            row.children.push({ id: st.id, name: `${st.lastName} ${st.firstName}`, className: db.classes.find((c) => c.id === st.classId)?.name ?? '' })
+            const classroom = db.classes.find((c) => c.id === st.classId)
+            row.children.push({ id: st.id, name: `${st.lastName} ${st.firstName}`, className: classroom ? getClassFullName(classroom) : '' })
             map.set(g.id, row)
           })
         return [...map.values()]

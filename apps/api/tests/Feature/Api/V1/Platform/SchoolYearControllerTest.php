@@ -39,6 +39,25 @@ class SchoolYearControllerTest extends PlatformApiTestCase
             'id' => $previousYear->id,
             'is_current' => false,
         ]);
+        $this->assertSame(8, SchoolYear::query()->whereKey($response->json('data.id'))->firstOrFail()->academicPeriods()->count());
+    }
+
+    public function test_change_de_regime_archive_l_ancien_calendrier_et_genere_le_nouveau(): void
+    {
+        $establishment = Establishment::factory()->create();
+        $this->connecterGestionnaireEtablissementAvec('settings.manage', $establishment);
+
+        $created = $this->postJson("/api/v1/establishments/{$establishment->id}/school-years", [
+            'label' => '2026-2027',
+        ])->assertCreated();
+        $schoolYear = SchoolYear::findOrFail($created->json('data.id'));
+
+        $this->patchJson("/api/v1/establishments/{$establishment->id}/school-years/{$schoolYear->id}", [
+            'academic_regime' => 'trimestriel',
+        ])->assertOk()->assertJsonPath('data.academic_regime', 'trimestriel');
+
+        $this->assertSame(3, $schoolYear->academicPeriods()->where('is_active', true)->count());
+        $this->assertSame(8, $schoolYear->academicPeriods()->where('is_active', false)->count());
     }
 
     public function test_genere_les_six_niveaux_primaires_a_la_creation_de_l_annee(): void
@@ -65,6 +84,7 @@ class SchoolYearControllerTest extends PlatformApiTestCase
             'kind' => 'niveau',
             'label' => '6e année',
         ]);
+        $this->assertSame(6, SchoolYear::findOrFail($schoolYearId)->classrooms()->count());
     }
 
     public function test_genere_le_cteb_et_les_humanites_generales_pour_un_profil_secondaire_general(): void

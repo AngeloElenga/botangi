@@ -1,7 +1,7 @@
 import { apiClient } from '@/lib/api/client'
 import { run } from '@/lib/api/run'
 import { demoDb, demoId, nowIso } from '@/lib/demo/db'
-import type { Evaluation, EvaluationType, Period, SchoolYear, Subject } from '@/types/domain'
+import type { AcademicPeriodType, AcademicRegime, Evaluation, EvaluationType, Period, SchoolYear, Subject } from '@/types/domain'
 
 interface ApiAcademicCourse {
   id: string
@@ -25,11 +25,16 @@ interface ApiAcademicCourseResponse {
 interface ApiAcademicPeriod {
   id: string
   school_year_id: string
+  parent_id?: string | null
+  type?: AcademicPeriodType
   label: string
   position: number
   start_date: string | null
   end_date: string | null
   is_open: boolean
+  is_active?: boolean
+  closed_at?: string | null
+  closure_type?: string | null
 }
 
 interface ApiAcademicPeriodCollection {
@@ -68,9 +73,14 @@ function mapApiAcademicPeriod(period: ApiAcademicPeriod, schoolId: string): Peri
     yearId: period.school_year_id,
     label: period.label,
     order: period.position,
+    parentId: period.parent_id ?? null,
+    type: period.type,
+    isActive: period.is_active ?? true,
     startDate: period.start_date,
     endDate: period.end_date,
     status: period.is_open ? 'ouverte' : 'cloturee',
+    closedAt: period.closed_at ?? null,
+    closureType: period.closure_type ?? null,
   }
 }
 
@@ -131,12 +141,70 @@ export const pedagogyService = {
       .filter((period) => period.schoolId === schoolId && (!schoolYearId || period.yearId === schoolYearId))
       .sort((left, right) => left.order - right.order),
   ),
-  createAcademicPeriod: (schoolId: string, schoolYearId: string, input: { label: string; position: number; startDate: string; endDate: string }) => run(
+  generateStandardAcademicPeriods: (schoolId: string, schoolYearId: string, regime: AcademicRegime) => run(
+    async () => {
+      const response = await apiClient.post<{ data: { school_year_id: string; regime: AcademicRegime; created_count: number; archived_count: number } }>(`/v1/establishments/${schoolId}/academic-periods/generate-standard`, {
+        school_year_id: schoolYearId,
+        regime,
+      })
+      return { createdCount: response.data.created_count, archivedCount: response.data.archived_count, regime: response.data.regime }
+    },
+    () => {
+      const db = demoDb()
+      const year = db.schoolYearConfigurations.find((item) => item.id === schoolYearId && item.establishmentId === schoolId)
+      if (!year) throw new Error('Année scolaire introuvable dans cet établissement.')
+      let archivedCount = 0
+      if (year.academicRegime && year.academicRegime !== regime) {
+        for (const period of db.periods.filter((item) => item.schoolId === schoolId && item.yearId === schoolYearId && item.isActive !== false)) {
+          period.isActive = false
+          period.status = 'cloturee'
+          period.closedAt = new Date().toISOString()
+          period.closureType = 'remplacee'
+          archivedCount += 1
+        }
+      }
+      year.academicRegime = regime
+      let createdCount = 0
+      let nextPosition = Math.max(0, ...db.periods.filter((item) => item.schoolId === schoolId && item.yearId === schoolYearId).map((item) => item.order)) + 1
+      const ensure = (parentId: string | null, type: AcademicPeriodType, label: string) => {
+        let period = db.periods.find((item) => item.schoolId === schoolId && item.yearId === schoolYearId && item.label === label)
+        if (period) {
+          period.parentId = parentId
+          period.type = type
+          period.isActive = true
+          return period
+        }
+        period = { id: demoId('period'), schoolId, yearId: schoolYearId, parentId, type, label, order: nextPosition++, startDate: null, endDate: null, status: 'ouverte', isActive: true }
+        db.periods.push(period)
+        createdCount += 1
+        return period
+      }
+
+      if (regime === 'semestriel') {
+        const first = ensure(null, 'SEMESTRE', '1er Semestre')
+        ensure(first.id, 'PERIODE', '1re Période (P1)')
+        ensure(first.id, 'PERIODE', '2e Période (P2)')
+        ensure(first.id, 'EXAMEN', 'Examen du 1er Semestre (Ex1)')
+        const second = ensure(null, 'SEMESTRE', '2e Semestre')
+        ensure(second.id, 'PERIODE', '3e Période (P3)')
+        ensure(second.id, 'PERIODE', '4e Période (P4)')
+        ensure(second.id, 'EXAMEN', 'Examen du 2e Semestre (Ex2)')
+      } else {
+        ensure(null, 'TRIMESTRE', '1er Trimestre (T1)')
+        ensure(null, 'TRIMESTRE', '2e Trimestre (T2)')
+        ensure(null, 'TRIMESTRE', '3e Trimestre (T3)')
+      }
+      return { createdCount, archivedCount, regime }
+    },
+  ),
+  createAcademicPeriod: (schoolId: string, schoolYearId: string, input: { label: string; position: number; startDate: string; endDate: string; parentId?: string | null; type?: AcademicPeriodType }) => run(
     async () => {
       const response = await apiClient.post<ApiAcademicPeriodResponse>(`/v1/establishments/${schoolId}/academic-periods`, {
         school_year_id: schoolYearId,
         label: input.label.trim(),
         position: input.position,
+        parent_id: input.parentId ?? null,
+        type: input.type ?? 'PERIODE',
         start_date: input.startDate,
         end_date: input.endDate,
       })
@@ -154,6 +222,9 @@ export const pedagogyService = {
         yearId: schoolYearId,
         label: input.label.trim(),
         order: input.position,
+        parentId: input.parentId ?? null,
+        type: input.type ?? 'PERIODE',
+        isActive: true,
         startDate: input.startDate,
         endDate: input.endDate,
         status: 'ouverte',

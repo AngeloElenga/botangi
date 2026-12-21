@@ -6,6 +6,8 @@ use App\Models\AcademicStructureNode;
 use App\Models\Classroom;
 use App\Models\Establishment;
 use App\Models\SchoolYear;
+use App\Models\StaffFunction;
+use App\Models\StaffMember;
 use App\Models\Student;
 use App\Models\StudentEnrollment;
 
@@ -197,5 +199,153 @@ class ClassroomControllerTest extends PlatformApiTestCase
             ->assertJsonValidationErrors(['academic_structure_node_id']);
 
         $this->assertDatabaseCount('classrooms', 0);
+    }
+
+    public function test_cree_une_classe_sans_division_avec_nom_complet_et_capacite_par_defaut(): void
+    {
+        $establishment = Establishment::factory()->create();
+        $schoolYear = SchoolYear::factory()->for($establishment)->create();
+        $cycle = AcademicStructureNode::factory()->for($schoolYear)->create([
+            'kind' => 'cycle',
+            'label' => 'Enseignement primaire',
+        ]);
+        $level = AcademicStructureNode::factory()->for($schoolYear)->create([
+            'parent_id' => $cycle->id,
+            'kind' => 'niveau',
+            'label' => '1re année',
+        ]);
+        $this->connecterGestionnaireEtablissementAvec('settings.manage', $establishment);
+
+        $this->postJson("/api/v1/establishments/{$establishment->id}/classes", [
+            'school_year_id' => $schoolYear->id,
+            'academic_structure_node_id' => $level->id,
+        ])
+            ->assertCreated()
+            ->assertJsonPath('data.division', null)
+            ->assertJsonPath('data.capacity', 45)
+            ->assertJsonPath('data.full_name', '1re Primaire')
+            ->assertJsonPath('data.group_label', 'Enseignement primaire');
+    }
+
+    public function test_genere_les_classes_manquantes_de_facon_idempotente(): void
+    {
+        $establishment = Establishment::factory()->create();
+        $schoolYear = SchoolYear::factory()->for($establishment)->create(['is_current' => true]);
+        $cycle = AcademicStructureNode::factory()->for($schoolYear)->create([
+            'kind' => 'cycle',
+            'label' => 'Enseignement primaire',
+        ]);
+        AcademicStructureNode::factory()->for($schoolYear)->create([
+            'parent_id' => $cycle->id,
+            'kind' => 'niveau',
+            'label' => '1re année',
+            'position' => 0,
+        ]);
+        AcademicStructureNode::factory()->for($schoolYear)->create([
+            'parent_id' => $cycle->id,
+            'kind' => 'niveau',
+            'label' => '2e année',
+            'position' => 1,
+        ]);
+        $this->connecterGestionnaireEtablissementAvec('settings.manage', $establishment);
+        $url = "/api/v1/establishments/{$establishment->id}/classes/generate";
+
+        $this->postJson($url)->assertOk()->assertJsonPath('data.created_count', 2);
+        $this->postJson($url)->assertOk()->assertJsonPath('data.created_count', 0);
+
+        $this->assertDatabaseCount('classrooms', 2);
+        $this->assertDatabaseHas('classrooms', ['school_year_id' => $schoolYear->id, 'capacity' => 45, 'division' => null]);
+    }
+
+    public function test_modifie_une_classe_et_signale_quand_l_effectif_depasse_la_nouvelle_capacite(): void
+    {
+        $establishment = Establishment::factory()->create();
+        $schoolYear = SchoolYear::factory()->for($establishment)->create();
+        $cycle = AcademicStructureNode::factory()->for($schoolYear)->create([
+            'kind' => 'cycle',
+            'label' => 'Enseignement primaire',
+        ]);
+        $level = AcademicStructureNode::factory()->for($schoolYear)->create([
+            'parent_id' => $cycle->id,
+            'kind' => 'niveau',
+            'label' => '1re année',
+        ]);
+        $classroom = Classroom::factory()->create([
+            'establishment_id' => $establishment->id,
+            'school_year_id' => $schoolYear->id,
+            'academic_structure_node_id' => $level->id,
+            'name' => '1re année',
+        ]);
+        $function = StaffFunction::factory()->for($establishment)->create();
+        $teacher = StaffMember::factory()->for($function)->create(['establishment_id' => $establishment->id]);
+        foreach (Student::factory()->count(2)->create(['establishment_id' => $establishment->id]) as $student) {
+            StudentEnrollment::factory()->create([
+                'establishment_id' => $establishment->id,
+                'student_id' => $student->id,
+                'school_year_id' => $schoolYear->id,
+                'classroom_id' => $classroom->id,
+                'is_current' => true,
+            ]);
+        }
+        $this->connecterGestionnaireEtablissementAvec('settings.manage', $establishment);
+
+        $this->patchJson("/api/v1/establishments/{$establishment->id}/classes/{$classroom->id}", [
+            'capacity' => 1,
+            'division' => 'A',
+            'class_teacher_id' => $teacher->id,
+        ])
+            ->assertOk()
+            ->assertJsonPath('data.full_name', '1re Primaire A')
+            ->assertJsonPath('data.class_teacher_id', (string) $teacher->id)
+            ->assertJsonPath('data.student_count', 2)
+            ->assertJsonPath('data.capacity_exceeded', true);
+    }
+
+    public function test_bloque_le_changement_de_rattachement_tant_qu_un_eleve_actif_est_inscrit(): void
+    {
+        $establishment = Establishment::factory()->create();
+        $schoolYear = SchoolYear::factory()->for($establishment)->create();
+        $cycle = AcademicStructureNode::factory()->for($schoolYear)->create([
+            'kind' => 'cycle',
+            'label' => 'Enseignement primaire',
+        ]);
+        $firstLevel = AcademicStructureNode::factory()->for($schoolYear)->create([
+            'parent_id' => $cycle->id,
+            'kind' => 'niveau',
+            'label' => '1re année',
+        ]);
+        $secondLevel = AcademicStructureNode::factory()->for($schoolYear)->create([
+            'parent_id' => $cycle->id,
+            'kind' => 'niveau',
+            'label' => '2e année',
+            'position' => 1,
+        ]);
+        $classroom = Classroom::factory()->create([
+            'establishment_id' => $establishment->id,
+            'school_year_id' => $schoolYear->id,
+            'academic_structure_node_id' => $firstLevel->id,
+        ]);
+        $student = Student::factory()->create(['establishment_id' => $establishment->id, 'status' => 'actif']);
+        StudentEnrollment::factory()->create([
+            'establishment_id' => $establishment->id,
+            'student_id' => $student->id,
+            'school_year_id' => $schoolYear->id,
+            'classroom_id' => $classroom->id,
+            'is_current' => true,
+        ]);
+        $this->connecterGestionnaireEtablissementAvec('settings.manage', $establishment);
+
+        $this->patchJson("/api/v1/establishments/{$establishment->id}/classes/{$classroom->id}", [
+            'academic_structure_node_id' => $secondLevel->id,
+            'capacity' => 50,
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['academic_structure_node_id']);
+
+        $this->assertDatabaseHas('classrooms', [
+            'id' => $classroom->id,
+            'academic_structure_node_id' => $firstLevel->id,
+            'capacity' => $classroom->capacity,
+        ]);
     }
 }

@@ -15,6 +15,9 @@ class AcademicPeriodResource extends JsonResource
         return [
             'id' => (string) $this->id,
             'school_year_id' => (string) $this->school_year_id,
+            'parent_id' => $this->parent_id === null ? null : (string) $this->parent_id,
+            'type' => $this->type,
+            'is_active' => (bool) $this->is_active,
             'label' => $this->label,
             'position' => $this->position,
             'start_date' => $this->start_date?->format('Y-m-d'),

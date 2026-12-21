@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['establishment_id', 'school_year_id', 'school_fee_id', 'student_id', 'student_enrollment_id', 'amount', 'discount', 'currency'])]
+#[Fillable(['establishment_id', 'school_year_id', 'school_fee_id', 'fee_installment_id', 'student_id', 'student_enrollment_id', 'amount', 'discount', 'currency', 'superseded_at'])]
 class StudentFeeCharge extends Model
 {
     /** @use HasFactory<StudentFeeChargeFactory> */
@@ -20,6 +20,7 @@ class StudentFeeCharge extends Model
         return [
             'amount' => 'decimal:2',
             'discount' => 'decimal:2',
+            'superseded_at' => 'datetime',
         ];
     }
 
@@ -38,6 +39,11 @@ class StudentFeeCharge extends Model
         return $this->belongsTo(SchoolFee::class);
     }
 
+    public function installment(): BelongsTo
+    {
+        return $this->belongsTo(FeeInstallment::class, 'fee_installment_id');
+    }
+
     public function student(): BelongsTo
     {
         return $this->belongsTo(Student::class);
@@ -51,5 +57,15 @@ class StudentFeeCharge extends Model
     public function payments(): HasMany
     {
         return $this->hasMany(StudentFeePayment::class);
+    }
+
+    public function paymentAllocations(): HasMany
+    {
+        return $this->hasMany(StudentFeePaymentAllocation::class);
+    }
+
+    public function adjustments(): HasMany
+    {
+        return $this->hasMany(StudentFeeChargeAdjustment::class)->orderBy('created_at')->orderBy('id');
     }
 }

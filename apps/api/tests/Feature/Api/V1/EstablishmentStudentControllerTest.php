@@ -110,6 +110,51 @@ class EstablishmentStudentControllerTest extends PlatformApiTestCase
         $this->assertDatabaseCount('student_enrollments', 0);
     }
 
+    public function test_met_a_jour_les_informations_identitaires_sans_modifier_le_matricule_ni_la_classe(): void
+    {
+        $establishment = Establishment::factory()->create(['matricule_prefix' => 'CSB']);
+        $classroom = $this->creerClasseCourante($establishment);
+        $this->connecterGestionnaireEtablissementAvec('students.manage', $establishment);
+        $studentId = $this->inscrire($establishment, $this->donneesInscription($classroom))
+            ->assertCreated()
+            ->json('data.id');
+
+        $this->patchJson("/api/v1/establishments/{$establishment->id}/students/{$studentId}", [
+            'last_name' => 'MUKENDI',
+            'post_name' => 'KABUYA',
+            'first_name' => 'Mireille',
+            'gender' => 'F',
+            'birth_date' => '2012-04-12',
+            'birth_place' => 'Kinshasa',
+            'address' => 'Commune de Ngaliema',
+            'numero_officiel_etat' => 'TENASOSP-2026-0012',
+        ])
+            ->assertOk()
+            ->assertJsonPath('data.last_name', 'MUKENDI')
+            ->assertJsonPath('data.post_name', 'KABUYA')
+            ->assertJsonPath('data.first_name', 'Mireille')
+            ->assertJsonPath('data.numero_officiel_etat', 'TENASOSP-2026-0012')
+            ->assertJsonPath('data.matricule', 'CSB-26-0001')
+            ->assertJsonPath('data.class_id', (string) $classroom->id);
+
+        $this->assertDatabaseHas('students', [
+            'id' => $studentId,
+            'last_name' => 'MUKENDI',
+            'post_name' => 'KABUYA',
+            'first_name' => 'Mireille',
+            'birth_place' => 'Kinshasa',
+            'address' => 'Commune de Ngaliema',
+            'matricule' => 'CSB-26-0001',
+        ]);
+    }
+
+    public function test_renvoie_une_erreur_json_pour_une_requete_api_non_authentifiee_meme_si_le_navigateur_demande_du_html(): void
+    {
+        $this->get('/api/v1/establishments/1/payments/1/receipt', ['Accept' => 'text/html'])
+            ->assertUnauthorized()
+            ->assertJsonPath('message', 'Unauthenticated.');
+    }
+
     public function test_accepte_un_ancien_matricule_sans_consumer_le_compteur_botangi(): void
     {
         $establishment = Establishment::factory()->create(['matricule_prefix' => 'ITM']);

@@ -18,8 +18,8 @@ export function CreateClassDialog({ schoolId, selectedSchoolYearId, onOpenChange
   const [yearInitialized, setYearInitialized] = useState(false)
   const structure = useSWR(schoolYearId ? ['academic-structure', schoolId, schoolYearId] : null, () => tenancyService.academicStructure(schoolId, schoolYearId))
   const [nodeId, setNodeId] = useState('')
-  const [name, setName] = useState('')
-  const [capacity, setCapacity] = useState('')
+  const [division, setDivision] = useState('')
+  const [capacity, setCapacity] = useState('45')
   const { exec, pending } = useAction()
   const schoolYearOptions = years.data ?? []
   const nodes = structure.data ?? []
@@ -94,29 +94,29 @@ export function CreateClassDialog({ schoolId, selectedSchoolYearId, onOpenChange
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
     const parsedCapacity = Number(capacity)
-    if (!name.trim() || !schoolYearId || !nodeId || !Number.isInteger(parsedCapacity) || parsedCapacity < 1) return
+    if (!schoolYearId || !nodeId || !Number.isInteger(parsedCapacity) || parsedCapacity < 1) return
 
     const classroom = await exec(
       () => studentsService.createClass(schoolId, {
         schoolYearId,
         academicStructureNodeId: nodeId,
-        name: name.trim(),
+        division: division.trim() ? division.trim().toUpperCase() : null,
         capacity: parsedCapacity,
       }),
-      { success: 'Classe créée.', revalidate: ['classes'] },
+      { success: 'Classe créée.', revalidate: ['classes', 'attendance-summary'] },
     )
 
     if (classroom) onOpenChange(false)
   }
 
-  const canSubmit = Boolean(name.trim() && schoolYearId && nodeId && Number.isInteger(Number(capacity)) && Number(capacity) > 0)
+  const canSubmit = Boolean(schoolYearId && nodeId && Number.isInteger(Number(capacity)) && Number(capacity) > 0 && (!division.trim() || /^[A-Z]$/i.test(division.trim())))
 
   return (
     <Dialog open onOpenChange={(open) => { if (open || !pending) onOpenChange(open) }}>
       <DialogContent className="overflow-x-hidden sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Créer une classe</DialogTitle>
-          <DialogDescription>Créez une division pour une année et rattachez-la à son niveau précis, avec sa section ou son option si nécessaire.</DialogDescription>
+          <DialogDescription>Ajoutez une salle supplémentaire (A, B…) ou un cas particulier. Pour créer les classes de tous les niveaux, utilisez « Générer depuis la structure ».</DialogDescription>
         </DialogHeader>
         {schoolYearOptions.length === 0 && !years.isLoading ? (
           <p className="text-sm text-muted-foreground">Créez d’abord une année scolaire et sa structure dans les paramètres de l’établissement.</p>
@@ -145,13 +145,13 @@ export function CreateClassDialog({ schoolId, selectedSchoolYearId, onOpenChange
             </div>
             <div className="grid min-w-0 grid-cols-1 gap-4">
               <div className="flex min-w-0 flex-col gap-2">
-                <Label htmlFor="class-name">Nom de la classe</Label>
-                <Input id="class-name" required maxLength={120} value={name} onChange={(event) => setName(event.target.value)} placeholder="Ex. 1re A" />
-                <p className="text-xs text-muted-foreground">Indiquez la division (A, B…) ou le nom utilisé sur les bulletins. Le niveau est déjà précisé dans le rattachement.</p>
+                <Label htmlFor="class-division">Division / salle (facultative)</Label>
+                <Input id="class-division" maxLength={1} value={division} onChange={(event) => setDivision(event.target.value.toUpperCase())} placeholder="Laisser vide si une seule salle" />
+                <p className="text-xs text-muted-foreground">Utilisez A, B… pour une deuxième salle. Botangi nomme la classe à partir de son rattachement pédagogique.</p>
               </div>
               <div className="flex min-w-0 flex-col gap-2">
                 <Label htmlFor="class-capacity">Capacité</Label>
-                <Input id="class-capacity" required type="number" min={1} step={1} value={capacity} onChange={(event) => setCapacity(event.target.value)} placeholder="Ex. 45 élèves" />
+                <Input id="class-capacity" required type="number" min={1} step={1} value={capacity} onChange={(event) => setCapacity(event.target.value)} />
                 <p className="text-xs text-muted-foreground">Effectif maximal prévu pour cette division.</p>
               </div>
             </div>

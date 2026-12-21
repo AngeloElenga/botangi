@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\V1\EstablishmentAcademicCourseController;
 use App\Http\Controllers\Api\V1\EstablishmentAcademicPeriodController;
 use App\Http\Controllers\Api\V1\EstablishmentAttendanceController;
+use App\Http\Controllers\Api\V1\EstablishmentCashController;
 use App\Http\Controllers\Api\V1\EstablishmentDetailsController;
 use App\Http\Controllers\Api\V1\EstablishmentExchangeRateController;
 use App\Http\Controllers\Api\V1\EstablishmentSchoolFeeController;
@@ -86,6 +87,33 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
         Route::prefix('establishments/{establishment}')
             ->name('establishments.')
             ->group(function (): void {
+                Route::get('/cashboxes', [EstablishmentCashController::class, 'index'])
+                    ->whereNumber('establishment')
+                    ->middleware(['subscription.active', 'permission:cash.view'])
+                    ->name('cashboxes.index');
+
+                Route::post('/cashboxes', [EstablishmentCashController::class, 'store'])
+                    ->whereNumber('establishment')
+                    ->middleware(['subscription.active', 'permission:cash.manage'])
+                    ->name('cashboxes.store');
+
+                Route::get('/cash-movements', [EstablishmentCashController::class, 'movements'])
+                    ->whereNumber('establishment')
+                    ->middleware(['subscription.active', 'permission:cash.view'])
+                    ->name('cash-movements.index');
+
+                Route::post('/cashboxes/{cashbox}/open', [EstablishmentCashController::class, 'open'])
+                    ->whereNumber('establishment')
+                    ->whereNumber('cashbox')
+                    ->middleware(['subscription.active', 'permission:cash.manage'])
+                    ->name('cashboxes.open');
+
+                Route::post('/cashboxes/{cashbox}/close', [EstablishmentCashController::class, 'close'])
+                    ->whereNumber('establishment')
+                    ->whereNumber('cashbox')
+                    ->middleware(['subscription.active', 'permission:cash.manage'])
+                    ->name('cashboxes.close');
+
                 Route::get('/exchange-rates', [EstablishmentExchangeRateController::class, 'index'])
                     ->whereNumber('establishment')
                     ->middleware(['subscription.active', 'permission:finance.view'])
@@ -95,6 +123,16 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
                     ->whereNumber('establishment')
                     ->middleware(['subscription.active', 'permission:finance.manage'])
                     ->name('exchange-rates.store');
+
+                Route::get('/fee-categories', [EstablishmentSchoolFeeController::class, 'categories'])
+                    ->whereNumber('establishment')
+                    ->middleware(['subscription.active', 'permission:finance.view'])
+                    ->name('fee-categories.index');
+
+                Route::post('/fee-categories', [EstablishmentSchoolFeeController::class, 'storeCategory'])
+                    ->whereNumber('establishment')
+                    ->middleware(['subscription.active', 'permission:finance.manage'])
+                    ->name('fee-categories.store');
 
                 Route::get('/fees', [EstablishmentSchoolFeeController::class, 'index'])
                     ->whereNumber('establishment')
@@ -117,10 +155,29 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
                     ->middleware(['subscription.active', 'permission:finance.view'])
                     ->name('student-charges.index');
 
+                Route::post('/charges/{charge}/discounts', [EstablishmentSchoolFeeController::class, 'storeDiscount'])
+                    ->whereNumber('establishment')
+                    ->whereNumber('charge')
+                    ->middleware(['subscription.active', 'permission:finance.manage'])
+                    ->name('charges.discounts.store');
+
+                Route::post('/charges/{charge}/discounts/{adjustment}/reverse', [EstablishmentSchoolFeeController::class, 'reverseDiscount'])
+                    ->whereNumber('establishment')
+                    ->whereNumber('charge')
+                    ->whereNumber('adjustment')
+                    ->middleware(['subscription.active', 'permission:finance.manage'])
+                    ->name('charges.discounts.reverse');
+
                 Route::get('/payments', [EstablishmentSchoolFeeController::class, 'payments'])
                     ->whereNumber('establishment')
                     ->middleware(['subscription.active', 'permission:finance.view'])
                     ->name('payments.index');
+
+                Route::get('/payments/{payment}/receipt', [EstablishmentSchoolFeeController::class, 'receipt'])
+                    ->whereNumber('establishment')
+                    ->whereNumber('payment')
+                    ->middleware(['subscription.active', 'permission:finance.view'])
+                    ->name('payments.receipt');
 
                 Route::post('/payments', [EstablishmentSchoolFeeController::class, 'collect'])
                     ->whereNumber('establishment')
@@ -177,6 +234,19 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
                     ->middleware('permission:settings.manage')
                     ->name('classes.store');
 
+                Route::post('/classes/generate', [ClassroomController::class, 'generate'])
+                    ->whereNumber('establishment')
+                    ->middleware('subscription.active')
+                    ->middleware('permission:settings.manage')
+                    ->name('classes.generate');
+
+                Route::patch('/classes/{classroom}', [ClassroomController::class, 'update'])
+                    ->whereNumber('establishment')
+                    ->whereNumber('classroom')
+                    ->middleware('subscription.active')
+                    ->middleware('permission:settings.manage')
+                    ->name('classes.update');
+
                 Route::get('/students', [EstablishmentStudentController::class, 'index'])
                     ->whereNumber('establishment')
                     ->middleware('subscription.active')
@@ -188,6 +258,13 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
                     ->middleware('subscription.active')
                     ->middleware('permission:students.manage')
                     ->name('students.store');
+
+                Route::patch('/students/{student}', [EstablishmentStudentController::class, 'update'])
+                    ->whereNumber('establishment')
+                    ->whereNumber('student')
+                    ->middleware('subscription.active')
+                    ->middleware('permission:students.manage')
+                    ->name('students.update');
 
                 Route::get('/students/{student}', [EstablishmentStudentController::class, 'show'])
                     ->whereNumber('establishment')
@@ -335,6 +412,11 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
                     ->whereNumber('establishment')
                     ->middleware(['subscription.active', 'permission:students.view'])
                     ->name('academic-periods.index');
+
+                Route::post('/academic-periods/generate-standard', [EstablishmentAcademicPeriodController::class, 'generateStandard'])
+                    ->whereNumber('establishment')
+                    ->middleware(['subscription.active', 'permission:settings.manage'])
+                    ->name('academic-periods.generate-standard');
 
                 Route::post('/academic-periods', [EstablishmentAcademicPeriodController::class, 'store'])
                     ->whereNumber('establishment')

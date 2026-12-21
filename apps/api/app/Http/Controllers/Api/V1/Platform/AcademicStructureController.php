@@ -8,6 +8,7 @@ use App\Models\AcademicStructureNode;
 use App\Models\Establishment;
 use App\Models\SchoolYear;
 use App\Services\AcademicStructureTemplateGenerator;
+use App\Services\ClassroomGenerator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -34,25 +35,27 @@ class AcademicStructureController extends Controller
         Establishment $establishment,
         SchoolYear $schoolYear,
         AcademicStructureTemplateGenerator $templateGenerator,
+        ClassroomGenerator $classroomGenerator,
     ): JsonResponse {
         abort_unless((string) $schoolYear->establishment_id === (string) $establishment->id, Response::HTTP_NOT_FOUND);
 
-        [$createdCount, $templateAvailable] = DB::transaction(function () use ($establishment, $schoolYear, $templateGenerator): array {
+        [$createdCount, $templateAvailable, $classCount] = DB::transaction(function () use ($establishment, $schoolYear, $templateGenerator, $classroomGenerator): array {
             $lockedSchoolYear = $establishment->schoolYears()
                 ->whereKey($schoolYear->id)
                 ->lockForUpdate()
                 ->firstOrFail();
             $profile = $establishment->schoolProfiles()->latest('id')->first();
 
-            return [
-                $templateGenerator->completeFor($lockedSchoolYear, $profile),
-                $templateGenerator->hasTemplateFor($profile),
-            ];
+            $structureCount = $templateGenerator->completeFor($lockedSchoolYear, $profile);
+            $classCount = $classroomGenerator->generate($lockedSchoolYear);
+
+            return [$structureCount, $templateGenerator->hasTemplateFor($profile), $classCount];
         });
 
         return response()->json([
             'data' => [
                 'created_count' => $createdCount,
+                'generated_class_count' => $classCount,
                 'template_available' => $templateAvailable,
             ],
         ]);
@@ -61,8 +64,12 @@ class AcademicStructureController extends Controller
     /**
      * Store a newly created resource in storage.
      */
-    public function store(Request $request, Establishment $establishment, SchoolYear $schoolYear): JsonResponse
-    {
+    public function store(
+        Request $request,
+        Establishment $establishment,
+        SchoolYear $schoolYear,
+        ClassroomGenerator $classroomGenerator,
+    ): JsonResponse {
         abort_unless((string) $schoolYear->establishment_id === (string) $establishment->id, Response::HTTP_NOT_FOUND);
 
         $validated = $request->validate([
@@ -87,6 +94,10 @@ class AcademicStructureController extends Controller
             'position' => $validated['position'] ?? 0,
             'is_active' => true,
         ]);
+
+        if ($node->kind === 'niveau') {
+            $classroomGenerator->generate($schoolYear);
+        }
 
         return (new AcademicStructureNodeResource($node))
             ->response()

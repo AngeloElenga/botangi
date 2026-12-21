@@ -25,6 +25,7 @@ class StudentFeeChargeFactory extends Factory
             'establishment_id' => Establishment::factory(),
             'school_year_id' => SchoolYear::factory(),
             'school_fee_id' => SchoolFee::factory(),
+            'fee_installment_id' => null,
             'student_id' => Student::factory(),
             'student_enrollment_id' => null,
             'amount' => fake()->randomFloat(2, 1, 1000),

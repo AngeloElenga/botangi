@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import useSWR from 'swr'
 import { Check, ClipboardCheck, LogIn, LogOut } from 'lucide-react'
@@ -32,6 +32,14 @@ export default function AttendancePage() {
   const [date, setDate] = useState(attendanceService.today())
   const [classId, setClassId] = useState<string | null>(null)
   const summary = useSWR(schoolId ? ['attendance-summary', schoolId, date] : null, () => attendanceService.classSummary(schoolId, date))
+  const classGroups = useMemo(() => {
+    const groups = new Map<string, typeof summary.data>()
+    for (const classroom of summary.data ?? []) {
+      const label = classroom.groupLabel ?? 'Autres classes'
+      groups.set(label, [...(groups.get(label) ?? []), classroom])
+    }
+    return [...groups.entries()]
+  }, [summary.data])
 
   return (
     <RequirePermission permission="attendance.view">
@@ -45,19 +53,33 @@ export default function AttendancePage() {
           </Select>
         }
       />
-      <Tabs defaultValue="roll">
-        <TabsList><TabsTrigger value="roll">Appel élèves</TabsTrigger>{can('staff.view') && <TabsTrigger value="staff">Personnel</TabsTrigger>}<TabsTrigger value="justifications">Justificatifs</TabsTrigger><TabsTrigger value="alerts">Absences répétées</TabsTrigger></TabsList>
+      <Tabs defaultValue="roll" className="min-w-0">
+        <div className="w-full min-w-0 overflow-x-auto">
+          <TabsList className="w-max min-w-full justify-start gap-1">
+            <TabsTrigger className="shrink-0" value="roll">Appel élèves</TabsTrigger>
+            {can('staff.view') && <TabsTrigger className="shrink-0" value="staff">Personnel</TabsTrigger>}
+            <TabsTrigger className="shrink-0" value="justifications">Justificatifs</TabsTrigger>
+            <TabsTrigger className="shrink-0" value="alerts">Absences répétées</TabsTrigger>
+          </TabsList>
+        </div>
         <TabsContent value="roll" className="flex flex-col gap-6">
           {summary.error ? <ErrorState error={summary.error} onRetry={summary.mutate} /> : !summary.data ? <LoadingBlock /> : summary.data.length === 0 ? (
             <EmptyState icon={ClipboardCheck} title="Aucune classe pour l’année active" description="Créez une classe dans l’établissement pour pouvoir enregistrer l’appel des élèves." />
           ) : (
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              {summary.data.map((c) => (
-                <button key={c.classId} type="button" onClick={() => setClassId(c.classId)} aria-pressed={classId === c.classId}
-                  className="flex flex-col gap-2 rounded-lg border bg-card p-4 text-left transition-colors hover:border-primary aria-pressed:border-primary aria-pressed:ring-2 aria-pressed:ring-primary/20">
-                  <div className="flex items-center justify-between gap-2"><span className="font-medium">{c.className}</span>{c.done ? <Check className="size-4 text-success" aria-label="Appel fait" /> : <span className="text-xs text-warning-foreground">À faire</span>}</div>
-                  <span className="font-mono text-xs text-muted-foreground">{c.done ? `${c.present} P · ${c.late} R · ${c.absent} A / ${c.total}` : `${c.total} élèves`}</span>
-                </button>
+            <div className="flex flex-col gap-5">
+              {classGroups.map(([groupLabel, groupClasses]) => (
+                <section key={groupLabel} className="flex min-w-0 flex-col gap-3">
+                  <h2 className="text-sm font-semibold text-muted-foreground">{groupLabel}</h2>
+                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                    {groupClasses?.map((c) => (
+                      <button key={c.classId} type="button" onClick={() => setClassId(c.classId)} aria-pressed={classId === c.classId}
+                        className="flex min-w-0 flex-col gap-2 rounded-lg border bg-card p-4 text-left transition-colors hover:border-primary aria-pressed:border-primary aria-pressed:ring-2 aria-pressed:ring-primary/20">
+                        <div className="flex items-center justify-between gap-2"><span className="min-w-0 break-words font-medium">{c.className}</span>{c.done ? <Check className="size-4 shrink-0 text-success" aria-label="Appel fait" /> : <span className="shrink-0 text-xs text-warning-foreground">À faire</span>}</div>
+                        <span className="font-mono text-xs text-muted-foreground">{c.done ? `${c.present} P · ${c.late} R · ${c.absent} A / ${c.total}` : `${c.total} élève${c.total === 1 ? '' : 's'}`}</span>
+                      </button>
+                    ))}
+                  </div>
+                </section>
               ))}
             </div>
           )}

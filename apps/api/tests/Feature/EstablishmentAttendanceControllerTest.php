@@ -98,6 +98,45 @@ class EstablishmentAttendanceControllerTest extends PlatformApiTestCase
             ->assertOk();
     }
 
+    public function test_le_resume_des_presences_expose_le_nom_complet_et_le_groupe_pedagogique(): void
+    {
+        $establishment = Establishment::factory()->create();
+        $schoolYear = $establishment->schoolYears()->create([
+            'label' => '2026-2027',
+            'start_date' => '2026-09-01',
+            'is_current' => true,
+        ]);
+        $cycle = $schoolYear->structureNodes()->create([
+            'kind' => 'cycle',
+            'label' => 'Enseignement primaire',
+            'position' => 0,
+            'is_active' => true,
+        ]);
+        $level = $schoolYear->structureNodes()->create([
+            'parent_id' => $cycle->id,
+            'kind' => 'niveau',
+            'label' => '1re année',
+            'position' => 0,
+            'is_active' => true,
+        ]);
+        $classroom = $schoolYear->classrooms()->create([
+            'establishment_id' => $establishment->id,
+            'academic_structure_node_id' => $level->id,
+            'name' => '1re année',
+            'capacity' => 45,
+        ]);
+        $student = Student::factory()->create(['establishment_id' => $establishment->id, 'status' => 'actif']);
+        $this->inscrire($establishment, $classroom, $student);
+        $this->connecterGestionnaireEtablissementAvec('attendance.view', $establishment);
+
+        $this->getJson("/api/v1/establishments/{$establishment->id}/attendance/summary?date=".now()->toDateString())
+            ->assertOk()
+            ->assertJsonPath('data.0.class_name', '1re Primaire')
+            ->assertJsonPath('data.0.class_full_name', '1re Primaire')
+            ->assertJsonPath('data.0.group_label', 'Enseignement primaire')
+            ->assertJsonPath('data.0.total', 1);
+    }
+
     public function test_le_pointage_personnel_calcule_le_retard_et_refuse_les_saisies_incoherentes(): void
     {
         $establishment = Establishment::factory()->create();

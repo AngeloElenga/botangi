@@ -5,8 +5,8 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --font-sans: var(--font-geist), 'Geist Fallback', ui-sans-serif, system-ui;
-  --font-mono: var(--font-geist-mono), 'Geist Mono Fallback', ui-monospace;
+  --font-sans: 'Segoe UI', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'Cascadia Code', 'SFMono-Regular', Consolas, ui-monospace, monospace;
 
   --color-success: var(--success);
   --color-success-foreground: var(--success-foreground);

@@ -50,6 +50,17 @@ export interface JustificationRow {
   justification: JustificationStatus
 }
 
+export interface AttendanceClassSummary {
+  classId: string
+  className: string
+  groupLabel?: string
+  total: number
+  present: number
+  absent: number
+  late: number
+  done: boolean
+}
+
 interface ApiRollEntry {
   student_id: string
   name: string
@@ -76,6 +87,7 @@ interface ApiCourseSession extends Omit<CourseSession, 'schoolId' | 'staffId' | 
   teacher_status: CourseSession['teacherStatus']
   teacher_name?: string
   class_name?: string
+  class_full_name?: string
   subject_name?: string
 }
 
@@ -122,7 +134,7 @@ function mapApiCourseSession(row: ApiCourseSession): SessionRow {
     end: row.end,
     teacherStatus: row.teacher_status,
     teacherName: row.teacher_name ?? '',
-    className: row.class_name ?? '',
+    className: row.class_full_name ?? row.class_name ?? '',
     subjectName: row.subject_name ?? '',
   }
 }
@@ -188,10 +200,10 @@ export const attendanceService = {
   classSummary: (schoolId: string, date: string) =>
     run(
       async () => {
-        const response = await apiClient.get<{ data: { class_id: string; class_name: string; total: number; present: number; absent: number; late: number; done: boolean }[] }>(`/v1/establishments/${schoolId}/attendance/summary`, { query: { date } })
-        return response.data.map((row) => ({ classId: row.class_id, className: row.class_name, total: row.total, present: row.present, absent: row.absent, late: row.late, done: row.done }))
+        const response = await apiClient.get<{ data: { class_id: string; class_name: string; class_full_name?: string; group_label?: string | null; total: number; present: number; absent: number; late: number; done: boolean }[] }>(`/v1/establishments/${schoolId}/attendance/summary`, { query: { date } })
+        return response.data.map((row) => ({ classId: row.class_id, className: row.class_full_name ?? row.class_name, groupLabel: row.group_label ?? undefined, total: row.total, present: row.present, absent: row.absent, late: row.late, done: row.done }))
       },
-      () => {
+      (): AttendanceClassSummary[] => {
         const db = demoDb()
         return db.classes
           .filter((c) => c.schoolId === schoolId)
@@ -199,7 +211,8 @@ export const attendanceService = {
             const recs = db.studentAttendance.filter((a) => a.classId === c.id && a.date === date && a.sessionId === 'journee')
             return {
               classId: c.id,
-              className: c.name,
+              className: c.fullName ?? c.name,
+              groupLabel: c.groupLabel ?? c.structureLabel ?? 'Classes',
               total: db.students.filter((s) => s.classId === c.id && s.status === 'actif').length,
               present: recs.filter((r) => r.status === 'present').length,
               absent: recs.filter((r) => r.status === 'absent').length,
@@ -219,8 +232,8 @@ export const attendanceService = {
   alerts: (schoolId: string, threshold = 3) =>
     run(
       async () => {
-        const response = await apiClient.get<{ data: { student_id: string; name: string; class_name: string; absences: number; lates: number }[] }>(`/v1/establishments/${schoolId}/attendance/alerts`, { query: { threshold } })
-        return response.data.map((row) => ({ studentId: row.student_id, name: row.name, className: row.class_name, absences: row.absences, lates: row.lates }))
+        const response = await apiClient.get<{ data: { student_id: string; name: string; class_name: string; class_full_name?: string; absences: number; lates: number }[] }>(`/v1/establishments/${schoolId}/attendance/alerts`, { query: { threshold } })
+        return response.data.map((row) => ({ studentId: row.student_id, name: row.name, className: row.class_full_name ?? row.class_name, absences: row.absences, lates: row.lates }))
       },
       () => {
         const db = demoDb()
@@ -228,10 +241,11 @@ export const attendanceService = {
           .filter((s) => s.schoolId === schoolId && s.status === 'actif')
           .map((s) => {
             const recs = db.studentAttendance.filter((a) => a.studentId === s.id && a.sessionId === 'journee')
+            const classroom = db.classes.find((c) => c.id === s.classId)
             return {
               studentId: s.id,
               name: `${s.lastName} ${s.postName} ${s.firstName}`,
-              className: db.classes.find((c) => c.id === s.classId)?.name ?? '',
+              className: classroom?.fullName?.trim() || classroom?.name || '',
               absences: recs.filter((r) => r.status === 'absent' && r.justification !== 'acceptee').length,
               lates: recs.filter((r) => r.status === 'retard').length,
             }
@@ -357,10 +371,11 @@ export const attendanceService = {
           .filter((c) => c.schoolId === schoolId && c.date === date)
           .map((c) => {
             const t = db.staff.find((s) => s.id === c.staffId)
+            const classroom = db.classes.find((x) => x.id === c.classId)
             return {
               ...c,
               teacherName: t ? `${t.firstName} ${t.lastName}` : '',
-              className: db.classes.find((x) => x.id === c.classId)?.name ?? '',
+              className: classroom?.fullName?.trim() || classroom?.name || '',
               subjectName: db.subjects.find((x) => x.id === c.subjectId)?.name ?? '',
             }
           })

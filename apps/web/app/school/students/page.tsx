@@ -10,7 +10,7 @@ import { DataTable, type Column } from '@/components/tables/data-table'
 import { Status } from '@/components/common/status-badge'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { studentsService, type StudentRow } from '@/features/students/service'
+import { getClassFullName, studentsService, type StudentRow } from '@/features/students/service'
 import { useSchool } from '@/lib/hooks/use-school'
 import { formatMoney } from '@/lib/utils/format'
 
@@ -55,7 +55,7 @@ export default function StudentsPage() {
               <SelectTrigger size="sm" className="w-40" aria-label="Filtrer par classe"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Toutes les classes</SelectItem>
-                {classes.data?.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
+                {classes.data?.map((c) => <SelectItem key={c.id} value={c.id}>{getClassFullName(c)}</SelectItem>)}
               </SelectContent>
             </Select>
             <Select value={status} onValueChange={(v) => setStatus(v ?? "")}>

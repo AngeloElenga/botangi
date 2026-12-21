@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { tenancyService, type EstablishmentSummary } from '@/features/tenancy/service'
 import { IS_DEMO } from '@/lib/config/env'
 import { useAction } from '@/lib/hooks/use-school'
-import type { AcademicStructureKind, AcademicStructureNode } from '@/types/domain'
+import type { AcademicRegime, AcademicStructureKind, AcademicStructureNode } from '@/types/domain'
 const ACADEMIC_KIND_LABELS: Record<AcademicStructureKind, string> = {
   cycle: 'Cycle',
   niveau: 'Niveau',
@@ -37,6 +37,7 @@ export function AcademicSetupDialog({
   const [yearStartDate, setYearStartDate] = useState('')
   const [yearEndDate, setYearEndDate] = useState('')
   const [yearIsCurrent, setYearIsCurrent] = useState(false)
+  const [yearRegime, setYearRegime] = useState<AcademicRegime>('semestriel')
   const [nodeKind, setNodeKind] = useState<AcademicStructureKind>('cycle')
   const [nodeParentId, setNodeParentId] = useState('__root__')
   const [nodeLabel, setNodeLabel] = useState('')
@@ -70,6 +71,7 @@ export function AcademicSetupDialog({
         startDate: yearStartDate || null,
         endDate: yearEndDate || null,
         isCurrent: yearIsCurrent,
+        academicRegime: yearRegime,
       }),
       { success: 'Année scolaire créée.', revalidate: ['school-years'] },
     )
@@ -80,6 +82,7 @@ export function AcademicSetupDialog({
       setYearStartDate('')
       setYearEndDate('')
       setYearIsCurrent(false)
+      setYearRegime('semestriel')
     }
   }
 
@@ -168,7 +171,7 @@ export function AcademicSetupDialog({
               </Button>
             )}
           </div>
-          {selectedYear && <p className="text-xs text-muted-foreground">{selectedYear.startDate ?? 'Début non renseigné'} → {selectedYear.endDate ?? 'Fin non renseignée'}</p>}
+          {selectedYear && <p className="text-xs text-muted-foreground">{selectedYear.startDate ?? 'Début non renseigné'} → {selectedYear.endDate ?? 'Fin non renseignée'} · Régime {selectedYear.academicRegime === 'trimestriel' ? 'trimestriel' : 'semestriel'}</p>}
           {schoolYears.isLoading && <p className="text-sm text-muted-foreground">Chargement des années…</p>}
 
           <form onSubmit={submitYear} className="grid gap-3 border-t pt-3 sm:grid-cols-2">
@@ -184,6 +187,16 @@ export function AcademicSetupDialog({
             <div className="flex flex-col gap-2">
               <Label htmlFor="school-year-end">Date de fin (facultative)</Label>
               <Input id="school-year-end" type="date" value={yearEndDate} onChange={(event) => setYearEndDate(event.target.value)} />
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label>Régime scolaire</Label>
+              <Select value={yearRegime} onValueChange={(value) => setYearRegime((value ?? 'semestriel') as AcademicRegime)}>
+                <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="semestriel">Semestriel · 2 semestres, périodes et examens</SelectItem>
+                  <SelectItem value="trimestriel">Trimestriel · 3 trimestres</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
             <label className="flex items-center gap-2 text-sm sm:col-span-2">
               <input type="checkbox" checked={yearIsCurrent} onChange={(event) => setYearIsCurrent(event.target.checked)} />

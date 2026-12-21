@@ -4,7 +4,7 @@ import { demoDb, demoId, nowIso } from '@/lib/demo/db'
 import { schoolMetrics, type SchoolMetrics } from '@/lib/demo/metrics'
 import { DEMO_ROLES } from '@/lib/demo/roles'
 import type { EstablishmentLocationInput } from '@/features/geography/service'
-import type { AcademicStructureKind, AcademicStructureNode, AuditLog, EstablishmentManagementNetwork, EstablishmentProfileOption, EstablishmentProfileOptionField, Organization, Plan, PlatformInvoice, PlatformPayment, Role, School, SchoolYearConfiguration, Subscription, User } from '@/types/domain'
+import type { AcademicRegime, AcademicStructureKind, AcademicStructureNode, AuditLog, EstablishmentManagementNetwork, EstablishmentProfileOption, EstablishmentProfileOptionField, Organization, Plan, PlatformInvoice, PlatformPayment, Role, School, SchoolYearConfiguration, Subscription, User } from '@/types/domain'
 
 export interface OrganizationSummary {
   id: string
@@ -160,6 +160,7 @@ interface ApiSchoolYear {
   start_date: string | null
   end_date: string | null
   is_current: boolean
+  academic_regime?: AcademicRegime
 }
 
 interface ApiSchoolYearCollection {
@@ -248,6 +249,7 @@ function mapApiSchoolYear(schoolYear: ApiSchoolYear): SchoolYearConfiguration {
     startDate: schoolYear.start_date,
     endDate: schoolYear.end_date,
     isCurrent: schoolYear.is_current,
+    academicRegime: schoolYear.academic_regime ?? 'semestriel',
   }
 }
 
@@ -485,7 +487,7 @@ export const tenancyService = {
       () => demoDb().schoolYearConfigurations.filter((year) => year.establishmentId === establishmentId),
     ),
 
-  createSchoolYear: (input: { establishmentId: string; label: string; startDate: string | null; endDate: string | null; isCurrent: boolean }) =>
+  createSchoolYear: (input: { establishmentId: string; label: string; startDate: string | null; endDate: string | null; isCurrent: boolean; academicRegime?: AcademicRegime }) =>
     run(
       async () => {
         const response = await apiClient.post<ApiSchoolYearResponse>(`/v1/establishments/${input.establishmentId}/school-years`, {
@@ -493,6 +495,7 @@ export const tenancyService = {
           start_date: input.startDate,
           end_date: input.endDate,
           is_current: input.isCurrent,
+          academic_regime: input.academicRegime ?? 'semestriel',
         })
         return mapApiSchoolYear(response.data)
       },
@@ -507,7 +510,7 @@ export const tenancyService = {
         if (input.isCurrent) {
           db.schoolYearConfigurations.filter((year) => year.establishmentId === input.establishmentId).forEach((year) => { year.isCurrent = false })
         }
-        const year: SchoolYearConfiguration = { id: demoId('year'), ...input }
+        const year: SchoolYearConfiguration = { id: demoId('year'), ...input, academicRegime: input.academicRegime ?? 'semestriel' }
         db.schoolYearConfigurations.push(year)
         audit('Super administrateur', 'Année scolaire créée', year.label, input.establishmentId)
         return year

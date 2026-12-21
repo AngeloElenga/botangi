@@ -14,9 +14,10 @@ class ProcessAcademicPeriods
     {
         $candidates = AcademicPeriod::query()
             ->with('schoolYear.establishment')
+            ->where('is_active', true)
             ->where('is_open', true)
             ->whereNotNull('end_date')
-            ->get(['id', 'school_year_id', 'end_date']);
+            ->get(['id', 'school_year_id', 'parent_id', 'type', 'is_active', 'end_date']);
 
         foreach ($candidates as $candidate) {
             $timezone = $candidate->schoolYear->establishment->timezone ?: 'Africa/Kinshasa';
@@ -34,7 +35,7 @@ class ProcessAcademicPeriods
                     ->lockForUpdate()
                     ->first();
 
-                if (! $period instanceof AcademicPeriod || ! $period->is_open) {
+                if (! $period instanceof AcademicPeriod || ! $period->is_active || ! $period->is_open) {
                     return;
                 }
 
@@ -81,6 +82,16 @@ class ProcessAcademicPeriods
                         'closed_at' => now(),
                         'closure_type' => 'automatique',
                     ])->save();
+
+                    if ($period->type === 'SEMESTRE') {
+                        $period->children()
+                            ->where('is_open', true)
+                            ->update([
+                                'is_open' => false,
+                                'closed_at' => now(),
+                                'closure_type' => 'automatique',
+                            ]);
+                    }
                 }
             });
         }

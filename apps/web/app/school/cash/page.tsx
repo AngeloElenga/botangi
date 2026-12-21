@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import useSWR from 'swr'
-import { ArrowDownLeft, ArrowUpRight, Lock, Unlock } from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, Lock, Plus, Unlock } from 'lucide-react'
 import { PageHeader } from '@/components/layout/page-header'
 import { RequirePermission } from '@/components/layout/app-shell'
 import { Status } from '@/components/common/status-badge'
@@ -18,6 +18,7 @@ import { financeService, type CashboxRow } from '@/features/finance/service'
 import { useAction, useSchool } from '@/lib/hooks/use-school'
 import { formatDateTime, formatMoney } from '@/lib/utils/format'
 import type { CashMovement } from '@/types/domain'
+import type { Currency, PaymentChannel } from '@/types/domain'
 
 const CHANNEL = { especes: 'Espèces', banque: 'Banque', mobile_money: 'Mobile Money' } as const
 
@@ -27,26 +28,28 @@ export default function CashPage() {
   const [filter, setFilter] = useState('all')
   const movements = useSWR(schoolId ? ['movements', schoolId, filter] : null, () => financeService.movements(schoolId, filter === 'all' ? undefined : filter))
   const [closing, setClosing] = useState<CashboxRow | null>(null)
+  const [creating, setCreating] = useState(false)
   const { exec, pending } = useAction()
   const boxName = (id: string) => boxes.data?.find((b) => b.id === id)?.name ?? ''
 
   const columns: Column<CashMovement>[] = [
     { id: 'date', header: 'Date', value: (r) => r.date, sortable: true, cell: (r) => <span className="text-sm">{formatDateTime(r.date)}</span> },
     { id: 'label', header: 'Libellé', value: (r) => r.label, cell: (r) => <div className="flex items-center gap-2">{r.direction === 'entree' ? <ArrowDownLeft className="size-4 shrink-0 text-success" aria-label="Entrée" /> : <ArrowUpRight className="size-4 shrink-0 text-destructive" aria-label="Sortie" />}<div className="flex flex-col"><span>{r.label}</span><span className="text-xs text-muted-foreground">{boxName(r.cashboxId)} · {r.actor}</span></div></div> },
-    { id: 'amount', header: 'Montant', align: 'right', value: (r) => (r.direction === 'entree' ? r.amount : -r.amount), sortable: true, cell: (r) => <span className={`font-mono ${r.direction === 'entree' ? 'text-success' : 'text-destructive'}`}>{r.direction === 'entree' ? '+' : '−'}{formatMoney(r.amount)}</span> },
+    { id: 'amount', header: 'Montant', align: 'right', value: (r) => (r.direction === 'entree' ? r.amount : -r.amount), sortable: true, cell: (r) => <span className={`font-mono ${r.direction === 'entree' ? 'text-success' : 'text-destructive'}`}>{r.direction === 'entree' ? '+' : '−'}{formatMoney(r.amount, r.currency ?? 'USD')}</span> },
     { id: 'status', header: 'Statut', value: (r) => r.status, hideOnMobile: true, cell: (r) => <Status value={r.status} /> },
   ]
 
   return (
     <RequirePermission permission="cash.view">
-      <PageHeader title="Caisse" description="Soldes en temps réel par caisse. La clôture compare le montant compté au solde théorique et trace tout écart." />
+      <PageHeader title="Caisse" description="Soldes en temps réel par caisse. La clôture compare le montant compté au solde théorique et trace tout écart."
+        actions={can('cash.manage') && <Button onClick={() => setCreating(true)}><Plus />Nouvelle caisse</Button>} />
       {boxes.error ? <ErrorState error={boxes.error} onRetry={boxes.mutate} /> : !boxes.data ? <LoadingBlock /> : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {boxes.data.map((b) => (
             <article key={b.id} className="flex flex-col gap-3 rounded-lg border bg-card p-5">
               <div className="flex items-start justify-between gap-2"><div className="flex flex-col"><h2 className="font-medium">{b.name}</h2><span className="text-xs text-muted-foreground">{CHANNEL[b.channel]}</span></div><Status value={b.status} /></div>
-              <p className="font-mono text-3xl font-semibold tracking-tight">{formatMoney(b.balance)}</p>
-              <div className="flex gap-4 font-mono text-xs"><span className="text-success">+{formatMoney(b.todayIn)} aujourd&apos;hui</span><span className="text-destructive">−{formatMoney(b.todayOut)}</span></div>
+              <p className="font-mono text-3xl font-semibold tracking-tight">{formatMoney(b.balance, b.currency)}</p>
+              <div className="flex gap-4 font-mono text-xs"><span className="text-success">+{formatMoney(b.todayIn, b.currency)} aujourd&apos;hui</span><span className="text-destructive">−{formatMoney(b.todayOut, b.currency)}</span></div>
               {can('cash.manage') && (b.status === 'ouverte'
                 ? <Button variant="outline" size="sm" onClick={() => setClosing(b)}><Lock />Clôturer</Button>
                 : <Button size="sm" disabled={pending} onClick={() => exec(() => financeService.openCashbox(schoolId, b.id, actor), { success: 'Caisse ouverte.', revalidate: ['cashboxes', 'movements'] })}><Unlock />Ouvrir</Button>)}
@@ -54,9 +57,11 @@ export default function CashPage() {
           ))}
         </div>
       )}
+      {!boxes.isLoading && !boxes.error && boxes.data?.length === 0 && <p className="mt-4 rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">Aucune caisse n’est encore configurée pour cet établissement.</p>}
       <DataTable data={movements.data} isLoading={movements.isLoading} error={movements.error} columns={columns} getRowId={(r) => r.id} exportName="mouvements-caisse" printable
         toolbar={<Select value={filter} onValueChange={(v) => setFilter(v ?? "")}><SelectTrigger size="sm" className="w-44" aria-label="Caisse"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Toutes les caisses</SelectItem>{boxes.data?.map((b) => <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>)}</SelectContent></Select>} />
       {closing && <CloseDialog box={closing} onClose={() => setClosing(null)} />}
+      {creating && <CreateCashboxDialog onClose={() => setCreating(false)} />}
     </RequirePermission>
   )
 }
@@ -75,11 +80,46 @@ function CloseDialog({ box, onClose }: { box: CashboxRow; onClose: () => void })
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !pending) onClose() }}>
       <DialogContent>
-        <DialogHeader><DialogTitle>Clôturer {box.name}</DialogTitle><DialogDescription>Solde théorique : {formatMoney(box.balance)}</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>Clôturer {box.name}</DialogTitle><DialogDescription>Solde théorique : {formatMoney(box.balance, box.currency)}</DialogDescription></DialogHeader>
         <div className="flex flex-col gap-2"><Label htmlFor="cl-count">Montant compté</Label><Input id="cl-count" inputMode="decimal" value={counted} onChange={(e) => setCounted(e.target.value)} className="font-mono" /></div>
-        {needsNote && <p className={`text-sm font-medium ${diff < 0 ? 'text-destructive' : 'text-warning-foreground'}`}>Écart de {diff > 0 ? '+' : ''}{formatMoney(diff)}</p>}
+        {needsNote && <p className={`text-sm font-medium ${diff < 0 ? 'text-destructive' : 'text-warning-foreground'}`}>Écart de {diff > 0 ? '+' : ''}{formatMoney(diff, box.currency)}</p>}
         <div className="flex flex-col gap-2"><Label htmlFor="cl-note">Observation{needsNote ? ' (obligatoire en cas d’écart)' : ''}</Label><Textarea id="cl-note" value={note} onChange={(e) => setNote(e.target.value)} /></div>
         <DialogFooter><Button variant="outline" disabled={pending} onClick={onClose}>Annuler</Button><Button disabled={pending || Number.isNaN(Number(counted)) || (needsNote && !note.trim())} onClick={submit}>Clôturer</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function CreateCashboxDialog({ onClose }: { onClose: () => void }) {
+  const { schoolId, actor } = useSchool()
+  const { exec, pending } = useAction()
+  const [name, setName] = useState('')
+  const [channel, setChannel] = useState<PaymentChannel>('especes')
+  const [currency, setCurrency] = useState<Currency>('USD')
+  const [openingBalance, setOpeningBalance] = useState('0')
+  const valid = name.trim().length > 0 && Number(openingBalance) >= 0 && openingBalance.trim() !== ''
+
+  const submit = async () => {
+    const created = await exec(() => financeService.createCashbox(schoolId, {
+      name: name.trim(),
+      channel,
+      currency,
+      openingBalance: Number(openingBalance),
+    }, actor), { success: 'Caisse créée. Ouvrez-la avant le premier encaissement.', revalidate: ['cashboxes', 'movements'] })
+    if (created) onClose()
+  }
+
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open && !pending) onClose() }}>
+      <DialogContent>
+        <DialogHeader><DialogTitle>Créer une caisse</DialogTitle><DialogDescription>Une caisse garde une seule devise et un seul canal de paiement. Elle sera créée fermée; ouvrez-la pour autoriser les encaissements.</DialogDescription></DialogHeader>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="flex flex-col gap-2 sm:col-span-2"><Label htmlFor="cashbox-name">Nom de la caisse</Label><Input id="cashbox-name" value={name} onChange={(event) => setName(event.target.value)} placeholder="Ex. Caisse principale" /></div>
+          <div className="flex flex-col gap-2"><Label>Canal</Label><Select value={channel} onValueChange={(value) => setChannel((value ?? 'especes') as PaymentChannel)}><SelectTrigger className="w-full"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="especes">Espèces</SelectItem><SelectItem value="banque">Banque</SelectItem><SelectItem value="mobile_money">Mobile Money</SelectItem></SelectContent></Select></div>
+          <div className="flex flex-col gap-2"><Label>Devise</Label><Select value={currency} onValueChange={(value) => setCurrency((value ?? 'USD') as Currency)}><SelectTrigger className="w-full"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="USD">USD</SelectItem><SelectItem value="CDF">CDF</SelectItem></SelectContent></Select></div>
+          <div className="flex flex-col gap-2 sm:col-span-2"><Label htmlFor="cashbox-opening">Solde de départ ({currency})</Label><Input id="cashbox-opening" inputMode="decimal" value={openingBalance} onChange={(event) => setOpeningBalance(event.target.value)} /></div>
+        </div>
+        <DialogFooter><Button variant="outline" disabled={pending} onClick={onClose}>Annuler</Button><Button disabled={!valid || pending} onClick={submit}>{pending ? 'Création…' : 'Créer la caisse'}</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   )

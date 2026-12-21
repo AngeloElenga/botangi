@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import useSWR from 'swr'
-import { Plus } from 'lucide-react'
+import { Pencil, Plus, WandSparkles } from 'lucide-react'
 import { PageHeader, Section } from '@/components/layout/page-header'
 import { RequirePermission } from '@/components/layout/app-shell'
 import { EmptyState } from '@/components/common/states'
@@ -11,26 +11,21 @@ import { Progress } from '@/components/ui/progress'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { CreateClassDialog } from '@/features/students/create-class-dialog'
-import { studentsService, type ClassRow } from '@/features/students/service'
+import { EditClassDialog } from '@/features/students/edit-class-dialog'
+import { getClassFullName, studentsService, type ClassRow } from '@/features/students/service'
 import { tenancyService } from '@/features/tenancy/service'
-import { useSchool } from '@/lib/hooks/use-school'
+import { useAction, useSchool } from '@/lib/hooks/use-school'
 import { formatDate } from '@/lib/utils/format'
 
 const ENROLL: Record<string, string> = { inscription: 'Inscription', reinscription: 'Réinscription', transfert_entrant: 'Transfert entrant', changement_classe: 'Changement de classe' }
 
-const columns: Column<ClassRow>[] = [
-  { id: 'name', header: 'Classe', value: (r) => r.name, sortable: true, cell: (r) => <div className="flex flex-col"><span className="font-medium">{r.name}</span>{r.option && <span className="text-xs text-muted-foreground">{r.option}</span>}</div> },
-  { id: 'structure', header: 'Structure', value: (r) => r.structureLabel ?? r.sectionLabel, sortable: true, cell: (r) => r.structureLabel ?? r.sectionLabel },
-  { id: 'fill', header: 'Effectif', value: (r) => r.studentCount, sortable: true, cell: (r) => (
-    <div className="flex min-w-32 items-center gap-2"><Progress value={(r.studentCount / r.capacity) * 100} className="h-1.5" aria-label={`Remplissage ${r.name}`} /><span className="font-mono text-xs">{r.studentCount}/{r.capacity}</span></div>
-  ) },
-]
-
 export default function ClassesPage() {
   const { schoolId, can } = useSchool()
+  const { exec, pending } = useAction()
   const years = useSWR(schoolId ? ['school-years', schoolId] : null, () => tenancyService.schoolYears(schoolId))
   const [schoolYearId, setSchoolYearId] = useState('')
   const [creating, setCreating] = useState(false)
+  const [editing, setEditing] = useState<ClassRow | null>(null)
 
   useEffect(() => {
     const items = years.data ?? []
@@ -42,18 +37,34 @@ export default function ClassesPage() {
   const enrollments = useSWR(schoolId ? ['enrollments', schoolId] : null, () => studentsService.enrollments(schoolId))
   const noSchoolYears = !years.isLoading && !years.error && (years.data?.length ?? 0) === 0
   const noClasses = !years.isLoading && !years.error && !classes.isLoading && !classes.error && (classes.data?.length ?? 0) === 0
+  const columns: Column<ClassRow>[] = [
+    { id: 'name', header: 'Classe', value: getClassFullName, sortable: true, cell: (row) => <span className="font-medium">{getClassFullName(row)}</span> },
+    { id: 'fill', header: 'Effectif', value: (row) => row.studentCount, sortable: true, cell: (row) => (
+      <div className="flex min-w-32 items-center gap-2"><Progress value={row.capacity > 0 ? (row.studentCount / row.capacity) * 100 : 0} className="h-1.5" aria-label={`Remplissage ${getClassFullName(row)}`} /><span className={`font-mono text-xs ${row.capacityExceeded ? 'text-destructive' : ''}`}>{row.studentCount}/{row.capacity}</span></div>
+    ) },
+    { id: 'titular', header: 'Titulaire', value: (row) => row.titularName ?? '', cell: (row) => row.titularName ?? <span className="text-muted-foreground">Non attribué</span> },
+    ...(can('settings.manage') ? [{ id: 'actions', header: '', value: () => '', cell: (row: ClassRow) => <Button variant="outline" size="sm" onClick={() => setEditing(row)}><Pencil />Modifier</Button> }] : []),
+  ]
+
+  const generateClasses = () => exec(
+    () => studentsService.generateClasses(schoolId, schoolYearId),
+    { success: 'Génération des classes terminée.', revalidate: ['classes', 'attendance-summary', 'students'] },
+  )
 
   return (
     <RequirePermission permission="students.view">
       <PageHeader
         title="Classes et inscriptions"
-        description="Classes rattachées à la structure et à l’année scolaire de l’établissement."
+        description="Botangi nomme les classes depuis la structure pédagogique. Générez une classe par niveau; ajoutez une division si vous avez plusieurs salles."
         actions={<div className="flex flex-wrap gap-2">
           {years.data && years.data.length > 0 && <Select value={schoolYearId} onValueChange={(value) => setSchoolYearId(value ?? '')}>
             <SelectTrigger className="w-48"><SelectValue placeholder="Année scolaire" /></SelectTrigger>
             <SelectContent>{years.data.map((year) => <SelectItem key={year.id} value={year.id}>{year.label}{year.isCurrent ? ' · Active' : ''}</SelectItem>)}</SelectContent>
           </Select>}
-          {can('settings.manage') && <Button onClick={() => setCreating(true)}><Plus />Nouvelle classe</Button>}
+          {can('settings.manage') && schoolYearId && <>
+            <Button disabled={pending} onClick={generateClasses}><WandSparkles />Générer depuis la structure</Button>
+            <Button variant="outline" disabled={pending} onClick={() => setCreating(true)}><Plus />Ajouter une salle manuellement</Button>
+          </>}
         </div>}
       />
       {noSchoolYears ? (
@@ -65,10 +76,10 @@ export default function ClassesPage() {
         <EmptyState
           title="Aucune classe pour cette année"
           description={can('settings.manage')
-            ? 'Les niveaux, options et filières forment la structure. Les classes concrètes (par exemple 1re A ou 1re B) se créent séparément ici, avec leur capacité.'
+            ? 'Les niveaux, options et filières forment la structure. Une seule salle peut garder le nom du niveau; ajoutez A, B… uniquement si plusieurs salles existent.'
             : 'Les niveaux et options ne sont pas des classes. Demande à un directeur d’établissement de créer les classes et leurs capacités. Pour inscrire des élèves, elles doivent appartenir à l’année scolaire active.'}
           action={can('settings.manage') && years.data && years.data.length > 0
-            ? <Button onClick={() => setCreating(true)}><Plus />Créer la première classe</Button>
+            ? <Button variant="outline" onClick={() => setCreating(true)}><Plus />Ajouter une salle manuellement</Button>
             : undefined}
         />
       ) : (
@@ -85,6 +96,7 @@ export default function ClassesPage() {
         </ul>
       </Section>
       {creating && <CreateClassDialog schoolId={schoolId} selectedSchoolYearId={schoolYearId} onOpenChange={setCreating} />}
+      {editing && <EditClassDialog schoolId={schoolId} classroom={editing} onOpenChange={(open) => { if (!open) setEditing(null) }} />}
     </RequirePermission>
   )
 }

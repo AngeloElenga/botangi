@@ -22,8 +22,19 @@ class ClassroomResource extends JsonResource
             'academic_structure_node_id' => (string) $this->academic_structure_node_id,
             'structure_label' => $this->structurePath(),
             'name' => $this->name,
+            'division' => $this->division,
+            'full_name' => $this->full_name,
+            'group_label' => $this->group_label,
+            'class_teacher_id' => $this->class_teacher_id === null ? null : (string) $this->class_teacher_id,
+            'class_teacher_name' => $this->classTeacher?->last_name === null
+                ? null
+                : trim(implode(' ', array_filter([
+                    $this->classTeacher->last_name,
+                    $this->classTeacher->first_name,
+                ]))),
             'capacity' => (int) $this->capacity,
             'student_count' => (int) ($this->student_count ?? 0),
+            'capacity_exceeded' => (int) ($this->student_count ?? 0) > (int) $this->capacity,
         ];
     }
 

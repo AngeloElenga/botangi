@@ -133,6 +133,16 @@ class Establishment extends Model
         return $this->hasMany(StudentFeePayment::class);
     }
 
+    public function cashboxes(): HasMany
+    {
+        return $this->hasMany(Cashbox::class);
+    }
+
+    public function cashMovements(): HasMany
+    {
+        return $this->hasMany(CashMovement::class);
+    }
+
     public function subscriptions(): HasMany
     {
         return $this->hasMany(EstablishmentSubscription::class);

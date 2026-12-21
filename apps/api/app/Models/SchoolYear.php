@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['establishment_id', 'label', 'start_date', 'end_date', 'is_current'])]
+#[Fillable(['establishment_id', 'label', 'start_date', 'end_date', 'is_current', 'academic_regime'])]
 class SchoolYear extends Model
 {
     /** @use HasFactory<SchoolYearFactory> */
@@ -38,6 +38,11 @@ class SchoolYear extends Model
     public function schoolFees(): HasMany
     {
         return $this->hasMany(SchoolFee::class);
+    }
+
+    public function feeCategories(): HasMany
+    {
+        return $this->hasMany(FeeCategory::class);
     }
 
     public function studentEnrollments(): HasMany

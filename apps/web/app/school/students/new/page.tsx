@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
-import { studentsService, type StudentInput } from '@/features/students/service'
+import { getClassFullName, studentsService, type StudentInput } from '@/features/students/service'
 import { useAction, useSchool } from '@/lib/hooks/use-school'
 
 const RELATIONS = { pere: 'Père', mere: 'Mère', tuteur: 'Tuteur', autre: 'Autre' } as const
@@ -122,7 +122,7 @@ export default function NewStudentPage() {
               <Label>Classe</Label>
               <Select value={form.classId} onValueChange={(v) => setForm({ ...form, classId: v })} disabled={classes.isLoading || (classes.data?.length ?? 0) === 0}>
                 <SelectTrigger className="w-full" aria-invalid={!!errors.classId}><SelectValue placeholder="Choisir…" /></SelectTrigger>
-                <SelectContent>{classes.data?.map((c) => <SelectItem key={c.id} value={c.id} disabled={c.studentCount >= c.capacity}>{c.name} ({c.studentCount}/{c.capacity})</SelectItem>)}</SelectContent>
+                <SelectContent>{classes.data?.map((c) => <SelectItem key={c.id} value={c.id} disabled={c.studentCount >= c.capacity}>{getClassFullName(c)} ({c.studentCount}/{c.capacity})</SelectItem>)}</SelectContent>
               </Select>
               {!classes.isLoading && !classes.error && (classes.data?.length ?? 0) === 0 && (
                 <p className="text-xs text-muted-foreground">Aucune classe n’est créée pour l’année active. Un directeur doit créer l’année, vérifier sa structure, puis créer les classes dans Classes et inscriptions.</p>

@@ -31,7 +31,7 @@ class EstablishmentStudentController extends Controller
     {
         $currentYearId = $establishment->schoolYears()->where('is_current', true)->value('id');
         $students = $establishment->students()
-            ->with(['guardians', 'enrollments.classroom'])
+            ->with(['guardians', 'enrollments.classroom.academicStructureNode.parent.parent.parent.parent'])
             ->orderBy('last_name')
             ->orderBy('first_name')
             ->get();
@@ -136,7 +136,7 @@ class EstablishmentStudentController extends Controller
 
             if ($activeEnrollmentCount >= $classroom->capacity) {
                 throw ValidationException::withMessages([
-                    'class_id' => ["La classe {$classroom->name} a atteint sa capacité ({$classroom->capacity})."],
+                    'class_id' => ["La classe {$classroom->full_name} a atteint sa capacité ({$classroom->capacity})."],
                 ]);
             }
 
@@ -197,6 +197,73 @@ class EstablishmentStudentController extends Controller
             ->setStatusCode($wasCreated ? Response::HTTP_CREATED : Response::HTTP_OK);
     }
 
+    public function update(Request $request, Establishment $establishment, Student $student): JsonResponse
+    {
+        abort_unless((string) $student->establishment_id === (string) $establishment->id, Response::HTTP_NOT_FOUND);
+
+        $validated = $request->validate([
+            'numero_officiel_etat' => ['sometimes', 'nullable', 'string', 'max:64'],
+            'last_name' => ['sometimes', 'required', 'string', 'max:120'],
+            'post_name' => ['sometimes', 'nullable', 'string', 'max:120'],
+            'first_name' => ['sometimes', 'required', 'string', 'max:120'],
+            'gender' => ['sometimes', 'required', Rule::in(['M', 'F'])],
+            'birth_date' => ['sometimes', 'required', 'date', 'before_or_equal:today'],
+            'birth_place' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'address' => ['sometimes', 'nullable', 'string', 'max:255'],
+        ]);
+
+        if ($validated === []) {
+            throw ValidationException::withMessages([
+                'student' => ['Au moins une information de l’élève doit être modifiée.'],
+            ]);
+        }
+
+        $student = DB::transaction(function () use ($establishment, $validated, $student): Student {
+            $lockedEstablishment = Establishment::query()
+                ->whereKey($establishment->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $lockedStudent = $lockedEstablishment->students()
+                ->whereKey($student->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $attributes = [];
+            foreach (['numero_officiel_etat', 'gender', 'birth_date'] as $field) {
+                if (array_key_exists($field, $validated)) {
+                    $attributes[$field] = $validated[$field];
+                }
+            }
+            foreach (['last_name', 'first_name'] as $field) {
+                if (array_key_exists($field, $validated)) {
+                    $attributes[$field] = trim($validated[$field]);
+                }
+            }
+            if (array_key_exists('last_name', $attributes)) {
+                $attributes['last_name'] = mb_strtoupper($attributes['last_name']);
+            }
+            if (array_key_exists('post_name', $validated)) {
+                $attributes['post_name'] = $validated['post_name'] === null
+                    ? null
+                    : mb_strtoupper(trim($validated['post_name']));
+            }
+            foreach (['birth_place', 'address'] as $field) {
+                if (array_key_exists($field, $validated)) {
+                    $attributes[$field] = $validated[$field] === null ? null : trim($validated[$field]);
+                }
+            }
+
+            $lockedStudent->update($attributes);
+            $lockedStudent->load(['guardians', 'enrollments.classroom.academicStructureNode.parent.parent.parent.parent']);
+            $currentYearId = $lockedEstablishment->schoolYears()->where('is_current', true)->value('id');
+            $this->attachCurrentEnrollment($lockedStudent, $currentYearId);
+
+            return $lockedStudent;
+        }, 3);
+
+        return (new StudentResource($student))->response();
+    }
+
     private function loadIdempotentRegistration(
         Establishment $establishment,
         Student $student,
@@ -208,7 +275,7 @@ class EstablishmentStudentController extends Controller
             ]);
         }
 
-        $student->load(['guardians', 'enrollments.classroom']);
+        $student->load(['guardians', 'enrollments.classroom.academicStructureNode.parent.parent.parent.parent']);
         $currentYearId = $establishment->schoolYears()->where('is_current', true)->value('id');
         $this->attachCurrentEnrollment($student, $currentYearId);
 
@@ -287,7 +354,7 @@ class EstablishmentStudentController extends Controller
 
             if ($activeEnrollmentCount >= $classroom->capacity) {
                 throw ValidationException::withMessages([
-                    'class_id' => ["La classe {$classroom->name} a atteint sa capacité ({$classroom->capacity})."],
+                    'class_id' => ["La classe {$classroom->full_name} a atteint sa capacité ({$classroom->capacity})."],
                 ]);
             }
 
@@ -303,7 +370,7 @@ class EstablishmentStudentController extends Controller
                 'note' => trim($validated['note']),
             ]);
 
-            $lockedStudent->load(['guardians', 'enrollments.classroom']);
+            $lockedStudent->load(['guardians', 'enrollments.classroom.academicStructureNode.parent.parent.parent.parent']);
             $this->attachCurrentEnrollment($lockedStudent, $schoolYear->id);
 
             return $lockedStudent;
@@ -349,7 +416,7 @@ class EstablishmentStudentController extends Controller
                 'changed_at' => now(),
             ]);
 
-            $lockedStudent->load(['guardians', 'enrollments.classroom']);
+            $lockedStudent->load(['guardians', 'enrollments.classroom.academicStructureNode.parent.parent.parent.parent']);
             $currentYearId = $lockedEstablishment->schoolYears()->where('is_current', true)->value('id');
             $this->attachCurrentEnrollment($lockedStudent, $currentYearId);
 
@@ -363,7 +430,7 @@ class EstablishmentStudentController extends Controller
     {
         abort_unless((string) $student->establishment_id === (string) $establishment->id, Response::HTTP_NOT_FOUND);
 
-        $student->load(['guardians', 'enrollments.classroom', 'enrollments.schoolYear']);
+        $student->load(['guardians', 'enrollments.classroom.academicStructureNode.parent.parent.parent.parent', 'enrollments.schoolYear']);
         $currentYearId = $establishment->schoolYears()->where('is_current', true)->value('id');
         $currentEnrollment = $this->attachCurrentEnrollment($student, $currentYearId);
         $studentPayload = StudentResource::make($student)->resolve($request);
@@ -371,7 +438,8 @@ class EstablishmentStudentController extends Controller
         return response()->json([
             'data' => [
                 'student' => $studentPayload,
-                'class_name' => $currentEnrollment?->classroom?->name ?? '',
+                'class_name' => $currentEnrollment?->classroom?->full_name ?? '',
+                'class_full_name' => $currentEnrollment?->classroom?->full_name ?? '',
                 'guardians' => $student->guardians->map(fn (Guardian $guardian): array => [
                     'id' => (string) $guardian->id,
                     'user_id' => $guardian->user_id === null ? null : (string) $guardian->user_id,
@@ -421,7 +489,7 @@ class EstablishmentStudentController extends Controller
             ->whereHas('students', fn (Builder $query) => $query->where('students.establishment_id', $establishment->id))
             ->with(['students' => function ($query) use ($establishment): void {
                 $query->where('students.establishment_id', $establishment->id)
-                    ->with(['enrollments.classroom', 'enrollments.schoolYear']);
+                    ->with(['enrollments.classroom.academicStructureNode.parent.parent.parent.parent', 'enrollments.schoolYear']);
             }])
             ->orderBy('full_name')
             ->get();
@@ -441,7 +509,8 @@ class EstablishmentStudentController extends Controller
                     return [
                         'id' => (string) $student->id,
                         'name' => trim($student->last_name.' '.$student->first_name),
-                        'class_name' => $enrollment?->classroom?->name ?? '',
+                        'class_name' => $enrollment?->classroom?->full_name ?? '',
+                        'class_full_name' => $enrollment?->classroom?->full_name ?? '',
                     ];
                 })->values(),
             ])->values(),
@@ -451,7 +520,7 @@ class EstablishmentStudentController extends Controller
     public function enrollments(Establishment $establishment): JsonResponse
     {
         $enrollments = $establishment->studentEnrollments()
-            ->with(['student', 'classroom'])
+            ->with(['student', 'classroom.academicStructureNode.parent.parent.parent.parent'])
             ->latest('enrolled_at')
             ->latest('id')
             ->get();
@@ -566,7 +635,7 @@ class EstablishmentStudentController extends Controller
         return $enrollment;
     }
 
-    /** @return array{id: string, student_id: string, school_id: string, class_id: string, year_id: string, type: string, date: string, note: string|null, student_name: string, class_name: string} */
+    /** @return array{id: string, student_id: string, school_id: string, class_id: string, year_id: string, type: string, date: string, note: string|null, student_name: string, class_name: string, class_full_name: string} */
     private function enrollmentPayload(StudentEnrollment $enrollment): array
     {
         return [
@@ -583,7 +652,10 @@ class EstablishmentStudentController extends Controller
                 ? trim($enrollment->student->last_name.' '.$enrollment->student->post_name.' '.$enrollment->student->first_name)
                 : '',
             'class_name' => $enrollment->relationLoaded('classroom') && $enrollment->classroom !== null
-                ? $enrollment->classroom->name
+                ? $enrollment->classroom->full_name
+                : '',
+            'class_full_name' => $enrollment->relationLoaded('classroom') && $enrollment->classroom !== null
+                ? $enrollment->classroom->full_name
                 : '',
         ];
     }
