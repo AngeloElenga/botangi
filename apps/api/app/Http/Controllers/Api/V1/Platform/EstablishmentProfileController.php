@@ -8,6 +8,7 @@ use App\Models\Establishment;
 use App\Models\EstablishmentProfile;
 use App\Models\EstablishmentProfileOption;
 use App\Services\AcademicStructureTemplateGenerator;
+use App\Services\ClassroomGenerator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -21,6 +22,7 @@ class EstablishmentProfileController extends Controller
         Request $request,
         Establishment $establishment,
         AcademicStructureTemplateGenerator $templateGenerator,
+        ClassroomGenerator $classroomGenerator,
     ): JsonResponse {
         $profile = $establishment->schoolProfiles()->latest('id')->first();
         $requiresManagementNetwork = $request->input('administrative_status') === EstablishmentProfile::STATUS_PUBLIC_CONVENTIONNE;
@@ -63,6 +65,7 @@ class EstablishmentProfileController extends Controller
             $establishment,
             $profileData,
             $templateGenerator,
+            $classroomGenerator,
         ): array {
             $lockedEstablishment = Establishment::query()
                 ->whereKey($establishment->id)
@@ -84,6 +87,7 @@ class EstablishmentProfileController extends Controller
                     ->get() as $schoolYear
             ) {
                 $templateGenerator->generateFor($schoolYear, $currentProfile);
+                $classroomGenerator->generate($schoolYear);
             }
 
             return [$currentProfile, $wasCreated];

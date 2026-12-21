@@ -162,6 +162,46 @@ class EstablishmentProfileControllerTest extends PlatformApiTestCase
         ]);
     }
 
+    public function test_complete_un_complexe_scolaire_deja_configure_sans_effacer_sa_structure(): void
+    {
+        $establishment = Establishment::factory()->create();
+        $schoolYear = $establishment->schoolYears()->create(['label' => '2026-2027', 'is_current' => true]);
+        $primaryCycle = $schoolYear->structureNodes()->create([
+            'kind' => 'cycle',
+            'label' => 'Enseignement primaire',
+            'position' => 1,
+            'is_active' => true,
+        ]);
+        foreach (['1re année', '2e année', '3e année', '4e année', '5e année', '6e année'] as $position => $label) {
+            $schoolYear->structureNodes()->create([
+                'parent_id' => $primaryCycle->id,
+                'kind' => 'niveau',
+                'label' => $label,
+                'position' => $position,
+                'is_active' => true,
+            ]);
+        }
+        $this->creerOptionsDeProfil($establishment, 'Privé', 'Complexe scolaire');
+        $this->connecterGestionnaireEtablissementAvec('settings.manage', $establishment);
+
+        $this->postJson("/api/v1/establishments/{$establishment->id}/profile", [
+            'school_type' => 'Complexe scolaire',
+            'administrative_status' => 'Privé',
+        ])->assertCreated();
+
+        $this->assertSame(27, $schoolYear->structureNodes()->count());
+        $this->assertSame(19, $schoolYear->classrooms()->count());
+        $this->assertDatabaseHas('academic_structure_nodes', [
+            'school_year_id' => $schoolYear->id,
+            'kind' => 'cycle',
+            'label' => 'Enseignement maternel',
+        ]);
+        $this->assertDatabaseHas('classrooms', [
+            'school_year_id' => $schoolYear->id,
+            'name' => '1re année',
+        ]);
+    }
+
     private function creerOptionsDeProfil(
         Establishment $establishment,
         string $status = EstablishmentProfile::STATUS_PUBLIC_CONVENTIONNE,

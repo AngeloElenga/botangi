@@ -20,7 +20,7 @@ class EstablishmentProfileOptionSeeder extends Seeder
                 'Secondaire général, technique et professionnel',
                 'Maternelle et primaire',
                 'Primaire et secondaire',
-                'Maternelle, primaire et secondaire',
+                'Complexe scolaire',
                 'Centre de formation professionnelle',
                 'Établissement d’enseignement supérieur et universitaire (ISTM, ISP, Université...)',
                 'Autre',

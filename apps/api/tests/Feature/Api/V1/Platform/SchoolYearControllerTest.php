@@ -87,6 +87,45 @@ class SchoolYearControllerTest extends PlatformApiTestCase
         $this->assertSame(6, SchoolYear::findOrFail($schoolYearId)->classrooms()->count());
     }
 
+    public function test_genere_un_complexe_scolaire_de_la_maternelle_jusqu_aux_humanites(): void
+    {
+        $establishment = Establishment::factory()->create();
+        $establishment->schoolProfiles()->create(['school_type' => 'Complexe scolaire']);
+        $this->connecterGestionnaireEtablissementAvec('settings.manage', $establishment);
+
+        $response = $this->postJson("/api/v1/establishments/{$establishment->id}/school-years", [
+            'label' => '2026-2027',
+        ])->assertCreated();
+
+        $schoolYear = SchoolYear::findOrFail($response->json('data.id'));
+
+        $this->assertSame(27, $schoolYear->structureNodes()->count());
+        $this->assertSame(19, $schoolYear->classrooms()->count());
+        $this->assertDatabaseHas('academic_structure_nodes', [
+            'school_year_id' => $schoolYear->id,
+            'kind' => 'cycle',
+            'label' => 'Enseignement maternel',
+            'position' => 0,
+        ]);
+        $this->assertDatabaseHas('academic_structure_nodes', [
+            'school_year_id' => $schoolYear->id,
+            'kind' => 'cycle',
+            'label' => 'Enseignement primaire',
+            'position' => 1,
+        ]);
+        $this->assertDatabaseHas('academic_structure_nodes', [
+            'school_year_id' => $schoolYear->id,
+            'kind' => 'cycle',
+            'label' => 'Cycle terminal de l’éducation de base (CTEB)',
+            'position' => 2,
+        ]);
+        $this->assertDatabaseHas('academic_structure_nodes', [
+            'school_year_id' => $schoolYear->id,
+            'kind' => 'niveau',
+            'label' => '3e année',
+        ]);
+    }
+
     public function test_genere_le_cteb_et_les_humanites_generales_pour_un_profil_secondaire_general(): void
     {
         $establishment = Establishment::factory()->create();

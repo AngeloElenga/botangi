@@ -13,6 +13,12 @@ class AcademicStructureTemplateGenerator
      * @var array<string, list<array{label: string, levels?: list<string>, branches?: list<array<string, mixed>>}>>
      */
     private const TEMPLATES = [
+        'maternelle' => [
+            [
+                'label' => 'Enseignement maternel',
+                'levels' => ['1re année', '2e année', '3e année'],
+            ],
+        ],
         'primaire' => [
             [
                 'label' => 'Enseignement primaire',
@@ -72,7 +78,11 @@ class AcademicStructureTemplateGenerator
 
     public function generateFor(SchoolYear $schoolYear, ?EstablishmentProfile $profile): int
     {
-        if ($profile === null || $schoolYear->structureNodes()->exists()) {
+        if ($profile === null) {
+            return 0;
+        }
+
+        if ($schoolYear->structureNodes()->exists() && count($this->templateKeysFor($profile->school_type)) < 2) {
             return 0;
         }
 
@@ -100,9 +110,10 @@ class AcademicStructureTemplateGenerator
     {
         $templateKeys = $this->templateKeysFor($profile->school_type);
         $createdCount = 0;
+        $cyclePosition = 0;
 
         foreach ($templateKeys as $templateKey) {
-            foreach (self::TEMPLATES[$templateKey] as $cyclePosition => $cycleTemplate) {
+            foreach (self::TEMPLATES[$templateKey] as $cycleTemplate) {
                 [$cycle, $wasCreated] = $this->ensureNode(
                     $schoolYear,
                     null,
@@ -111,6 +122,10 @@ class AcademicStructureTemplateGenerator
                     $cyclePosition,
                 );
                 $createdCount += (int) $wasCreated;
+                if (! $wasCreated && $cycle->position !== $cyclePosition) {
+                    $cycle->update(['position' => $cyclePosition]);
+                }
+                $cyclePosition++;
 
                 foreach ($cycleTemplate['levels'] ?? [] as $levelPosition => $levelLabel) {
                     [, $wasCreated] = $this->ensureNode(
@@ -208,7 +223,15 @@ class AcademicStructureTemplateGenerator
             return ['itm_a2'];
         }
 
+        if ($this->isComplexeScolaire($normalizedType)) {
+            return ['maternelle', 'primaire', 'secondaire_general'];
+        }
+
         $templateKeys = [];
+
+        if (str_contains($normalizedType, 'maternelle')) {
+            $templateKeys[] = 'maternelle';
+        }
 
         if (str_contains($normalizedType, 'primaire')) {
             $templateKeys[] = 'primaire';
@@ -224,6 +247,12 @@ class AcademicStructureTemplateGenerator
         }
 
         return array_values(array_unique($templateKeys));
+    }
+
+    private function isComplexeScolaire(string $normalizedType): bool
+    {
+        return str_contains($normalizedType, 'complexe scolaire')
+            || str_contains($normalizedType, 'maternelle primaire et secondaire');
     }
 
     private function isInstitutTechniqueMedical(string $normalizedType): bool
