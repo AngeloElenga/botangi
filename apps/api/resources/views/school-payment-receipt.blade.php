@@ -5,44 +5,234 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Reçu {{ $payment->receipt_no }}</title>
     <style>
-        @page { size: 80mm 80mm; margin: 2mm; }
+        /* Format thermique demandé : 80 × 80 mm, sans marge */
+        @page {
+            size: 80mm 80mm;
+            margin: 0;
+        }
+
         * { box-sizing: border-box; }
-        body { width: 76mm; margin: 0 auto; color: #111; font: 10px/1.35 Arial, sans-serif; }
-        header, .total, .notice { text-align: center; }
-        header { border-bottom: 1px dashed #555; padding-bottom: 7px; margin-bottom: 7px; }
-        h1 { margin: 0 0 3px; font-size: 14px; }
-        h2 { margin: 8px 0 4px; font-size: 11px; }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            background: #fff;
+            color: #000;
+            font: 9px/1.3 Arial, Helvetica, sans-serif;
+        }
+
+        /* Zone utile : 64mm centrée dans les 80mm du rouleau */
+        body {
+            width: 64mm;
+            margin: 0 auto;
+            padding: 2mm 0 4mm;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+            overflow: hidden;
+        }
+
         p { margin: 2px 0; overflow-wrap: anywhere; }
-        .receipt-number { font-size: 12px; font-weight: 700; margin-top: 5px; }
-        .status { color: #a11; font-weight: 700; }
-        .meta { display: grid; grid-template-columns: 1fr auto; gap: 2px 6px; margin: 6px 0; }
-        table { width: 100%; border-collapse: collapse; margin-top: 4px; }
-        th, td { padding: 3px 0; border-bottom: 1px dotted #aaa; text-align: left; vertical-align: top; }
-        th:last-child, td:last-child { text-align: right; white-space: nowrap; }
-        .total { border-top: 1px dashed #555; border-bottom: 1px dashed #555; padding: 6px 0; margin-top: 7px; }
-        .total strong { display: block; font-size: 13px; }
-        .notice { margin-top: 8px; font-size: 9px; }
-        .print { display: block; margin: 12px auto; padding: 7px 14px; }
-        @media print { .print { display: none; } }
+
+        /* ---------- EN-TÊTE ---------- */
+        .header {
+            text-align: center;
+            border-bottom: 1px dashed #111;
+            padding-bottom: 5px;
+            margin-bottom: 5px;
+        }
+        .header h1 {
+            margin: 0 0 2px;
+            font-size: 1.25em;
+            font-weight: 700;
+            text-transform: uppercase;
+            overflow-wrap: anywhere;
+        }
+        .header .subtitle {
+            font-weight: 700;
+            text-transform: uppercase;
+            margin: 3px 0 2px;
+            font-size: 1.05em;
+            overflow-wrap: anywhere;
+        }
+        .header .receipt-number {
+            font-weight: 700;
+            font-size: 1.05em;
+            margin-top: 3px;
+            overflow-wrap: anywhere;
+        }
+        .header .status {
+            color: #000;
+            font-weight: 800;
+            border: 1px solid #111;
+            padding: 2px;
+            margin-top: 4px;
+            display: inline-block;
+            text-transform: uppercase;
+        }
+
+        /* ---------- MÉTADONNÉES ---------- */
+        .meta {
+            display: grid;
+            grid-template-columns: 20mm 1fr;
+            gap: 2px 4px;
+            margin: 5px 0;
+        }
+        .meta span {
+            font-weight: 400;
+            white-space: nowrap;
+        }
+        .meta strong {
+            text-align: right;
+            font-weight: 700;
+            overflow-wrap: anywhere;
+            word-break: break-word;
+        }
+
+        hr.sep {
+            border: 0;
+            border-top: 1px dashed #111;
+            margin: 5px 0;
+        }
+
+        /* ---------- TABLEAU ---------- */
+        .section-title {
+            font-weight: 700;
+            font-size: 0.98em;
+            margin: 3px 0 2px;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 2px;
+            table-layout: fixed;
+        }
+        th, td {
+            padding: 3px 0;
+            text-align: left;
+            vertical-align: top;
+            font-size: 0.93em;
+            overflow-wrap: anywhere;
+            word-break: break-word;
+        }
+        th:first-child, td:first-child {
+            width: 55%;
+            padding-right: 3px;
+        }
+        th:last-child, td:last-child {
+            width: 45%;
+            text-align: right;
+        }
+        thead th {
+            border-bottom: 1px dashed #111;
+            text-transform: uppercase;
+            font-size: 0.82em;
+            letter-spacing: 0.2px;
+        }
+        tbody tr td {
+            border-bottom: 1px dotted #999;
+        }
+
+        /* ---------- TOTAL ---------- */
+        .total {
+            border-top: 1px dashed #111;
+            border-bottom: 1px dashed #111;
+            padding: 5px 0;
+            margin-top: 5px;
+        }
+        .total .row {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            gap: 3px;
+            flex-wrap: wrap;
+        }
+        .total .label {
+            font-weight: 700;
+            text-transform: uppercase;
+            font-size: 0.92em;
+        }
+        .total .value {
+            font-weight: 800;
+            font-size: 1.05em;
+            text-align: right;
+            overflow-wrap: anywhere;
+            word-break: break-word;
+        }
+
+        /* ---------- NOTES ---------- */
+        .notice {
+            margin-top: 5px;
+            font-size: 0.88em;
+            line-height: 1.3;
+            overflow-wrap: anywhere;
+        }
+        .notice.center { text-align: center; }
+        .notice.status {
+            font-weight: 800;
+            border: 1px dashed #111;
+            padding: 2px;
+            text-align: center;
+            text-transform: uppercase;
+        }
+
+        /* ---------- PIED DE PAGE ---------- */
+        .footer {
+            text-align: center;
+            margin-top: 7px;
+            font-size: 0.88em;
+        }
+        .footer .thanks {
+            font-weight: 700;
+            margin-bottom: 2px;
+        }
+        .footer .printed {
+            font-size: 0.82em;
+            margin-top: 3px;
+        }
+        .footer .brand {
+            font-size: 0.78em;
+            margin-top: 2px;
+        }
+
+        /* ---------- BOUTON ÉCRAN ---------- */
+        .print {
+            display: block;
+            margin: 14px auto 0;
+            padding: 8px 16px;
+            font: inherit;
+            cursor: pointer;
+        }
+        @media print {
+            .print { display: none; }
+        }
     </style>
 </head>
 <body>
-    <header>
+
+    {{-- ================= EN-TÊTE ================= --}}
+    <div class="header">
         <h1>{{ $payment->establishment->name }}</h1>
         @if ($payment->establishment->address)
             <p>{{ $payment->establishment->address }}</p>
         @endif
-        <p>Reçu de paiement scolaire</p>
+        <p class="subtitle">Reçu de paiement scolaire</p>
         <p class="receipt-number">{{ $payment->receipt_no }}</p>
         @if ($payment->status !== 'valide')
             <p class="status">ANNULÉ</p>
         @endif
-    </header>
+    </div>
 
+    {{-- ================= ÉLÈVE ================= --}}
     <div class="meta">
-        <span>Date</span><strong>{{ $payment->paid_at?->timezone('Africa/Kinshasa')->format('d/m/Y H:i') }}</strong>
-        <span>Élève</span><strong>{{ $payment->student_name_snapshot ?: trim($payment->student->last_name.' '.($payment->student->post_name ?? '').' '.$payment->student->first_name) }}</strong>
-        <span>Matricule</span><strong>{{ $payment->student_matricule_snapshot ?: $payment->student->matricule }}</strong>
+        <span>Date</span>
+        <strong>{{ $payment->paid_at?->timezone('Africa/Kinshasa')->format('d/m/Y H:i') }}</strong>
+
+        <span>Élève</span>
+        <strong>{{ $payment->student_name_snapshot ?: trim($payment->student->last_name.' '.($payment->student->post_name ?? '').' '.$payment->student->first_name) }}</strong>
+
+        <span>Matricule</span>
+        <strong>{{ $payment->student_matricule_snapshot ?: $payment->student->matricule }}</strong>
+
         @php
             $className = $payment->class_name_snapshot;
             if (! $className) {
@@ -53,17 +243,30 @@
             }
         @endphp
         @if ($className)
-            <span>Classe</span><strong>{{ $className }}</strong>
+            <span>Classe</span>
+            <strong>{{ $className }}</strong>
         @endif
-        <span>Canal</span><strong>{{ ['especes' => 'Espèces', 'banque' => 'Banque', 'mobile_money' => 'Mobile Money'][$payment->channel] ?? $payment->channel }}</strong>
+
+        <span>Canal</span>
+        <strong>{{ ['especes' => 'Espèces', 'banque' => 'Banque', 'mobile_money' => 'Mobile Money'][$payment->channel] ?? $payment->channel }}</strong>
+
         @if ($payment->reference)
-            <span>Référence</span><strong>{{ $payment->reference }}</strong>
+            <span>Référence</span>
+            <strong>{{ $payment->reference }}</strong>
         @endif
     </div>
 
-    <h2>Détail de l’imputation</h2>
+    <hr class="sep">
+
+    {{-- ================= DÉTAIL ================= --}}
+    <p class="section-title">Détail de l’imputation</p>
     <table>
-        <thead><tr><th>Rubrique</th><th>Montant</th></tr></thead>
+        <thead>
+            <tr>
+                <th>Rubrique</th>
+                <th>Montant</th>
+            </tr>
+        </thead>
         <tbody>
             @foreach ($payment->allocations as $allocation)
                 <tr>
@@ -74,17 +277,35 @@
         </tbody>
     </table>
 
+    <hr class="sep">
+
+    {{-- ================= TOTAL ================= --}}
     <div class="total">
-        <span>Montant encaissé</span>
-        <strong>{{ number_format((float) $payment->amount_received, 2, ',', ' ') }} {{ $payment->currency_received }}</strong>
+        <div class="row">
+            <span class="label">Montant encaissé</span>
+            <span class="value">{{ number_format((float) $payment->amount_received, 2, ',', ' ') }} {{ $payment->currency_received }}</span>
+        </div>
     </div>
+
+    {{-- ================= NOTES ================= --}}
     @if ($payment->exchange_rate)
         <p class="notice">Taux appliqué : 1 USD = {{ number_format((float) $payment->exchange_rate, 2, ',', ' ') }} CDF ({{ $payment->exchange_rate_date?->format('d/m/Y') }})</p>
     @endif
+
     @if ($payment->status !== 'valide' && $payment->cancel_reason)
         <p class="notice status">Motif d’annulation : {{ $payment->cancel_reason }}</p>
     @endif
-    <p class="notice">Conservez ce reçu. Écriture enregistrée dans Botangi.</p>
+
+    <hr class="sep">
+
+    {{-- ================= PIED DE PAGE ================= --}}
+    <div class="footer">
+        <p class="thanks">Merci pour votre confiance !</p>
+        <p>Conservez ce reçu. Écriture enregistrée dans Botangi.</p>
+        <p class="printed">Imprimé le {{ now()->timezone('Africa/Kinshasa')->format('d/m/Y H:i') }}</p>
+        <p class="brand">Botangi — Gestion scolaire</p>
+    </div>
+
     <button class="print" onclick="window.print()">Imprimer le reçu</button>
 </body>
 </html>

@@ -30,6 +30,11 @@ class SchoolYear extends Model
         return $this->hasMany(AcademicPeriod::class);
     }
 
+    public function academicEvaluations(): HasMany
+    {
+        return $this->hasMany(AcademicEvaluation::class);
+    }
+
     public function classrooms(): HasMany
     {
         return $this->hasMany(Classroom::class);

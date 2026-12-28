@@ -105,6 +105,20 @@ export const apiClient = {
   put: <T>(path: string, body?: unknown, options?: RequestOptions) => request<T>('PUT', path, { ...options, body }),
   patch: <T>(path: string, body?: unknown, options?: RequestOptions) => request<T>('PATCH', path, { ...options, body }),
   delete: <T>(path: string, options?: RequestOptions) => request<T>('DELETE', path, options),
+  download: async (path: string): Promise<Blob> => {
+    const response = await fetch(buildUrl(path), {
+      credentials: 'include',
+      headers: { Accept: 'application/json, text/html, application/xhtml+xml, application/octet-stream, application/pdf, image/*' },
+    })
+
+    if (!response.ok) {
+      const payload = await response.json().catch(() => null)
+      const message = (payload && typeof payload.message === 'string' && payload.message) || defaultMessageForStatus(response.status)
+      throw new ApiError(response.status, message, payload?.errors)
+    }
+
+    return response.blob()
+  },
 }
 
 export function getErrorMessage(error: unknown) {

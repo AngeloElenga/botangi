@@ -40,6 +40,9 @@ class EstablishmentResource extends JsonResource
                     'school_type' => $profile->school_type,
                     'administrative_status' => $profile->administrative_status,
                     'management_network' => $profile->management_network,
+                    'academic_modules' => $profile->academic_modules ?? [],
+                    'academic_options' => $profile->academic_options ?? [],
+                    'custom_academic_options' => $profile->custom_academic_options ?? [],
                 ],
             'created_at' => $this->created_at->toISOString(),
         ];

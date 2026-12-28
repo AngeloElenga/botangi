@@ -34,4 +34,9 @@ class Cashbox extends Model
     {
         return $this->hasMany(CashMovement::class);
     }
+
+    public function closures(): HasMany
+    {
+        return $this->hasMany(CashClosure::class);
+    }
 }

@@ -67,9 +67,13 @@ export function schoolMetrics(schoolId: string) {
 }
 
 export function cashboxBalance(cashboxId: string) {
-  return demoDb()
-    .cashMovements.filter((m) => m.cashboxId === cashboxId && m.status === 'valide')
-    .reduce((sum, m) => sum + (m.direction === 'entree' ? m.amount : -m.amount), 0)
+  const db = demoDb()
+  const openingBalance = db.cashboxes.find((box) => box.id === cashboxId)?.openingBalance ?? 0
+  const movementBalance = db.cashMovements
+    .filter((movement) => movement.cashboxId === cashboxId && movement.status === 'valide' && movement.source !== 'ouverture')
+    .reduce((sum, movement) => sum + (movement.direction === 'entree' ? movement.amount : -movement.amount), 0)
+
+  return openingBalance + movementBalance
 }
 
 export function attendanceTrend(schoolId: string) {

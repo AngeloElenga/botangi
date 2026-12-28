@@ -15,6 +15,90 @@ export interface OrganizationSummary {
   outstandingInvoices?: number
 }
 
+export interface AcademicModuleOption {
+  id: string
+  section: string
+  label: string
+  kind: 'option' | 'filiere'
+  levels: string[]
+}
+
+export interface AcademicModuleDefinition {
+  id: string
+  label: string
+  profileLabel: string
+  cycleLabel: string
+  levels?: string[]
+  options?: AcademicModuleOption[]
+  customKind?: 'option' | 'filiere'
+  customSection?: string
+}
+
+export interface EstablishmentAcademicProfile {
+  schoolType: string
+  administrativeStatus: string | null
+  managementNetwork: EstablishmentManagementNetwork | null
+  academicModules?: string[]
+  academicOptions?: Record<string, string[]>
+  customAcademicOptions?: Record<string, string[]>
+}
+
+interface ApiAcademicModule {
+  id: string
+  label: string
+  profile_label: string
+  cycle_label: string
+  levels?: string[]
+  options?: AcademicModuleOption[]
+  custom_kind?: 'option' | 'filiere'
+  custom_section?: string
+}
+
+function mapApiAcademicModule(module: ApiAcademicModule): AcademicModuleDefinition {
+  return {
+    id: module.id,
+    label: module.label,
+    profileLabel: module.profile_label,
+    cycleLabel: module.cycle_label,
+    levels: module.levels,
+    options: module.options,
+    customKind: module.custom_kind,
+    customSection: module.custom_section,
+  }
+}
+
+const DEMO_HUMANITIES_LEVELS = ['1re année', '2e année', '3e année', '4e année']
+const DEMO_A2_LEVELS = ['1re année', '2e année', '3e année', '4e année']
+const DEMO_A3_LEVELS = ['1re année', '2e année', '3e année']
+const demoModuleOption = (id: string, section: string, label: string, kind: 'option' | 'filiere' = 'option', levels = DEMO_HUMANITIES_LEVELS): AcademicModuleOption => ({ id, section, label, kind, levels })
+const DEMO_ACADEMIC_MODULES: AcademicModuleDefinition[] = [
+  { id: 'maternelle', label: 'Maternelle', profileLabel: 'Maternelle', cycleLabel: 'Enseignement maternel', levels: ['1re année', '2e année', '3e année'] },
+  { id: 'primaire', label: 'Primaire', profileLabel: 'Primaire', cycleLabel: 'Enseignement primaire', levels: ['1re année', '2e année', '3e année', '4e année', '5e année', '6e année'] },
+  { id: 'cteb', label: 'Secondaire CTEB', profileLabel: 'Cycle terminal de l’éducation de base (CTEB)', cycleLabel: 'Cycle terminal de l’éducation de base (CTEB)', levels: ['7e année', '8e année'] },
+  { id: 'humanites_generales', label: 'Humanités générales', profileLabel: 'Secondaire général', cycleLabel: 'Humanités générales', customKind: 'option', customSection: 'Options personnalisées', options: [
+    demoModuleOption('latin_philo', 'Littéraire', 'Latin-Philo'), demoModuleOption('biologie_chimie', 'Scientifique', 'Biologie-Chimie'), demoModuleOption('math_physique', 'Scientifique', 'Math-Physique'), demoModuleOption('pedagogie_generale', 'Pédagogique', 'Pédagogie Générale'), demoModuleOption('education_physique', 'Pédagogique', 'Éducation Physique'),
+  ] },
+  { id: 'humanites_techniques', label: 'Humanités techniques et professionnelles', profileLabel: 'Secondaire technique et professionnel', cycleLabel: 'Humanités techniques et professionnelles', customKind: 'option', customSection: 'Options personnalisées', options: [
+    demoModuleOption('commerciale_gestion', 'Commerciale & Gestion', 'Commerciale et Gestion'), demoModuleOption('mecanique_generale', 'Technique Industrielle', 'Mécanique Générale'), demoModuleOption('mecanique_automobile', 'Technique Industrielle', 'Mécanique Automobile'), demoModuleOption('electricite', 'Technique Industrielle', 'Électricité'), demoModuleOption('electronique', 'Technique Industrielle', 'Électronique'), demoModuleOption('construction', 'Technique Industrielle', 'Construction'), demoModuleOption('sociale', 'Technique Sociale & Artistique', 'Sociale'), demoModuleOption('coupe_couture', 'Technique Sociale & Artistique', 'Coupe et Couture'), demoModuleOption('hotellerie_restauration', 'Technique Sociale & Artistique', 'Hôtellerie et Restauration'),
+  ] },
+  { id: 'itm', label: 'ITM / Sciences de Santé (A2)', profileLabel: 'Secondaire technique et professionnel - ITM', cycleLabel: 'Humanités techniques (ITM)', customKind: 'filiere', customSection: 'Filières personnalisées', options: [
+    demoModuleOption('sciences_infirmieres', 'Sciences de Santé', 'Sciences Infirmières', 'filiere', DEMO_A2_LEVELS), demoModuleOption('accoucheuse', 'Sciences de Santé', 'Accoucheuse (Sage-femme)', 'filiere', DEMO_A2_LEVELS), demoModuleOption('technique_laboratoire', 'Sciences de Santé', 'Technique de Laboratoire', 'filiere', DEMO_A2_LEVELS), demoModuleOption('assistant_pharmacie', 'Sciences de Santé', 'Assistant en Pharmacie', 'filiere', DEMO_A2_LEVELS), demoModuleOption('assainissement_hygiene', 'Sciences de Santé', 'Assainissement / Hygiène', 'filiere', DEMO_A2_LEVELS),
+  ] },
+  { id: 'professionnel_a3', label: 'Formation professionnelle / IEM (A3)', profileLabel: 'Centre de formation professionnelle', cycleLabel: 'Centre de formation professionnelle / IEM (A3)', customKind: 'filiere', customSection: 'Filières personnalisées', options: [
+    demoModuleOption('aide_soignant_iem', 'Filières professionnelles', 'Aide-soignant (IEM)', 'filiere', DEMO_A3_LEVELS), demoModuleOption('informatique_bureautique', 'Filières professionnelles', 'Informatique & Bureautique', 'filiere', DEMO_A3_LEVELS), demoModuleOption('coupe_couture_a3', 'Filières professionnelles', 'Coupe & Couture', 'filiere', DEMO_A3_LEVELS), demoModuleOption('mecanique_auto_a3', 'Filières professionnelles', 'Mécanique Auto', 'filiere', DEMO_A3_LEVELS), demoModuleOption('menuiserie', 'Filières professionnelles', 'Menuiserie', 'filiere', DEMO_A3_LEVELS),
+  ] },
+  { id: 'superieur_lmd', label: 'Supérieur / Universitaire (LMD)', profileLabel: 'Établissement d’enseignement supérieur et universitaire', cycleLabel: 'Enseignement supérieur et universitaire (LMD)', customKind: 'option', customSection: 'Mentions personnalisées', options: [
+    demoModuleOption('soins_infirmiers_lmd', 'Sciences de la Santé', 'Soins Infirmiers', 'option', ['L1', 'L2', 'L3', 'M1', 'M2']), demoModuleOption('sage_femme_lmd', 'Sciences de la Santé', 'Sage-femme', 'option', ['L1', 'L2', 'L3', 'M1', 'M2']), demoModuleOption('gestion_lmd', 'Sciences Économiques & Gestion', 'Gestion', 'option', ['L1', 'L2', 'L3', 'M1', 'M2']), demoModuleOption('informatique_lmd', 'Sciences & Technologies', 'Informatique', 'option', ['L1', 'L2', 'L3', 'M1', 'M2']),
+  ] },
+]
+
+function demoProfileLabel(moduleIds: string[]): string {
+  const modules = DEMO_ACADEMIC_MODULES.filter((module) => moduleIds.includes(module.id))
+  if (modules.length === 1) return modules[0].profileLabel
+  if (modules.length > 1) return `Complexe scolaire (${modules.map((module) => module.label).join(', ')})`
+  return 'Autre'
+}
+
 interface ApiOrganization {
   id: string
   name: string
@@ -90,7 +174,7 @@ export interface EstablishmentSummary {
   communeName?: string | null
   quartierName?: string | null
   address?: string | null
-  profile: { schoolType: string; administrativeStatus: string | null; managementNetwork: EstablishmentManagementNetwork | null } | null
+  profile: EstablishmentAcademicProfile | null
   createdAt: string
 }
 
@@ -98,6 +182,9 @@ interface ApiEstablishmentProfile {
   school_type: string
   administrative_status: string | null
   management_network: EstablishmentManagementNetwork | null
+  academic_modules?: string[]
+  academic_options?: Record<string, string[]>
+  custom_academic_options?: Record<string, string[]>
 }
 
 interface ApiEstablishment {
@@ -131,6 +218,9 @@ interface ApiEstablishmentProfileResponse {
     school_type: string
     administrative_status: string | null
     management_network: EstablishmentManagementNetwork | null
+    academic_modules?: string[]
+    academic_options?: Record<string, string[]>
+    custom_academic_options?: Record<string, string[]>
     valid_from: string | null
     valid_until: string | null
   }
@@ -225,6 +315,9 @@ function mapApiEstablishment(establishment: ApiEstablishment): EstablishmentSumm
       schoolType: establishment.profile.school_type,
       administrativeStatus: establishment.profile.administrative_status,
       managementNetwork: establishment.profile.management_network,
+      academicModules: establishment.profile.academic_modules ?? [],
+      academicOptions: establishment.profile.academic_options ?? {},
+      customAcademicOptions: establishment.profile.custom_academic_options ?? {},
     } : null,
     createdAt: establishment.created_at,
   }
@@ -338,6 +431,9 @@ function mapApiEstablishmentToSchool(establishment: ApiEstablishment): SchoolWit
       schoolType: establishment.profile.school_type,
       administrativeStatus: establishment.profile.administrative_status,
       managementNetwork: establishment.profile.management_network,
+      academicModules: establishment.profile.academic_modules ?? [],
+      academicOptions: establishment.profile.academic_options ?? {},
+      customAcademicOptions: establishment.profile.custom_academic_options ?? {},
     } : undefined,
     createdAt: establishment.created_at,
     metrics: { ...emptySchoolMetrics },
@@ -429,6 +525,15 @@ export const tenancyService = {
         return response.data.map(mapApiEstablishmentProfileOption)
       },
       () => demoDb().establishmentProfileOptions,
+    ),
+
+  academicModuleCatalog: (establishmentId: string) =>
+    run(
+      async () => {
+        const response = await apiClient.get<{ data: ApiAcademicModule[] }>(`/v1/establishments/${establishmentId}/academic-module-catalog`)
+        return response.data.map(mapApiAcademicModule)
+      },
+      () => DEMO_ACADEMIC_MODULES,
     ),
 
   createEstablishmentProfileOption: (input: { organizationId: string | null; field: EstablishmentProfileOptionField; label: string }) =>
@@ -673,18 +778,26 @@ export const tenancyService = {
         }
       },
     ),
-  saveEstablishmentProfile: (input: { establishmentId: string; schoolType: string; administrativeStatus: string | null; managementNetwork: EstablishmentManagementNetwork | null }) =>
+  saveEstablishmentProfile: (input: { establishmentId: string; schoolType?: string; administrativeStatus: string | null; managementNetwork: EstablishmentManagementNetwork | null; academicModules?: string[]; academicOptions?: Record<string, string[]>; customAcademicOptions?: Record<string, string[]> }) =>
     run(
       async () => {
         const response = await apiClient.post<ApiEstablishmentProfileResponse>(`/v1/establishments/${input.establishmentId}/profile`, {
-          school_type: input.schoolType,
+          ...(input.schoolType ? { school_type: input.schoolType } : {}),
           administrative_status: input.administrativeStatus,
           management_network: input.managementNetwork,
+          ...(input.academicModules ? {
+            academic_modules: input.academicModules,
+            academic_options: input.academicOptions ?? {},
+            custom_academic_options: input.customAcademicOptions ?? {},
+          } : {}),
         })
         return {
           schoolType: response.data.school_type,
           administrativeStatus: response.data.administrative_status,
           managementNetwork: response.data.management_network,
+          academicModules: response.data.academic_modules ?? [],
+          academicOptions: response.data.academic_options ?? {},
+          customAcademicOptions: response.data.custom_academic_options ?? {},
         }
       },
       () => {
@@ -693,9 +806,12 @@ export const tenancyService = {
           throw new Error('Établissement introuvable.')
         }
         school.profile = {
-          schoolType: input.schoolType,
+          schoolType: input.schoolType ?? demoProfileLabel(input.academicModules ?? []),
           administrativeStatus: input.administrativeStatus,
           managementNetwork: input.managementNetwork,
+          academicModules: input.academicModules ?? [],
+          academicOptions: input.academicOptions ?? {},
+          customAcademicOptions: input.customAcademicOptions ?? {},
         }
         audit('Responsable de l’établissement', 'Profil scolaire mis à jour', school.name, school.organizationId)
         return school.profile

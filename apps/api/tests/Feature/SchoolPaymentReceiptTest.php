@@ -46,7 +46,7 @@ class SchoolPaymentReceiptTest extends PlatformApiTestCase
 
     public function test_un_recu_ventile_un_encaissement_sur_plusieurs_frais_et_s_imprime_en_format_thermique(): void
     {
-        $establishment = Establishment::factory()->create();
+        $establishment = Establishment::factory()->create(['matricule_prefix' => 'CSB']);
         $classroom = $this->creerClasseCourante($establishment);
         $student = $this->inscrireEleve($classroom);
         $user = $this->connecterGestionnaireEtablissementAvecPermissions(['finance.manage', 'finance.collect', 'finance.view'], $establishment);
@@ -75,7 +75,7 @@ class SchoolPaymentReceiptTest extends PlatformApiTestCase
 
         $response = $this->postJson($this->url($establishment, '/payments'), $input)
             ->assertCreated()
-            ->assertJsonPath('data.receipt_no', 'REC-26-000001')
+            ->assertJsonPath('data.receipt_no', 'CSB-R00001')
             ->assertJsonPath('data.amount_received', '21000.00')
             ->assertJsonCount(2, 'data.allocations');
 
@@ -106,7 +106,7 @@ class SchoolPaymentReceiptTest extends PlatformApiTestCase
 
         $this->get($this->url($establishment, "/payments/{$paymentId}/receipt"))
             ->assertOk()
-            ->assertSee('REC-26-000001')
+            ->assertSee('CSB-R00001')
             ->assertSee('Ngoma')
             ->assertDontSee('Nom modifié après paiement')
             ->assertSee('Minerval')

@@ -15,6 +15,8 @@ export interface Column<T> {
   cell: (row: T) => React.ReactNode
   /** Value used for sorting, searching and CSV export */
   value?: (row: T) => string | number | null | undefined
+  /** Optional value used only for sorting, when the exported/displayed value needs a different order. */
+  sortValue?: (row: T) => string | number | null | undefined
   sortable?: boolean
   align?: 'left' | 'right' | 'center'
   className?: string
@@ -75,10 +77,10 @@ export function DataTable<T>({
     }
     if (sort) {
       const col = columns.find((c) => c.id === sort.id)
-      if (col?.value) {
+      if (col?.value || col?.sortValue) {
         list = [...list].sort((a, b) => {
-          const va = col.value!(a) ?? ''
-          const vb = col.value!(b) ?? ''
+          const va = col.sortValue?.(a) ?? col.value?.(a) ?? ''
+          const vb = col.sortValue?.(b) ?? col.value?.(b) ?? ''
           const r = typeof va === 'number' && typeof vb === 'number' ? va - vb : String(va).localeCompare(String(vb), 'fr')
           return sort.dir === 'asc' ? r : -r
         })
@@ -154,7 +156,7 @@ export function DataTable<T>({
                       className={cn(c.align === 'right' && 'text-right', c.align === 'center' && 'text-center', c.hideOnMobile && 'hidden md:table-cell', c.className)}
                       aria-sort={sort?.id === c.id ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}
                     >
-                      {c.sortable && c.value ? (
+                      {c.sortable && (c.value || c.sortValue) ? (
                         <button
                           type="button"
                           onClick={() => toggleSort(c.id)}

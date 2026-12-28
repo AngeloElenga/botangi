@@ -23,13 +23,13 @@ class Establishment extends Model
     protected static function booted(): void
     {
         static::created(function (self $establishment): void {
-            if ($establishment->code !== null) {
-                return;
+            if ($establishment->code === null) {
+                $establishment->forceFill([
+                    'code' => EstablishmentCodeGenerator::generate($establishment->name, $establishment->getKey()),
+                ])->saveQuietly();
             }
 
-            $establishment->forceFill([
-                'code' => EstablishmentCodeGenerator::generate($establishment->name, $establishment->getKey()),
-            ])->saveQuietly();
+            ExpenseCategory::ensureStandardFor($establishment);
         });
     }
 
@@ -66,6 +66,11 @@ class Establishment extends Model
     public function schoolYears(): HasMany
     {
         return $this->hasMany(SchoolYear::class);
+    }
+
+    public function academicEvaluations(): HasMany
+    {
+        return $this->hasMany(AcademicEvaluation::class);
     }
 
     public function students(): HasMany
@@ -133,6 +138,11 @@ class Establishment extends Model
         return $this->hasMany(StudentFeePayment::class);
     }
 
+    public function announcements(): HasMany
+    {
+        return $this->hasMany(SchoolAnnouncement::class);
+    }
+
     public function cashboxes(): HasMany
     {
         return $this->hasMany(Cashbox::class);
@@ -141,6 +151,21 @@ class Establishment extends Model
     public function cashMovements(): HasMany
     {
         return $this->hasMany(CashMovement::class);
+    }
+
+    public function cashClosures(): HasMany
+    {
+        return $this->hasMany(CashClosure::class);
+    }
+
+    public function expenses(): HasMany
+    {
+        return $this->hasMany(Expense::class);
+    }
+
+    public function expenseCategories(): HasMany
+    {
+        return $this->hasMany(ExpenseCategory::class);
     }
 
     public function subscriptions(): HasMany

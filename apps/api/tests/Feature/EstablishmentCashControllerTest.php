@@ -29,7 +29,9 @@ class EstablishmentCashControllerTest extends PlatformApiTestCase
         $this->getJson($this->url($establishment, '/cashboxes'))
             ->assertOk()
             ->assertJsonPath('data.0.status', 'ouverte')
-            ->assertJsonPath('data.0.balance', '12500.00');
+            ->assertJsonPath('data.0.balance', '12500.00')
+            ->assertJsonPath('data.0.today_opening_balance', '12500.00')
+            ->assertJsonPath('data.0.today_theoretical_balance', '12500.00');
 
         $this->postJson($this->url($establishment, "/cashboxes/{$cashboxId}/close"), [
             'counted' => '12000.00',
@@ -49,6 +51,80 @@ class EstablishmentCashControllerTest extends PlatformApiTestCase
             'amount' => '500.00',
             'source' => 'ajustement',
         ]);
+        $this->assertDatabaseHas('cash_closures', [
+            'establishment_id' => $establishment->getKey(),
+            'cashbox_id' => $cashboxId,
+            'opening_balance' => '12500.00',
+            'total_in' => '0.00',
+            'total_out' => '0.00',
+            'theoretical_balance' => '12500.00',
+            'counted_balance' => '12000.00',
+            'difference' => '-500.00',
+        ]);
+        $this->getJson($this->url($establishment, '/cashboxes'))
+            ->assertOk()
+            ->assertJsonPath('data.0.today_out', '500.00')
+            ->assertJsonPath('data.0.today_theoretical_balance', '12000.00');
+        $this->getJson($this->url($establishment, '/cash-closures'))
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.cashbox_name', 'Caisse principale')
+            ->assertJsonPath('data.0.theoretical_balance', '12500.00')
+            ->assertJsonPath('data.0.counted_balance', '12000.00');
+    }
+
+    public function test_calcule_une_ouverture_du_jour_apres_les_mouvements_des_jours_precedents(): void
+    {
+        $this->travelTo(now('Africa/Kinshasa')->setTime(17, 0));
+        $establishment = Establishment::factory()->create(['timezone' => 'Africa/Kinshasa']);
+        $cashbox = $this->caisseOuverte($establishment);
+        $cashbox->update(['opening_balance' => '1000.00']);
+        $cashbox->movements()->createMany([
+            [
+                'establishment_id' => $establishment->getKey(),
+                'direction' => 'entree',
+                'amount' => '200.00',
+                'label' => 'Entrée de la veille',
+                'source' => 'ajustement',
+                'status' => 'valide',
+                'occurred_at' => now('Africa/Kinshasa')->subDay()->setTime(14, 0),
+            ],
+            [
+                'establishment_id' => $establishment->getKey(),
+                'direction' => 'sortie',
+                'amount' => '50.00',
+                'label' => 'Sortie de la veille',
+                'source' => 'ajustement',
+                'status' => 'valide',
+                'occurred_at' => now('Africa/Kinshasa')->subDay()->setTime(15, 0),
+            ],
+            [
+                'establishment_id' => $establishment->getKey(),
+                'direction' => 'sortie',
+                'amount' => '150.00',
+                'label' => 'Sortie du jour',
+                'source' => 'ajustement',
+                'status' => 'valide',
+                'occurred_at' => now('Africa/Kinshasa')->setTime(12, 0),
+            ],
+        ]);
+        $this->connecterGestionnaireEtablissementAvecPermissions(['cash.view', 'cash.manage'], $establishment);
+
+        $this->getJson($this->url($establishment, '/cashboxes'))
+            ->assertOk()
+            ->assertJsonPath('data.0.balance', '1000.00')
+            ->assertJsonPath('data.0.today_opening_balance', '1150.00')
+            ->assertJsonPath('data.0.today_in', '0.00')
+            ->assertJsonPath('data.0.today_out', '150.00')
+            ->assertJsonPath('data.0.today_theoretical_balance', '1000.00');
+
+        $this->postJson($this->url($establishment, "/cashboxes/{$cashbox->getKey()}/close"), [
+            'counted' => '1000.00',
+        ])->assertOk()
+            ->assertJsonPath('data.closure.opening_balance', '1150.00')
+            ->assertJsonPath('data.closure.total_out', '150.00')
+            ->assertJsonPath('data.closure.theoretical_balance', '1000.00')
+            ->assertJsonPath('data.closure.difference', '0.00');
     }
 
     public function test_exige_une_observation_pour_un_ecart_de_cloture(): void
@@ -80,6 +156,9 @@ class EstablishmentCashControllerTest extends PlatformApiTestCase
             ->assertOk()
             ->assertJsonCount(0, 'data');
         $this->getJson($this->url($establishment, '/cash-movements?cashbox_id='.$otherCashbox->getKey()))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['cashbox_id']);
+        $this->getJson($this->url($establishment, '/cash-closures?cashbox_id='.$otherCashbox->getKey()))
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['cashbox_id']);
     }

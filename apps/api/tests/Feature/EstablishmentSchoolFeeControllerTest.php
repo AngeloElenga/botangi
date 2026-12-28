@@ -41,6 +41,28 @@ class EstablishmentSchoolFeeControllerTest extends PlatformApiTestCase
         $this->assertDatabaseCount('student_fee_charges', 1);
     }
 
+    public function test_retourne_une_ligne_par_eleve_avec_les_deux_devises_separees(): void
+    {
+        $establishment = Establishment::factory()->create();
+        $classroom = $this->creerClasseCourante($establishment);
+        $firstStudent = $this->inscrireEleve($classroom);
+        $secondStudent = $this->inscrireEleve($classroom);
+        $this->connecterGestionnaireEtablissementAvecPermissions(['finance.manage', 'finance.view'], $establishment);
+        $this->creerFrais($establishment, ['amount' => '100.00', 'currency' => 'USD'])->assertCreated();
+        $this->creerFrais($establishment, ['amount' => '25000.00', 'currency' => 'CDF'])->assertCreated();
+
+        $response = $this->getJson($this->url($establishment, '/balances'))
+            ->assertOk()
+            ->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.0.amounts.USD.due', '100.00')
+            ->assertJsonPath('data.0.amounts.CDF.due', '25000.00');
+
+        $this->assertEqualsCanonicalizing(
+            [(string) $firstStudent->getKey(), (string) $secondStudent->getKey()],
+            array_column($response->json('data'), 'student_id'),
+        );
+    }
+
     public function test_rejoue_la_creation_d_un_frais_sans_doubler_la_grille_ni_les_charges(): void
     {
         $establishment = Establishment::factory()->create();
@@ -306,7 +328,7 @@ class EstablishmentSchoolFeeControllerTest extends PlatformApiTestCase
             'targets' => [['type' => 'class', 'id' => $classroom->getKey()]],
         ])
             ->assertCreated()
-            ->assertJsonPath('data.targets.0.label', '1re A2 Sciences infirmières')
+            ->assertJsonPath('data.targets.0.label', '1re A2 Infirmière')
             ->json('data');
 
         $this->assertDatabaseHas('student_fee_charges', [
@@ -450,6 +472,72 @@ class EstablishmentSchoolFeeControllerTest extends PlatformApiTestCase
 
         $this->expectException(\LogicException::class);
         StudentFeeChargeAdjustment::query()->findOrFail($discount['id'])->delete();
+    }
+
+    public function test_refuse_une_date_decheance_en_dehors_de_lannee_scolaire_active(): void
+    {
+        $establishment = Establishment::factory()->create();
+        $this->creerClasseCourante($establishment);
+        $this->connecterGestionnaireEtablissementAvec('finance.manage', $establishment);
+
+        $this->creerFrais($establishment, ['due_dates' => ['2027-08-01']])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['due_dates']);
+
+        $this->assertDatabaseCount('school_fees', 0);
+    }
+
+    public function test_exonere_un_frais_impaye_par_ecriture_tracee_et_refuse_un_frais_deja_paye(): void
+    {
+        $establishment = Establishment::factory()->create();
+        $classroom = $this->creerClasseCourante($establishment);
+        $student = $this->inscrireEleve($classroom);
+        $this->connecterGestionnaireEtablissementAvecPermissions(['finance.manage', 'finance.collect', 'finance.view'], $establishment);
+        $this->creerFrais($establishment, ['amount' => '100.00'])->assertCreated();
+        $charge = $establishment->studentFeeCharges()->where('student_id', $student->getKey())->firstOrFail();
+
+        $this->postJson($this->url($establishment, "/charges/{$charge->getKey()}/remove"), [
+            'reason' => 'Frais technique attribué par erreur',
+        ])
+            ->assertCreated()
+            ->assertJsonPath('data.type', 'exoneration')
+            ->assertJsonPath('data.amount', '100.00');
+
+        $this->getJson($this->url($establishment, "/students/{$student->getKey()}/charges"))
+            ->assertOk()
+            ->assertJsonPath('data.0.due', '0.00')
+            ->assertJsonPath('data.0.remaining', '0.00')
+            ->assertJsonPath('data.0.adjustments.0.type', 'exoneration');
+
+        $paidStudent = $this->inscrireEleve($classroom);
+        $this->creerFrais($establishment, ['amount' => '30.00'])->assertCreated();
+        $paidCharge = $establishment->studentFeeCharges()->where('student_id', $paidStudent->getKey())->firstOrFail();
+        $this->postJson($this->url($establishment, '/payments'), $this->donneesPaiement($paidStudent, $paidCharge, ['amount' => '5.00']))->assertCreated();
+
+        $this->postJson($this->url($establishment, "/charges/{$paidCharge->getKey()}/remove"), [
+            'reason' => 'Tentative de retrait après paiement',
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['charge']);
+    }
+
+    public function test_filtre_lhistorique_des_paiements_par_eleve(): void
+    {
+        $establishment = Establishment::factory()->create();
+        $classroom = $this->creerClasseCourante($establishment);
+        $firstStudent = $this->inscrireEleve($classroom);
+        $secondStudent = $this->inscrireEleve($classroom);
+        $this->connecterGestionnaireEtablissementAvecPermissions(['finance.manage', 'finance.collect', 'finance.view'], $establishment);
+        $this->creerFrais($establishment, ['amount' => '100.00'])->assertCreated();
+        $firstCharge = $establishment->studentFeeCharges()->where('student_id', $firstStudent->getKey())->firstOrFail();
+        $secondCharge = $establishment->studentFeeCharges()->where('student_id', $secondStudent->getKey())->firstOrFail();
+        $this->postJson($this->url($establishment, '/payments'), $this->donneesPaiement($firstStudent, $firstCharge))->assertCreated();
+        $this->postJson($this->url($establishment, '/payments'), $this->donneesPaiement($secondStudent, $secondCharge))->assertCreated();
+
+        $this->getJson($this->url($establishment, '/payments?student_id='.$firstStudent->getKey()))
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.student_id', (string) $firstStudent->getKey());
     }
 
     public function test_convertit_un_encaissement_cdf_en_usd_avec_le_taux_exact_du_jour(): void
@@ -600,8 +688,8 @@ class EstablishmentSchoolFeeControllerTest extends PlatformApiTestCase
         ]);
         $this->getJson($this->url($establishment, '/balances'))
             ->assertOk()
-            ->assertJsonPath('data.0.paid', '0.00')
-            ->assertJsonPath('data.0.balance', '20.00');
+            ->assertJsonPath('data.0.amounts.USD.paid', '0.00')
+            ->assertJsonPath('data.0.amounts.USD.balance', '20.00');
     }
 
     public function test_refuse_de_consulter_les_charges_d_un_eleve_d_un_autre_etablissement(): void

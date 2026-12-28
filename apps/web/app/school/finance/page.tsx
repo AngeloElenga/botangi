@@ -23,7 +23,8 @@ import { pedagogyService } from '@/features/pedagogy/service'
 import { getClassFullName, studentsService } from '@/features/students/service'
 import { tenancyService } from '@/features/tenancy/service'
 import { useAction, useSchool } from '@/lib/hooks/use-school'
-import { formatDateTime, formatMoney, formatPercent } from '@/lib/utils/format'
+import { formatDate, formatDateTime, formatMoney, formatPercent } from '@/lib/utils/format'
+import { openReceiptWindow } from '@/lib/utils/open-receipt'
 import type { AcademicStructureNode, Currency, PaymentChannel } from '@/types/domain'
 
 const CHANNEL: Record<PaymentChannel, string> = { especes: 'Espèces', banque: 'Banque', mobile_money: 'Mobile Money' }
@@ -52,27 +53,34 @@ function Finance() {
   const [creatingFee, setCreatingFee] = useState(false)
   const [cancelling, setCancelling] = useState<PaymentRow | null>(null)
   const [discountFor, setDiscountFor] = useState<string | null>(null)
+  const [balanceDetails, setBalanceDetails] = useState<BalanceRow | null>(null)
+  const [balanceState, setBalanceState] = useState('all')
+  const [balanceClass, setBalanceClass] = useState('all')
+  const { exec: receiptAction, pending: receiptPending } = useAction()
   const balances = useSWR(schoolId ? ['balances', schoolId] : null, () => financeService.balances(schoolId))
   const fees = useSWR(schoolId ? ['fees', schoolId] : null, () => financeService.fees(schoolId))
   const payments = useSWR(schoolId ? ['payments', schoolId] : null, () => financeService.payments(schoolId))
+  const classes = useSWR(schoolId ? ['classes', schoolId] : null, () => studentsService.classes(schoolId))
   const b = balances.data ?? []
   const amountByCurrency = (field: 'due' | 'paid', currency: Currency) => b
-    .filter((row) => row.currency === currency)
-    .reduce((sum, row) => sum + row[field], 0)
+    .reduce((sum, row) => sum + (row.amounts[currency]?.[field] ?? 0), 0)
   const dueUsd = amountByCurrency('due', 'USD')
   const dueCdf = amountByCurrency('due', 'CDF')
   const paidUsd = amountByCurrency('paid', 'USD')
   const paidCdf = amountByCurrency('paid', 'CDF')
+  const filteredBalances = b.filter((row) => (balanceState === 'all' || row.state === balanceState) && (balanceClass === 'all' || row.className === balanceClass))
+  const hasBalance = (row: BalanceRow) => Object.values(row.amounts).some((amount) => (amount?.balance ?? 0) > 0)
+  const amountStack = (row: BalanceRow, field: 'due' | 'paid' | 'balance') => <span className="flex flex-col items-end gap-0.5 font-mono">{(['USD', 'CDF'] as const).filter((currency) => row.amounts[currency]).map((currency) => <span key={currency} className={field === 'balance' && (row.amounts[currency]?.balance ?? 0) > 0 ? 'text-destructive' : undefined}>{formatMoney(row.amounts[currency]![field], currency)}</span>)}</span>
+  const amountText = (row: BalanceRow, field: 'due' | 'paid' | 'balance') => (['USD', 'CDF'] as const).filter((currency) => row.amounts[currency]).map((currency) => formatMoney(row.amounts[currency]![field], currency)).join(' · ')
 
   const balanceCols: Column<BalanceRow>[] = [
-    { id: 'name', header: 'Élève', value: (r) => r.name, sortable: true, cell: (r) => <div className="flex flex-col"><span className="font-medium">{r.name}</span><span className="font-mono text-xs text-muted-foreground">{r.matricule}</span></div> },
+    { id: 'name', header: 'Élève', value: (r) => r.name, sortable: true, cell: (r) => <div className="flex flex-col items-start"><button type="button" className="text-left font-medium hover:text-primary hover:underline" onClick={() => setBalanceDetails(r)}>{r.name}</button><span className="font-mono text-xs text-muted-foreground">{r.matricule}</span></div> },
     { id: 'class', header: 'Classe', value: (r) => r.className, sortable: true, cell: (r) => r.className },
-    { id: 'currency', header: 'Devise', value: (r) => r.currency, cell: (r) => r.currency },
-    { id: 'due', header: 'Dû', align: 'right', value: (r) => r.due, sortable: true, hideOnMobile: true, cell: (r) => <span className="font-mono">{formatMoney(r.due, r.currency)}</span> },
-    { id: 'paid', header: 'Payé', align: 'right', value: (r) => r.paid, sortable: true, hideOnMobile: true, cell: (r) => <span className="font-mono">{formatMoney(r.paid, r.currency)}</span> },
-    { id: 'bal', header: 'Reste', align: 'right', value: (r) => r.balance, sortable: true, cell: (r) => <span className={`font-mono ${r.balance > 0 ? 'text-destructive' : ''}`}>{formatMoney(r.balance, r.currency)}</span> },
+    { id: 'due', header: 'Dû (USD / CDF)', align: 'right', value: (r) => amountText(r, 'due'), sortValue: (r) => `${String(Math.round((r.amounts.USD?.due ?? 0) * 100)).padStart(14, '0')}:${String(Math.round((r.amounts.CDF?.due ?? 0) * 100)).padStart(14, '0')}`, sortable: true, hideOnMobile: true, cell: (r) => amountStack(r, 'due') },
+    { id: 'paid', header: 'Payé (USD / CDF)', align: 'right', value: (r) => amountText(r, 'paid'), sortValue: (r) => `${String(Math.round((r.amounts.USD?.paid ?? 0) * 100)).padStart(14, '0')}:${String(Math.round((r.amounts.CDF?.paid ?? 0) * 100)).padStart(14, '0')}`, sortable: true, hideOnMobile: true, cell: (r) => amountStack(r, 'paid') },
+    { id: 'bal', header: 'Reste (USD / CDF)', align: 'right', value: (r) => amountText(r, 'balance'), sortValue: (r) => `${String(Math.round((r.amounts.USD?.balance ?? 0) * 100)).padStart(14, '0')}:${String(Math.round((r.amounts.CDF?.balance ?? 0) * 100)).padStart(14, '0')}`, sortable: true, cell: (r) => amountStack(r, 'balance') },
     { id: 'state', header: 'Situation', value: (r) => r.state, cell: (r) => <Status value={r.state} /> },
-    ...((can('finance.collect') || can('finance.manage')) ? [{ id: 'act', header: 'Actions', value: () => '', cell: (r: BalanceRow) => <div className="flex flex-wrap gap-1">{can('finance.collect') && r.balance > 0 && <Button size="sm" variant="outline" onClick={() => setCollectFor(r.studentId)}>Encaisser</Button>}{can('finance.manage') && <Button size="sm" variant="outline" onClick={() => setDiscountFor(r.studentId)}><Percent />Réduction</Button>}</div> }] : []),
+    { id: 'details', header: 'Détails', value: () => '', cell: (r) => <div className="flex flex-wrap gap-1"><Button size="sm" variant="outline" onClick={() => setBalanceDetails(r)}>Ouvrir</Button>{can('finance.collect') && hasBalance(r) && <Button size="sm" variant="outline" onClick={() => setCollectFor(r.studentId)}>Encaisser</Button>}{can('finance.manage') && hasBalance(r) && <Button size="sm" variant="outline" onClick={() => setDiscountFor(r.studentId)}><Percent />Réduction</Button>}</div> },
   ]
   const feeCols: Column<FeeRow>[] = [
     { id: 'label', header: 'Frais', value: (r) => r.label, sortable: true, cell: (r) => <div className="flex flex-col"><span className="font-medium">{r.label}</span><span className="text-xs text-muted-foreground">{r.categoryLabel} · {r.periodLabel}</span>{r.installments?.length ? <span className="text-xs text-muted-foreground">{r.installments.map((installment) => `${installment.label}${installment.dueDate ? ` · ${installment.dueDate}` : ''}`).join(' | ')}</span> : null}</div> },
@@ -87,7 +95,7 @@ function Finance() {
     { id: 'channel', header: 'Canal', value: (r) => r.channel, hideOnMobile: true, cell: (r) => <span className="text-sm">{CHANNEL[r.channel]}</span> },
     { id: 'amount', header: 'Montant reçu', align: 'right', value: (r) => r.amount, sortable: true, cell: (r) => <div className={`flex flex-col text-right font-mono ${r.status === 'annule' ? 'line-through text-muted-foreground' : ''}`}><span>{formatMoney(r.amount, r.currency)}</span>{r.currencyApplied && r.currencyApplied !== r.currency && <span className="text-xs text-muted-foreground">Appliqué : {formatMoney(r.amountApplied ?? 0, r.currencyApplied)}</span>}</div> },
     { id: 'status', header: 'Statut', value: (r) => r.status, cell: (r) => <Status value={r.status} /> },
-    { id: 'act', header: 'Actions', value: () => '', cell: (r) => { const receiptUrl = financeService.receiptUrl(schoolId, r.id); return <div className="flex flex-wrap items-center gap-1">{receiptUrl ? <Button size="sm" variant="outline" onClick={() => window.open(receiptUrl, '_blank', 'noopener,noreferrer')}><Printer />Reçu</Button> : <Button size="sm" variant="outline" disabled title="L’impression est disponible avec l’API Laravel connectée"><Printer />Reçu</Button>}{can('finance.cancel') && r.status === 'valide' && <Button size="sm" variant="ghost" onClick={() => setCancelling(r)}>Annuler</Button>}</div> } },
+    { id: 'act', header: 'Actions', value: () => '', cell: (r) => { const receiptAvailable = financeService.receiptUrl(schoolId, r.id) !== null; return <div className="flex flex-wrap items-center gap-1"><Button size="sm" variant="outline" disabled={!receiptAvailable || receiptPending} title={receiptAvailable ? 'Ouvrir le reçu' : 'L’impression est disponible avec l’API Laravel connectée'} onClick={() => void receiptAction(() => openReceiptWindow(() => financeService.downloadReceipt(schoolId, r.id)), { success: 'Reçu ouvert.' })}><Printer />Reçu</Button>{can('finance.cancel') && r.status === 'valide' && <Button size="sm" variant="ghost" onClick={() => setCancelling(r)}>Annuler</Button>}</div> } },
   ]
 
   return (
@@ -102,19 +110,50 @@ function Finance() {
         <StatCard label="Attendu" value={<span className="text-base">{formatMoney(dueUsd, 'USD')} · {formatMoney(dueCdf, 'CDF')}</span>} />
         <StatCard label="Encaissé" value={<span className="text-base">{formatMoney(paidUsd, 'USD')} · {formatMoney(paidCdf, 'CDF')}</span>} tone="success" hint="USD et CDF présentés séparément" />
         <StatCard label="Reste à recouvrer" value={<span className="text-base">{formatMoney(dueUsd - paidUsd, 'USD')} · {formatMoney(dueCdf - paidCdf, 'CDF')}</span>} tone="warning" />
-        <StatCard label="Élèves non soldés" value={b.filter((r) => r.balance > 0).length} tone="danger" />
+        <StatCard label="Élèves non soldés" value={b.filter(hasBalance).length} tone="danger" />
       </StatGrid>
       <Tabs defaultValue="balances">
         <TabsList><TabsTrigger value="balances">Situation des élèves</TabsTrigger><TabsTrigger value="payments">Encaissements</TabsTrigger><TabsTrigger value="fees">Grille des frais</TabsTrigger></TabsList>
-        <TabsContent value="balances"><DataTable data={balances.data} isLoading={balances.isLoading} error={balances.error} onRetry={balances.mutate} columns={balanceCols} getRowId={(r) => r.rowId} exportName="situation-frais" printable /></TabsContent>
+        <TabsContent value="balances"><DataTable data={balances.data ? filteredBalances : undefined} isLoading={balances.isLoading} error={balances.error} onRetry={balances.mutate} columns={balanceCols} getRowId={(r) => r.rowId} exportName="situation-frais" printable toolbar={<><Select value={balanceState} onValueChange={(value) => setBalanceState(value ?? 'all')}><SelectTrigger size="sm" className="w-36" aria-label="Filtrer par situation"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Toutes situations</SelectItem><SelectItem value="impaye">Impayés</SelectItem><SelectItem value="partiel">Partiels</SelectItem><SelectItem value="solde">Soldés</SelectItem></SelectContent></Select><Select value={balanceClass} onValueChange={(value) => setBalanceClass(value ?? 'all')}><SelectTrigger size="sm" className="w-44" aria-label="Filtrer par classe"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Toutes les classes</SelectItem>{classes.data?.map((classroom) => <SelectItem key={classroom.id} value={getClassFullName(classroom)}>{getClassFullName(classroom)}</SelectItem>)}</SelectContent></Select></>} /></TabsContent>
         <TabsContent value="payments"><DataTable data={payments.data} isLoading={payments.isLoading} error={payments.error} columns={paymentCols} getRowId={(r) => r.id} exportName="encaissements" printable /></TabsContent>
         <TabsContent value="fees"><DataTable data={fees.data} isLoading={fees.isLoading} error={fees.error} columns={feeCols} getRowId={(r) => r.id} exportName="frais" /></TabsContent>
       </Tabs>
       {collectFor !== null && <CollectDialog initialStudentId={collectFor} onClose={() => setCollectFor(null)} />}
       {discountFor !== null && <DiscountDialog studentId={discountFor} onClose={() => setDiscountFor(null)} />}
+      {balanceDetails && <StudentBalanceDrawer student={balanceDetails} onClose={() => setBalanceDetails(null)} />}
       {creatingFee && <FeeDialog onClose={() => setCreatingFee(false)} />}
       {cancelling && <CancelDialog payment={cancelling} actor={actor} onClose={() => setCancelling(null)} />}
     </RequirePermission>
+  )
+}
+
+function StudentBalanceDrawer({ student, onClose }: { student: BalanceRow; onClose: () => void }) {
+  const { schoolId } = useSchool()
+  const { exec, pending } = useAction()
+  const charges = useSWR(['charges', schoolId, student.studentId], () => financeService.studentCharges(schoolId, student.studentId))
+  const payments = useSWR(['student-payments', schoolId, student.studentId], () => financeService.payments(schoolId, student.studentId))
+  const printReceipt = (paymentId: string) => exec(() => openReceiptWindow(() => financeService.downloadReceipt(schoolId, paymentId)), { success: 'Reçu ouvert.' })
+
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
+      <DialogContent className="fixed inset-y-0 right-0 left-auto top-0 h-dvh w-[min(38rem,100vw)] max-w-none translate-x-0 translate-y-0 gap-0 overflow-y-auto rounded-none border-l p-0 sm:max-w-none">
+        <div className="sticky top-0 z-10 border-b bg-popover px-5 py-4 pr-12">
+          <DialogHeader><DialogTitle>{student.name}</DialogTitle><DialogDescription>{student.matricule} · {student.className}</DialogDescription></DialogHeader>
+          <div className="mt-3 flex flex-wrap gap-2 text-sm">{(['USD', 'CDF'] as const).filter((currency) => student.amounts[currency]).map((currency) => <span key={currency} className="rounded-md border px-2.5 py-1">Reste : <strong className={student.amounts[currency]!.balance > 0 ? 'text-destructive' : 'text-emerald-700'}>{formatMoney(student.amounts[currency]!.balance, currency)}</strong></span>)}</div>
+        </div>
+        <div className="flex flex-col gap-6 p-5">
+          <section className="flex flex-col gap-3">
+            <div><h3 className="font-semibold">Détail des frais</h3><p className="text-xs text-muted-foreground">Le dû correspond au montant après réductions, sans conversion entre devises.</p></div>
+            {charges.isLoading ? <LoadingBlock rows={3} /> : charges.error ? <ErrorState error={charges.error} onRetry={() => void charges.mutate()} /> : !charges.data?.length ? <p className="rounded-lg border p-4 text-sm text-muted-foreground">Aucun frais attribué cette année.</p> : <div className="flex flex-col gap-3">{charges.data.map((charge) => <article key={charge.id} className="rounded-lg border p-3"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="font-medium">{charge.label}</p><p className="text-xs text-muted-foreground">{charge.installmentLabel ?? 'Échéance'}{charge.dueDate ? ` · ${formatDate(charge.dueDate)}` : ''}</p></div><span className="shrink-0 font-mono font-medium">Reste {formatMoney(charge.remaining, charge.currency)}</span></div><dl className="mt-3 grid grid-cols-3 gap-2 border-t pt-3 text-xs"><div><dt className="text-muted-foreground">Dû</dt><dd className="font-mono">{formatMoney(Math.max(0, charge.due - charge.discount), charge.currency)}</dd></div><div><dt className="text-muted-foreground">Réduction</dt><dd className="font-mono">{formatMoney(charge.discount, charge.currency)}</dd></div><div><dt className="text-muted-foreground">Payé</dt><dd className="font-mono">{formatMoney(charge.paid, charge.currency)}</dd></div></dl>{charge.discounts.length > 0 && <ul className="mt-3 flex flex-col gap-2 border-t pt-3 text-xs">{charge.discounts.map((adjustment) => <li key={adjustment.id} className="flex flex-col gap-0.5"><span className="font-medium">{adjustment.kind === 'annulation' ? 'Annulation d’une réduction' : adjustment.kind === 'exoneration' ? 'Frais retiré / exonéré' : 'Réduction'} · {formatMoney(adjustment.amount, charge.currency)}</span><span className="text-muted-foreground">{adjustment.reason}{adjustment.recordedAt ? ` · ${formatDateTime(adjustment.recordedAt)}` : ''}</span></li>)}</ul>}</article>)}</div>}
+          </section>
+          <section className="flex flex-col gap-3">
+            <div><h3 className="font-semibold">Reçus de paiement</h3><p className="text-xs text-muted-foreground">Chaque reçu reste lié à son encaissement d’origine.</p></div>
+            {payments.isLoading ? <LoadingBlock rows={2} /> : payments.error ? <ErrorState error={payments.error} onRetry={() => void payments.mutate()} /> : !payments.data?.length ? <p className="rounded-lg border p-4 text-sm text-muted-foreground">Aucun paiement enregistré.</p> : <ul className="flex flex-col divide-y rounded-lg border">{payments.data.map((payment) => <li key={payment.id} className="flex flex-wrap items-center justify-between gap-3 p-3"><div className="min-w-0"><p className="font-mono text-sm font-medium">{payment.receiptNo}</p><p className="text-xs text-muted-foreground">{formatDateTime(payment.date)} · {payment.allocations?.map((allocation) => allocation.feeLabel).join(', ') || payment.feeLabel}</p><p className="font-mono text-sm">Reçu : {formatMoney(payment.amount, payment.currency)}</p></div><Button size="sm" variant="outline" disabled={!financeService.receiptUrl(schoolId, payment.id) || pending} onClick={() => void printReceipt(payment.id)}><Printer />Imprimer le reçu</Button></li>)}</ul>}
+          </section>
+        </div>
+        <div className="sticky bottom-0 flex justify-end border-t bg-popover p-4"><Button variant="outline" onClick={onClose}>Fermer</Button></div>
+      </DialogContent>
+    </Dialog>
   )
 }
 

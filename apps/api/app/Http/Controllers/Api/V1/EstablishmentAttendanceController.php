@@ -9,6 +9,8 @@ use App\Models\Establishment;
 use App\Models\SchoolYear;
 use App\Models\StaffMember;
 use App\Models\StaffPresence;
+use App\Models\TeacherAssignment;
+use App\Models\TeacherCourseAttendance;
 use App\Models\Student;
 use App\Models\StudentAttendance;
 use App\Models\StudentEnrollment;
@@ -283,9 +285,106 @@ class EstablishmentAttendanceController extends Controller
         return response()->json(['data' => $alerts]);
     }
 
-    public function sessions(Establishment $establishment): JsonResponse
+    public function sessions(Request $request, Establishment $establishment): JsonResponse
     {
-        return response()->json(['data' => []]);
+        $validated = $request->validate(['date' => ['required', 'date_format:Y-m-d']]);
+        $schoolYear = $this->currentSchoolYear($establishment);
+
+        if ($schoolYear === null) {
+            return response()->json(['data' => []]);
+        }
+
+        $date = Carbon::createFromFormat('!Y-m-d', $validated['date']);
+        $assignments = TeacherAssignment::query()
+            ->where('establishment_id', $establishment->getKey())
+            ->where('school_year_id', $schoolYear->getKey())
+            ->where('day_of_week', $date->dayOfWeekIso)
+            ->where('is_active', true)
+            ->with(['classroom.academicStructureNode.parent.parent.parent.parent', 'academicCourse', 'staffMember'])
+            ->orderBy('start_time')
+            ->get();
+        $attendance = TeacherCourseAttendance::query()
+            ->where('establishment_id', $establishment->getKey())
+            ->whereDate('date', $date->toDateString())
+            ->whereIn('teacher_assignment_id', $assignments->modelKeys())
+            ->get()
+            ->keyBy('teacher_assignment_id');
+
+        return response()->json([
+            'data' => $assignments->map(function (TeacherAssignment $assignment) use ($attendance, $date): array {
+                $classroom = $assignment->classroom;
+                $teacher = $assignment->staffMember;
+
+                return [
+                    'id' => (string) $assignment->getKey(),
+                    'school_id' => (string) $assignment->establishment_id,
+                    'staff_id' => (string) $assignment->staff_member_id,
+                    'class_id' => (string) $assignment->classroom_id,
+                    'subject_id' => (string) $assignment->academic_course_id,
+                    'date' => $date->toDateString(),
+                    'start' => substr((string) $assignment->start_time, 0, 5),
+                    'end' => substr((string) $assignment->end_time, 0, 5),
+                    'teacher_status' => $attendance->get($assignment->getKey())?->status ?? 'non_renseignee',
+                    'teacher_name' => $teacher === null ? '' : trim($teacher->first_name.' '.$teacher->last_name),
+                    'class_name' => $classroom?->name ?? '',
+                    'class_full_name' => $classroom?->full_name ?? $classroom?->name ?? '',
+                    'subject_name' => $assignment->academicCourse?->label ?? '',
+                ];
+            }),
+        ]);
+    }
+
+    public function setCourseSessionStatus(Request $request, Establishment $establishment, TeacherAssignment $assignment): Response
+    {
+        $validated = $request->validate([
+            'date' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'],
+            'teacher_status' => ['required', Rule::in(TeacherCourseAttendance::STATUSES)],
+        ]);
+        abort_unless((int) $assignment->establishment_id === (int) $establishment->getKey(), Response::HTTP_NOT_FOUND);
+
+        $schoolYear = $this->currentSchoolYear($establishment);
+        $date = Carbon::createFromFormat('!Y-m-d', $validated['date']);
+        abort_unless(
+            $schoolYear !== null
+                && (int) $assignment->school_year_id === (int) $schoolYear->getKey()
+                && $assignment->is_active
+                && (int) $assignment->day_of_week === $date->dayOfWeekIso,
+            Response::HTTP_NOT_FOUND,
+        );
+
+        DB::transaction(function () use ($assignment, $establishment, $request, $validated): void {
+            $lockedAssignment = TeacherAssignment::query()->whereKey($assignment->getKey())->lockForUpdate()->firstOrFail();
+            $record = TeacherCourseAttendance::query()
+                ->where('teacher_assignment_id', $lockedAssignment->getKey())
+                ->whereDate('date', $validated['date'])
+                ->lockForUpdate()
+                ->first();
+            $before = $record === null ? null : ['status' => $record->status];
+            $after = ['status' => $validated['teacher_status']];
+
+            if ($record === null) {
+                $record = TeacherCourseAttendance::query()->create([
+                    'establishment_id' => $establishment->getKey(),
+                    'teacher_assignment_id' => $lockedAssignment->getKey(),
+                    'date' => $validated['date'],
+                    'status' => $validated['teacher_status'],
+                    'recorded_by_user_id' => $request->user()?->getAuthIdentifier(),
+                ]);
+                $this->audit($establishment, $request->user(), 'cours_enseignant', $record->getKey(), 'created', null, $after);
+
+                return;
+            }
+
+            if ($record->status !== $validated['teacher_status']) {
+                $record->update([
+                    'status' => $validated['teacher_status'],
+                    'recorded_by_user_id' => $request->user()?->getAuthIdentifier(),
+                ]);
+                $this->audit($establishment, $request->user(), 'cours_enseignant', $record->getKey(), 'updated', $before, $after);
+            }
+        });
+
+        return response()->noContent();
     }
 
     public function staffPresence(Request $request, Establishment $establishment): JsonResponse

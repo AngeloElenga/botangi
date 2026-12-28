@@ -42,6 +42,16 @@ class PermissionSeeder extends Seeder
                 'description' => 'Consulter les appels, les absences et les tableaux de présence de l’établissement.',
             ],
             [
+                'code' => 'pedagogy.view',
+                'name' => 'Consulter les évaluations et notes',
+                'description' => 'Consulter les évaluations et leurs résultats dans l’établissement.',
+            ],
+            [
+                'code' => 'pedagogy.grade',
+                'name' => 'Gérer les évaluations et notes',
+                'description' => 'Créer les évaluations, saisir les notes et valider les grilles.',
+            ],
+            [
                 'code' => 'attendance.take',
                 'name' => 'Enregistrer les présences',
                 'description' => 'Faire l’appel et traiter les justificatifs de présence de l’établissement.',
@@ -106,6 +116,16 @@ class PermissionSeeder extends Seeder
                 'description' => 'Consulter les responsables liés aux élèves de l’établissement.',
             ],
             [
+                'code' => 'communication.view',
+                'name' => 'Consulter les communiqués',
+                'description' => 'Consulter les communiqués publiés pour l’établissement.',
+            ],
+            [
+                'code' => 'communication.send',
+                'name' => 'Publier les communiqués',
+                'description' => 'Publier des communiqués dans l’espace Botangi de l’établissement.',
+            ],
+            [
                 'code' => 'org.users.manage',
                 'name' => 'Gérer les utilisateurs de l’organisation',
                 'description' => 'Attribuer des rôles aux utilisateurs de l’organisation.',
@@ -164,6 +184,24 @@ class PermissionSeeder extends Seeder
 
             $platformAdministratorRole->permissions()->detach($tenantPermissionIds);
             $platformAdministratorRole->permissions()->syncWithoutDetaching($platformPermissionIds);
+        }
+
+        $pedagogyPermissions = $permissions
+            ->whereIn('code', ['pedagogy.view', 'pedagogy.grade'])
+            ->keyBy('code');
+        foreach ([
+            'organization.manager' => ['pedagogy.view', 'pedagogy.grade'],
+            'establishment.director' => ['pedagogy.view', 'pedagogy.grade'],
+            'establishment.viewer' => ['pedagogy.view'],
+        ] as $roleCode => $permissionCodes) {
+            $role = Role::query()->where('code', $roleCode)->first();
+            if ($role !== null) {
+                $role->permissions()->syncWithoutDetaching(
+                    collect($permissionCodes)->map(fn (string $code): ?int => $pedagogyPermissions->get($code)?->getKey())
+                        ->filter()
+                        ->all(),
+                );
+            }
         }
     }
 }

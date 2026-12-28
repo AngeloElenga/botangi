@@ -1,7 +1,7 @@
 import { apiClient } from '@/lib/api/client'
 import { run } from '@/lib/api/run'
 import { demoDb, demoId, nowIso } from '@/lib/demo/db'
-import type { AcademicPeriodType, AcademicRegime, Evaluation, EvaluationType, Period, SchoolYear, Subject } from '@/types/domain'
+import type { AcademicPeriodType, AcademicRegime, Evaluation, Period, SchoolYear, Subject } from '@/types/domain'
 
 interface ApiAcademicCourse {
   id: string
@@ -45,6 +45,41 @@ interface ApiAcademicPeriodResponse {
   data: ApiAcademicPeriod
 }
 
+interface ApiEvaluationRow {
+  id: string
+  establishment_id: string
+  school_year_id: string
+  classroom_id: string
+  class_name: string
+  academic_course_id: string
+  subject_name: string
+  academic_period_id: string
+  period_label: string
+  type_label: string
+  label: string
+  max_score: number
+  assessment_date: string
+  status: Evaluation['status']
+  graded_count: number
+  student_count: number
+  average_score: number | null
+}
+
+interface ApiEvaluationCollection {
+  data: ApiEvaluationRow[]
+}
+
+interface ApiEvaluationResponse {
+  data: ApiEvaluationRow
+}
+
+interface ApiGradeSheetResponse {
+  data: {
+    evaluation: ApiEvaluationRow
+    rows: { student_id: string; name: string; matricule: string; score: number | null }[]
+  }
+}
+
 export interface AcademicCourseInput {
   schoolYearId: string
   academicStructureNodeId: string
@@ -66,6 +101,18 @@ function mapApiAcademicCourse(course: ApiAcademicCourse, schoolId: string): Subj
   }
 }
 
+function academicCourseList(schoolId: string, schoolYearId: string | undefined, endpoint: string) {
+  return run(
+    async () => {
+      const response = await apiClient.get<ApiAcademicCourseCollection>(`/v1/establishments/${schoolId}/${endpoint}`, {
+        query: { school_year_id: schoolYearId },
+      })
+      return response.data.map((course) => mapApiAcademicCourse(course, schoolId))
+    },
+    () => demoDb().subjects.filter((subject) => subject.schoolId === schoolId && (!schoolYearId || !subject.schoolYearId || subject.schoolYearId === schoolYearId)),
+  )
+}
+
 function mapApiAcademicPeriod(period: ApiAcademicPeriod, schoolId: string): Period {
   return {
     id: period.id,
@@ -84,6 +131,27 @@ function mapApiAcademicPeriod(period: ApiAcademicPeriod, schoolId: string): Peri
   }
 }
 
+function mapApiEvaluation(row: ApiEvaluationRow, schoolId: string): EvaluationRow {
+  return {
+    id: row.id,
+    schoolId,
+    classId: row.classroom_id,
+    className: row.class_name,
+    subjectId: row.academic_course_id,
+    subjectName: row.subject_name,
+    periodId: row.academic_period_id,
+    periodLabel: row.period_label,
+    typeLabel: row.type_label,
+    label: row.label,
+    maxScore: Number(row.max_score),
+    date: row.assessment_date,
+    status: row.status,
+    gradedCount: row.graded_count,
+    studentCount: row.student_count,
+    averageScore: row.average_score === null ? null : Number(row.average_score),
+  }
+}
+
 export interface EvaluationRow extends Evaluation {
   className: string
   subjectName: string
@@ -91,13 +159,13 @@ export interface EvaluationRow extends Evaluation {
   periodLabel: string
   gradedCount: number
   studentCount: number
-  average: number | null
+  averageScore: number | null
 }
 
 export interface ReportCardLine {
   subjectId: string
   subjectName: string
-  /** Percentage average for the subject across validated evaluations of the period */
+  /** Demo-only percentage; production bulletins await establishment grading rules. */
   average: number | null
 }
 
@@ -110,22 +178,13 @@ export interface ReportCard {
   rank: number | null
 }
 
-/**
- * Calculation used for demo bulletins: each evaluation score is normalised to a
- * percentage, a subject average is the mean of those percentages, the overall
- * average is the mean of subject averages. Coefficients and official grading
- * rules must be configured per establishment in the backend.
- */
-function pct(score: number, max: number) {
+function percentage(score: number, max: number): number {
   return (score / max) * 100
 }
 
 /**
- * Endpoint hypotheses:
- *  GET /schools/{id}/years /periods /subjects /evaluation-types
- *  GET/POST /schools/{id}/evaluations    PUT /schools/{id}/evaluations/{evalId}/grades
- *  POST /schools/{id}/evaluations/{evalId}/validate
- *  GET /schools/{id}/classes/{classId}/report-cards?period_id=
+ * Laravel owns evaluation and grade data; grade averages remain raw points and
+ * official bulletin rules are deliberately configured in a separate stage.
  */
 export const pedagogyService = {
   years: (schoolId: string) => run(() => apiClient.get<SchoolYear[]>(`/schools/${schoolId}/years`), () => demoDb().years.filter((y) => y.schoolId === schoolId)),
@@ -263,15 +322,8 @@ export const pedagogyService = {
     },
   ),
   subjects: (schoolId: string) => run(() => apiClient.get<Subject[]>(`/schools/${schoolId}/subjects`), () => demoDb().subjects.filter((s) => s.schoolId === schoolId)),
-  academicCourses: (schoolId: string, schoolYearId?: string) => run(
-    async () => {
-      const response = await apiClient.get<ApiAcademicCourseCollection>(`/v1/establishments/${schoolId}/academic-courses`, {
-        query: { school_year_id: schoolYearId },
-      })
-      return response.data.map((course) => mapApiAcademicCourse(course, schoolId))
-    },
-    () => demoDb().subjects.filter((subject) => subject.schoolId === schoolId && (!schoolYearId || !subject.schoolYearId || subject.schoolYearId === schoolYearId)),
-  ),
+  academicCourses: (schoolId: string, schoolYearId?: string) => academicCourseList(schoolId, schoolYearId, 'academic-courses'),
+  teachingAcademicCourses: (schoolId: string, schoolYearId?: string) => academicCourseList(schoolId, schoolYearId, 'academic-courses/for-teaching'),
   createAcademicCourse: (schoolId: string, input: AcademicCourseInput) => run(
     async () => {
       const response = await apiClient.post<ApiAcademicCourseResponse>(`/v1/establishments/${schoolId}/academic-courses`, {
@@ -331,11 +383,12 @@ export const pedagogyService = {
       return subject
     },
   ),
-  evaluationTypes: (schoolId: string) => run(() => apiClient.get<EvaluationType[]>(`/schools/${schoolId}/evaluation-types`), () => demoDb().evaluationTypes.filter((t) => t.schoolId === schoolId)),
-
   evaluations: (schoolId: string) =>
     run(
-      () => apiClient.get<EvaluationRow[]>(`/schools/${schoolId}/evaluations`),
+      async () => {
+        const response = await apiClient.get<ApiEvaluationCollection>(`/v1/establishments/${schoolId}/evaluations`)
+        return response.data.map((row) => mapApiEvaluation(row, schoolId))
+      },
       (): EvaluationRow[] => {
         const db = demoDb()
         return db.evaluations
@@ -344,22 +397,33 @@ export const pedagogyService = {
             const grades = db.grades.filter((g) => g.evaluationId === e.id && g.score !== null)
             return {
               ...e,
-              className: db.classes.find((c) => c.id === e.classId)?.name ?? '',
+              className: db.classes.find((c) => c.id === e.classId)?.fullName ?? db.classes.find((c) => c.id === e.classId)?.name ?? '',
               subjectName: db.subjects.find((s) => s.id === e.subjectId)?.name ?? '',
-              typeLabel: db.evaluationTypes.find((t) => t.id === e.typeId)?.label ?? '',
+              typeLabel: e.typeLabel,
               periodLabel: db.periods.find((p) => p.id === e.periodId)?.label ?? '',
               gradedCount: grades.length,
               studentCount: db.students.filter((s) => s.classId === e.classId && s.status === 'actif').length,
-              average: grades.length ? grades.reduce((s, g) => s + pct(g.score!, e.maxScore), 0) / grades.length : null,
+              averageScore: grades.length ? grades.reduce((sum, grade) => sum + (grade.score ?? 0), 0) / grades.length : null,
             }
           })
           .sort((a, b) => b.date.localeCompare(a.date))
       },
     ),
 
-  createEvaluation: (schoolId: string, input: Pick<Evaluation, 'classId' | 'subjectId' | 'periodId' | 'typeId' | 'label' | 'maxScore' | 'date'>) =>
+  createEvaluation: (schoolId: string, input: Pick<Evaluation, 'classId' | 'subjectId' | 'periodId' | 'typeLabel' | 'label' | 'maxScore' | 'date'>) =>
     run(
-      () => apiClient.post<Evaluation>(`/schools/${schoolId}/evaluations`, input),
+      async () => {
+        const response = await apiClient.post<ApiEvaluationResponse>(`/v1/establishments/${schoolId}/evaluations`, {
+          classroom_id: input.classId,
+          academic_course_id: input.subjectId,
+          academic_period_id: input.periodId,
+          type_label: input.typeLabel.trim(),
+          label: input.label.trim(),
+          max_score: input.maxScore,
+          assessment_date: input.date,
+        })
+        return mapApiEvaluation(response.data, schoolId)
+      },
       () => {
         const db = demoDb()
         const period = db.periods.find((p) => p.id === input.periodId && p.schoolId === schoolId)
@@ -373,7 +437,18 @@ export const pedagogyService = {
 
   gradeSheet: (schoolId: string, evaluationId: string) =>
     run(
-      () => apiClient.get<{ evaluation: EvaluationRow; rows: { studentId: string; name: string; matricule: string; score: number | null }[] }>(`/schools/${schoolId}/evaluations/${evaluationId}/grades`),
+      async () => {
+        const response = await apiClient.get<ApiGradeSheetResponse>(`/v1/establishments/${schoolId}/evaluations/${evaluationId}/grades`)
+        return {
+          evaluation: mapApiEvaluation(response.data.evaluation, schoolId),
+          rows: response.data.rows.map((row) => ({
+            studentId: row.student_id,
+            name: row.name,
+            matricule: row.matricule,
+            score: row.score,
+          })),
+        }
+      },
       () => {
         const db = demoDb()
         const e = db.evaluations.find((x) => x.id === evaluationId && x.schoolId === schoolId)
@@ -386,13 +461,13 @@ export const pedagogyService = {
         return {
           evaluation: {
             ...e,
-            className: db.classes.find((c) => c.id === e.classId)?.name ?? '',
+            className: db.classes.find((c) => c.id === e.classId)?.fullName ?? db.classes.find((c) => c.id === e.classId)?.name ?? '',
             subjectName: db.subjects.find((s) => s.id === e.subjectId)?.name ?? '',
-            typeLabel: db.evaluationTypes.find((t) => t.id === e.typeId)?.label ?? '',
+            typeLabel: e.typeLabel,
             periodLabel: db.periods.find((p) => p.id === e.periodId)?.label ?? '',
             gradedCount: graded.length,
             studentCount: rows.length,
-            average: graded.length ? graded.reduce((s, r) => s + pct(r.score!, e.maxScore), 0) / graded.length : null,
+            averageScore: graded.length ? graded.reduce((sum, row) => sum + (row.score ?? 0), 0) / graded.length : null,
           },
           rows,
         }
@@ -401,7 +476,9 @@ export const pedagogyService = {
 
   saveGrades: (schoolId: string, evaluationId: string, scores: { studentId: string; score: number | null }[]) =>
     run(
-      () => apiClient.put<void>(`/schools/${schoolId}/evaluations/${evaluationId}/grades`, { scores }),
+      () => apiClient.put<void>(`/v1/establishments/${schoolId}/evaluations/${evaluationId}/grades`, {
+        scores: scores.map((score) => ({ student_id: score.studentId, score: score.score })),
+      }),
       () => {
         const db = demoDb()
         const e = db.evaluations.find((x) => x.id === evaluationId && x.schoolId === schoolId)!
@@ -417,7 +494,7 @@ export const pedagogyService = {
 
   validate: (schoolId: string, evaluationId: string, actor: string) =>
     run(
-      () => apiClient.post<void>(`/schools/${schoolId}/evaluations/${evaluationId}/validate`),
+      () => apiClient.post<void>(`/v1/establishments/${schoolId}/evaluations/${evaluationId}/validate`),
       () => {
         const db = demoDb()
         const e = db.evaluations.find((x) => x.id === evaluationId && x.schoolId === schoolId)!
@@ -428,42 +505,48 @@ export const pedagogyService = {
       },
     ),
 
-  reportCards: (schoolId: string, classId: string, periodId: string) =>
-    run(
-      () => apiClient.get<ReportCard[]>(`/schools/${schoolId}/classes/${classId}/report-cards`, { query: { period_id: periodId } }),
-      (): ReportCard[] => computeReportCards(schoolId, classId, periodId),
-    ),
 }
 
+/** Demo data only. It does not define the official bulletin formula for a school. */
 export function computeReportCards(schoolId: string, classId: string, periodId: string, validatedOnly = true): ReportCard[] {
   const db = demoDb()
-  const evals = db.evaluations.filter((e) => e.schoolId === schoolId && e.classId === classId && e.periodId === periodId && (!validatedOnly || e.status === 'validee'))
-  const subjectIds = [...new Set(evals.map((e) => e.subjectId))]
+  const evaluations = db.evaluations.filter((evaluation) =>
+    evaluation.schoolId === schoolId
+    && evaluation.classId === classId
+    && evaluation.periodId === periodId
+    && (!validatedOnly || evaluation.status === 'validee'),
+  )
+  const subjectIds = [...new Set(evaluations.map((evaluation) => evaluation.subjectId))]
   const cards: ReportCard[] = db.students
-    .filter((s) => s.classId === classId && s.status === 'actif')
-    .map((s) => {
+    .filter((student) => student.classId === classId && student.status === 'actif')
+    .map((student) => {
       const lines = subjectIds.map((subjectId) => {
-        const list = evals
-          .filter((e) => e.subjectId === subjectId)
-          .map((e) => ({ e, g: db.grades.find((g) => g.evaluationId === e.id && g.studentId === s.id) }))
-          .filter((x) => x.g && x.g.score !== null)
+        const subjectEvaluations = evaluations
+          .filter((evaluation) => evaluation.subjectId === subjectId)
+          .map((evaluation) => ({ evaluation, grade: db.grades.find((grade) => grade.evaluationId === evaluation.id && grade.studentId === student.id) }))
+          .filter((item) => item.grade && item.grade.score !== null)
+
         return {
           subjectId,
-          subjectName: db.subjects.find((x) => x.id === subjectId)?.name ?? '',
-          average: list.length ? list.reduce((sum, x) => sum + pct(x.g!.score!, x.e.maxScore), 0) / list.length : null,
+          subjectName: db.subjects.find((subject) => subject.id === subjectId)?.name ?? '',
+          average: subjectEvaluations.length
+            ? subjectEvaluations.reduce((sum, item) => sum + percentage(item.grade!.score!, item.evaluation.maxScore), 0) / subjectEvaluations.length
+            : null,
         }
       })
-      const valid = lines.filter((l) => l.average !== null)
+      const validLines = lines.filter((line) => line.average !== null)
+
       return {
-        studentId: s.id,
-        name: `${s.lastName} ${s.postName} ${s.firstName}`,
-        matricule: s.matricule,
+        studentId: student.id,
+        name: `${student.lastName} ${student.postName} ${student.firstName}`,
+        matricule: student.matricule,
         lines,
-        overall: valid.length ? valid.reduce((sum, l) => sum + l.average!, 0) / valid.length : null,
+        overall: validLines.length ? validLines.reduce((sum, line) => sum + line.average!, 0) / validLines.length : null,
         rank: null,
       }
     })
-  const ranked = [...cards].filter((c) => c.overall !== null).sort((a, b) => b.overall! - a.overall!)
-  ranked.forEach((c, i) => (c.rank = i + 1))
-  return cards.sort((a, b) => (a.rank ?? 999) - (b.rank ?? 999))
+  const ranked = [...cards].filter((card) => card.overall !== null).sort((left, right) => right.overall! - left.overall!)
+  ranked.forEach((card, index) => { card.rank = index + 1 })
+
+  return cards.sort((left, right) => (left.rank ?? 999) - (right.rank ?? 999))
 }

@@ -35,6 +35,11 @@ class Student extends Model
         return $this->hasMany(StudentEnrollment::class);
     }
 
+    public function academicGrades(): HasMany
+    {
+        return $this->hasMany(AcademicGrade::class);
+    }
+
     public function statusChanges(): HasMany
     {
         return $this->hasMany(StudentStatusChange::class);

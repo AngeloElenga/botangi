@@ -257,6 +257,66 @@ class ClassroomControllerTest extends PlatformApiTestCase
         $this->assertDatabaseHas('classrooms', ['school_year_id' => $schoolYear->id, 'capacity' => 45, 'division' => null]);
     }
 
+    public function test_affiche_des_noms_complets_courts_pour_les_humanites_et_l_itm(): void
+    {
+        $establishment = Establishment::factory()->create();
+        $schoolYear = SchoolYear::factory()->for($establishment)->create();
+        $technicalCycle = $schoolYear->structureNodes()->create([
+            'kind' => 'cycle',
+            'label' => 'Humanités techniques et professionnelles',
+        ]);
+        $technicalSection = $schoolYear->structureNodes()->create([
+            'parent_id' => $technicalCycle->id,
+            'kind' => 'section',
+            'label' => 'Commerciale & Gestion',
+        ]);
+        $commercialOption = $schoolYear->structureNodes()->create([
+            'parent_id' => $technicalSection->id,
+            'kind' => 'option',
+            'label' => 'Commerciale et Gestion',
+        ]);
+        $commercialLevel = $schoolYear->structureNodes()->create([
+            'parent_id' => $commercialOption->id,
+            'kind' => 'niveau',
+            'label' => '1re année',
+        ]);
+        $itmCycle = $schoolYear->structureNodes()->create([
+            'kind' => 'cycle',
+            'label' => 'Humanités techniques (ITM)',
+            'position' => 1,
+        ]);
+        $healthSection = $schoolYear->structureNodes()->create([
+            'parent_id' => $itmCycle->id,
+            'kind' => 'section',
+            'label' => 'Sciences de Santé',
+        ]);
+        $nursingField = $schoolYear->structureNodes()->create([
+            'parent_id' => $healthSection->id,
+            'kind' => 'filiere',
+            'label' => 'Sciences Infirmières',
+        ]);
+        $nursingLevel = $schoolYear->structureNodes()->create([
+            'parent_id' => $nursingField->id,
+            'kind' => 'niveau',
+            'label' => '1re année',
+        ]);
+        $commercialClass = Classroom::factory()->create([
+            'establishment_id' => $establishment->id,
+            'school_year_id' => $schoolYear->id,
+            'academic_structure_node_id' => $commercialLevel->id,
+            'name' => '1re année',
+        ]);
+        $nursingClass = Classroom::factory()->create([
+            'establishment_id' => $establishment->id,
+            'school_year_id' => $schoolYear->id,
+            'academic_structure_node_id' => $nursingLevel->id,
+            'name' => '1re année',
+        ]);
+
+        $this->assertSame('1re H Commerciale', $commercialClass->full_name);
+        $this->assertSame('1re A2 Infirmière', $nursingClass->full_name);
+    }
+
     public function test_modifie_une_classe_et_signale_quand_l_effectif_depasse_la_nouvelle_capacite(): void
     {
         $establishment = Establishment::factory()->create();

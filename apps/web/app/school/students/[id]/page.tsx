@@ -3,7 +3,7 @@
 import { use, useState } from 'react'
 import Link from 'next/link'
 import useSWR from 'swr'
-import { ArrowLeft, ArrowRightLeft, Ban, Pencil, Phone } from 'lucide-react'
+import { ArrowLeft, ArrowRightLeft, Ban, Pencil, Phone, Printer } from 'lucide-react'
 import { PageHeader, Section } from '@/components/layout/page-header'
 import { RequirePermission } from '@/components/layout/app-shell'
 import { Status, StatusBadge } from '@/components/common/status-badge'
@@ -18,8 +18,10 @@ import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { getClassFullName, studentsService, type StudentUpdateInput } from '@/features/students/service'
+import { financeService, type PaymentRow, type StudentFeeChargeRow } from '@/features/finance/service'
 import { useAction, useSchool } from '@/lib/hooks/use-school'
-import { formatDate, formatMoney, formatPercent } from '@/lib/utils/format'
+import { formatDate, formatDateTime, formatMoney, formatPercent } from '@/lib/utils/format'
+import { openReceiptWindow } from '@/lib/utils/open-receipt'
 import type { Student, StudentStatus } from '@/types/domain'
 
 const RELATION: Record<string, string> = { pere: 'Père', mere: 'Mère', tuteur: 'Tuteur', autre: 'Autre' }
@@ -29,13 +31,22 @@ export default function StudentDetailPage({ params }: { params: Promise<{ id: st
   const { id } = use(params)
   const { schoolId, can } = useSchool()
   const { data, error, isLoading, mutate } = useSWR(schoolId ? ['students', schoolId, id] : null, () => studentsService.get(schoolId, id))
+  const charges = useSWR(schoolId && can('finance.view') ? ['charges', schoolId, id] : null, () => financeService.studentCharges(schoolId, id))
+  const payments = useSWR(schoolId && can('finance.view') ? ['student-payments', schoolId, id] : null, () => financeService.payments(schoolId, id))
   const [dialog, setDialog] = useState<'identity' | 'class' | 'status' | null>(null)
+  const [chargeToRemove, setChargeToRemove] = useState<StudentFeeChargeRow | null>(null)
 
   if (error) return <ErrorState error={error} onRetry={mutate} />
   if (isLoading || !data) return <LoadingBlock rows={6} />
   const s = data.student
   const att = data.attendance.filter((a) => a.sessionId === 'journee')
   const ok = att.filter((a) => a.status === 'present' || a.status === 'retard').length
+  const chargeRows = charges.data ?? []
+  const balanceByCurrency = chargeRows.reduce((totals, charge) => {
+    totals[charge.currency] = (totals[charge.currency] ?? 0) + charge.remaining
+    return totals
+  }, {} as Partial<Record<'USD' | 'CDF', number>>)
+  const hasDue = Object.values(balanceByCurrency).some((amount) => (amount ?? 0) > 0)
 
   return (
     <RequirePermission permission="students.view">
@@ -55,7 +66,7 @@ export default function StudentDetailPage({ params }: { params: Promise<{ id: st
         <StatCard label="Statut" value={<Status value={s.status} />} />
         <StatCard label="Présence" value={formatPercent(att.length ? (ok / att.length) * 100 : NaN)} hint={`${att.filter((a) => a.status === 'absent').length} absences sur ${att.length} jours`} tone="success" />
         <StatCard label="Retards" value={att.filter((a) => a.status === 'retard').length} tone="warning" />
-        {can('finance.view') && <StatCard label="Solde dû" value={data.balance === null ? 'Non disponible' : formatMoney(data.balance)} tone={data.balance === null ? 'info' : data.balance > 0 ? 'danger' : 'success'} />}
+        {can('finance.view') && <StatCard label="Solde dû" value={charges.isLoading ? 'Chargement…' : charges.error ? 'Erreur de chargement' : <span className="flex flex-col text-sm">{formatMoney(balanceByCurrency.USD ?? 0, 'USD')}<span className="text-muted-foreground">{formatMoney(balanceByCurrency.CDF ?? 0, 'CDF')}</span></span>} hint={charges.error ? 'Réessayez pour charger les frais.' : undefined} tone={charges.error ? 'warning' : hasDue ? 'danger' : 'success'} />}
       </StatGrid>
       <Tabs defaultValue="identity">
         <TabsList className="flex-wrap">
@@ -105,15 +116,20 @@ export default function StudentDetailPage({ params }: { params: Promise<{ id: st
         {can('finance.view') && (
           <TabsContent value="finance">
             <Section title="Frais scolaires" actions={can('finance.collect') && <Button size="sm" nativeButton={false} render={<Link href={`/school/finance?collect=${s.id}`} />}>Encaisser</Button>}>
-              <Table>
-                <TableHeader><TableRow><TableHead>Frais</TableHead><TableHead className="text-right">Dû</TableHead><TableHead className="text-right">Payé</TableHead><TableHead className="text-right">Reste</TableHead></TableRow></TableHeader>
-                <TableBody>
-                  {data.charges.map((c) => {
-                    const due = c.amount - c.discount
-                    return <TableRow key={c.id}><TableCell>{c.label}{c.discount > 0 && <span className="ml-2 text-xs text-muted-foreground">(remise {formatMoney(c.discount)})</span>}</TableCell><TableCell className="text-right font-mono">{formatMoney(due)}</TableCell><TableCell className="text-right font-mono">{formatMoney(c.paid)}</TableCell><TableCell className="text-right font-mono">{formatMoney(due - c.paid)}</TableCell></TableRow>
-                  })}
-                </TableBody>
-              </Table>
+              {charges.isLoading ? <LoadingBlock rows={3} /> : charges.error ? <ErrorState error={charges.error} onRetry={() => void charges.mutate()} /> : chargeRows.length === 0 ? <EmptyState title="Aucun frais affecté pour l’année scolaire active" description="Les frais configurés pour la classe de l’élève apparaîtront ici." /> : (
+                <Table>
+                  <TableHeader><TableRow><TableHead>Frais et échéance</TableHead><TableHead className="text-right">Dû</TableHead><TableHead className="text-right">Payé</TableHead><TableHead className="text-right">Reste</TableHead>{can('finance.manage') && <TableHead>Action</TableHead>}</TableRow></TableHeader>
+                  <TableBody>
+                    {chargeRows.map((charge) => {
+                      const due = Math.max(0, charge.due - charge.discount)
+                      return <TableRow key={charge.id}><TableCell className="min-w-48"><span className="font-medium">{charge.label}</span>{charge.installmentLabel && <span className="block text-xs text-muted-foreground">{charge.installmentLabel}{charge.dueDate ? ` · échéance ${formatDate(charge.dueDate)}` : ''}</span>}{charge.discounts.length > 0 && <ul className="mt-1 flex flex-col gap-1 text-xs text-muted-foreground">{charge.discounts.map((discount) => <li key={discount.id}><span className="font-medium">{discount.kind === 'annulation' ? 'Annulation' : discount.kind === 'exoneration' ? 'Retrait / exonération' : 'Réduction'} · {formatMoney(discount.amount, charge.currency)}</span> — {discount.reason}{discount.recordedAt ? ` · ${formatDateTime(discount.recordedAt)}` : ''}</li>)}</ul>}</TableCell><TableCell className="text-right font-mono">{formatMoney(due, charge.currency)}</TableCell><TableCell className="text-right font-mono">{formatMoney(charge.paid, charge.currency)}</TableCell><TableCell className="text-right font-mono">{formatMoney(charge.remaining, charge.currency)}</TableCell>{can('finance.manage') && <TableCell>{charge.paid === 0 && charge.remaining > 0 && <Button size="sm" variant="outline" onClick={() => setChargeToRemove(charge)}>Retirer / exonérer</Button>}</TableCell>}</TableRow>
+                    })}
+                  </TableBody>
+                </Table>
+              )}
+            </Section>
+            <Section title="Historique des paiements et reçus" description="Les reçus validés restent consultables après l’encaissement.">
+              {payments.isLoading ? <LoadingBlock rows={2} /> : payments.error ? <ErrorState error={payments.error} onRetry={() => void payments.mutate()} /> : !payments.data?.length ? <EmptyState title="Aucun paiement enregistré" description="Les paiements encaissés pour cet élève apparaîtront ici." /> : <div className="flex flex-col divide-y rounded-lg border">{payments.data.map((payment) => <StudentPaymentItem key={payment.id} payment={payment} schoolId={schoolId} />)}</div>}
             </Section>
           </TabsContent>
         )}
@@ -130,6 +146,7 @@ export default function StudentDetailPage({ params }: { params: Promise<{ id: st
       {dialog === 'identity' && <EditStudentDialog student={s} onClose={() => setDialog(null)} onSaved={() => mutate()} />}
       {dialog === 'class' && <ChangeClassDialog studentId={s.id} currentClassId={s.classId} onClose={() => setDialog(null)} />}
       {dialog === 'status' && <StatusDialog studentId={s.id} current={s.status} onClose={() => setDialog(null)} />}
+      {chargeToRemove && <RemoveStudentChargeDialog charge={chargeToRemove} studentName={`${s.lastName} ${s.postName} ${s.firstName}`} onClose={() => setChargeToRemove(null)} />}
     </RequirePermission>
   )
 }
@@ -198,6 +215,37 @@ function EditStudentDialog({ student, onClose, onSaved }: { student: Student; on
 
 function Item({ label, value }: { label: string; value: string }) {
   return <div className="flex flex-col gap-1"><dt className="text-xs uppercase tracking-wide text-muted-foreground">{label}</dt><dd>{value}</dd></div>
+}
+
+function StudentPaymentItem({ payment, schoolId }: { payment: PaymentRow; schoolId: string }) {
+  const receiptAvailable = financeService.receiptUrl(schoolId, payment.id) !== null
+  const { exec, pending } = useAction()
+  const print = () => exec(() => openReceiptWindow(() => financeService.downloadReceipt(schoolId, payment.id)), { success: 'Reçu ouvert.' })
+  return <div className="flex flex-wrap items-center justify-between gap-3 p-3"><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><span className="font-mono text-sm font-medium">{payment.receiptNo}</span><Status value={payment.status} /></div><p className="mt-1 text-xs text-muted-foreground">{formatDateTime(payment.date)} · {payment.allocations?.map((allocation) => allocation.feeLabel).join(', ') || payment.feeLabel}</p><p className="mt-1 font-mono text-sm">Encaissé : {formatMoney(payment.amount, payment.currency)}</p></div><Button size="sm" variant="outline" disabled={!receiptAvailable || pending} onClick={() => void print()}><Printer />Imprimer le reçu</Button></div>
+}
+
+function RemoveStudentChargeDialog({ charge, studentName, onClose }: { charge: StudentFeeChargeRow; studentName: string; onClose: () => void }) {
+  const { schoolId, actor } = useSchool()
+  const { exec, pending } = useAction()
+  const [reason, setReason] = useState('')
+  const submit = async () => {
+    if (reason.trim().length < 3) return
+    const removed = await exec(() => financeService.removeStudentCharge(schoolId, charge.id, reason, actor), {
+      success: 'Le frais a été retiré avec une écriture traçable.',
+      revalidate: ['charges', 'balances', 'fees', 'students', 'student-payments'],
+    })
+    if (removed) onClose()
+  }
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open && !pending) onClose() }}>
+      <DialogContent>
+        <DialogHeader><DialogTitle>Retirer ou exonérer ce frais</DialogTitle><DialogDescription>{charge.label} · {studentName}. Cette action est réservée à un frais sans paiement et sera inscrite dans l’historique financier.</DialogDescription></DialogHeader>
+        <div className="rounded-lg bg-muted/40 p-3 text-sm">Solde concerné : <strong className="font-mono">{formatMoney(charge.remaining, charge.currency)}</strong></div>
+        <div className="flex flex-col gap-2"><Label htmlFor="remove-student-fee-reason">Motif obligatoire</Label><Textarea id="remove-student-fee-reason" value={reason} onChange={(event) => setReason(event.target.value)} maxLength={1000} placeholder="Ex. Frais technique attribué par erreur à un élève du primaire" /></div>
+        <DialogFooter><Button variant="outline" disabled={pending} onClick={onClose}>Annuler</Button><Button variant="destructive" disabled={pending || reason.trim().length < 3} onClick={submit}>{pending ? 'Enregistrement…' : 'Confirmer le retrait'}</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
 }
 
 function ChangeClassDialog({ studentId, currentClassId, onClose }: { studentId: string; currentClassId: string; onClose: () => void }) {

@@ -123,7 +123,7 @@ export default function SettingsPage() {
           )}
         </Section>
         <Section title="Budgets de dépenses">
-          <ul className="flex flex-col divide-y text-sm">{categories.data?.map((c) => <li key={c.id} className="flex items-center justify-between py-2">{c.label}<span className="font-mono text-xs">{formatMoney(c.monthlyBudget)}/mois</span></li>)}</ul>
+          <ul className="flex flex-col divide-y text-sm">{categories.data?.map((c) => <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 py-2"><span>{c.label}</span><span className="font-mono text-xs">USD {formatMoney(c.monthlyBudgetUsd, 'USD')} · CDF {formatMoney(c.monthlyBudgetCdf, 'CDF')}</span></li>)}</ul>
         </Section>
       </div>
     </RequirePermission>

@@ -20,7 +20,7 @@ import type { Announcement } from '@/types/domain'
 
 const AUDIENCE: Record<Announcement['audience'], string> = { tous: 'Tout le monde', parents: 'Parents', enseignants: 'Enseignants', personnel: 'Personnel' }
 const CHANNELS: { id: Announcement['channels'][number]; label: string }[] = [
-  { id: 'in_app', label: 'Application' }, { id: 'sms', label: 'SMS' }, { id: 'whatsapp', label: 'WhatsApp' }, { id: 'email', label: 'E-mail' },
+  { id: 'in_app', label: 'Application' },
 ]
 
 export default function CommunicationPage() {
@@ -36,7 +36,7 @@ export default function CommunicationPage() {
 
   return (
     <RequirePermission permission="school.dashboard">
-      <PageHeader title="Communication" description="Communiqués aux parents et au personnel. SMS et WhatsApp sont envoyés via le fournisseur configuré côté serveur." />
+      <PageHeader title="Communication" description="Publiez des communiqués visibles dans les espaces Botangi des établissements concernés. Les SMS, e-mails et messages WhatsApp seront raccordés à leurs fournisseurs dans une étape suivante." />
       <div className="grid gap-6 lg:grid-cols-5">
         {can('communication.send') && (
           <Section title="Nouveau communiqué" className="lg:col-span-2">

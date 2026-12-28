@@ -7,6 +7,7 @@ use App\Http\Resources\Api\V1\Platform\EstablishmentProfileResource;
 use App\Models\Establishment;
 use App\Models\EstablishmentProfile;
 use App\Models\EstablishmentProfileOption;
+use App\Services\AcademicModuleCatalog;
 use App\Services\AcademicStructureTemplateGenerator;
 use App\Services\ClassroomGenerator;
 use Illuminate\Database\Eloquent\Builder;
@@ -18,25 +19,22 @@ use Symfony\Component\HttpFoundation\Response;
 
 class EstablishmentProfileController extends Controller
 {
+    public function moduleCatalog(AcademicModuleCatalog $catalog): JsonResponse
+    {
+        return response()->json(['data' => $catalog->all()]);
+    }
+
     public function store(
         Request $request,
         Establishment $establishment,
+        AcademicModuleCatalog $moduleCatalog,
         AcademicStructureTemplateGenerator $templateGenerator,
         ClassroomGenerator $classroomGenerator,
     ): JsonResponse {
         $profile = $establishment->schoolProfiles()->latest('id')->first();
         $requiresManagementNetwork = $request->input('administrative_status') === EstablishmentProfile::STATUS_PUBLIC_CONVENTIONNE;
-        $validated = $request->validate([
-            'school_type' => [
-                'required',
-                'string',
-                'max:255',
-                Rule::in($this->availableLabels(
-                    $establishment,
-                    EstablishmentProfileOption::SCHOOL_TYPE,
-                    $profile?->school_type,
-                )),
-            ],
+        $hasModularSelection = $request->has('academic_modules');
+        $rules = [
             'administrative_status' => [
                 'nullable',
                 'string',
@@ -54,16 +52,55 @@ class EstablishmentProfileController extends Controller
                 Rule::prohibitedIf(! $requiresManagementNetwork),
                 Rule::in(array_keys(EstablishmentProfile::MANAGEMENT_NETWORKS)),
             ],
-        ]);
+        ];
+
+        if ($hasModularSelection) {
+            $rules['academic_modules'] = ['required', 'array', 'min:1'];
+            $rules['academic_modules.*'] = ['required', 'string', 'distinct'];
+            $rules['academic_options'] = ['nullable', 'array'];
+            $rules['academic_options.*'] = ['array'];
+            $rules['academic_options.*.*'] = ['string', 'distinct'];
+            $rules['custom_academic_options'] = ['nullable', 'array'];
+            $rules['custom_academic_options.*'] = ['array'];
+            $rules['custom_academic_options.*.*'] = ['string', 'max:120'];
+        } else {
+            $rules['school_type'] = [
+                'required',
+                'string',
+                'max:255',
+                Rule::in($this->availableLabels(
+                    $establishment,
+                    EstablishmentProfileOption::SCHOOL_TYPE,
+                    $profile?->school_type,
+                )),
+            ];
+        }
+
+        $validated = $request->validate($rules);
+        $selection = $hasModularSelection
+            ? $moduleCatalog->normalizeSelection(
+                $validated['academic_modules'],
+                $validated['academic_options'] ?? [],
+                $validated['custom_academic_options'] ?? [],
+            )
+            : null;
         $profileData = [
-            'school_type' => $validated['school_type'],
+            'school_type' => $selection === null
+                ? $validated['school_type']
+                : $moduleCatalog->profileLabel($selection['modules']),
             'administrative_status' => $validated['administrative_status'] ?? null,
             'management_network' => $validated['management_network'] ?? null,
         ];
+        if ($selection !== null) {
+            $profileData['academic_modules'] = $selection['modules'];
+            $profileData['academic_options'] = $selection['options'];
+            $profileData['custom_academic_options'] = $selection['custom_options'];
+        }
 
         [$profile, $wasCreated] = DB::transaction(function () use (
             $establishment,
             $profileData,
+            $hasModularSelection,
             $templateGenerator,
             $classroomGenerator,
         ): array {
@@ -86,7 +123,11 @@ class EstablishmentProfileController extends Controller
                     ->lockForUpdate()
                     ->get() as $schoolYear
             ) {
-                $templateGenerator->generateFor($schoolYear, $currentProfile);
+                if ($hasModularSelection) {
+                    $templateGenerator->completeFor($schoolYear, $currentProfile);
+                } else {
+                    $templateGenerator->generateFor($schoolYear, $currentProfile);
+                }
                 $classroomGenerator->generate($schoolYear);
             }
 

@@ -9,12 +9,12 @@ import type {
   AppNotification,
   AuditLog,
   Cashbox,
+  CashClosure,
   CashMovement,
   ClassRoom,
   CourseSession,
   Enrollment,
   Evaluation,
-  EvaluationType,
   AcademicStructureNode,
   EstablishmentExchangeRate,
   EstablishmentProfileOption,
@@ -142,7 +142,6 @@ export function buildSeed(today = new Date()) {
   const sections: Section[] = []
   const classes: ClassRoom[] = []
   const subjects: Subject[] = []
-  const evaluationTypes: EvaluationType[] = []
 
   const CLASS_PLAN: Record<string, { section: string; names: string[] }[]> = {
     'sch-k1': [{ section: 'Primaire', names: ['1re primaire A', '2e primaire A', '3e primaire A', '4e primaire A', '5e primaire A', '6e primaire A'] }],
@@ -177,11 +176,6 @@ export function buildSeed(today = new Date()) {
     })
     if (school.kind !== 'itm') {
       GENERIC_SUBJECTS.forEach((name, i) => subjects.push({ id: `${school.id}-sub${i + 1}`, schoolId: school.id, name, code: name.slice(0, 3).toUpperCase() }))
-      evaluationTypes.push(
-        { id: `${school.id}-et1`, schoolId: school.id, label: 'Interrogation' },
-        { id: `${school.id}-et2`, schoolId: school.id, label: 'Devoir' },
-        { id: `${school.id}-et3`, schoolId: school.id, label: 'Examen' },
-      )
     }
   }
 
@@ -391,7 +385,7 @@ export function buildSeed(today = new Date()) {
       ]
       defs.forEach((d, i) => {
         const id = `ev-${c.id}-${sub.id}-${i}`
-        evaluations.push({ id, schoolId: c.schoolId, classId: c.id, subjectId: sub.id, periodId: `${c.schoolId}-${d.period}`, typeId: `${c.schoolId}-${d.type}`, label: d.label, maxScore: d.max, date: DAYS[i * 4], status: d.status })
+        evaluations.push({ id, schoolId: c.schoolId, classId: c.id, subjectId: sub.id, periodId: `${c.schoolId}-${d.period}`, typeLabel: d.type === 'et1' ? 'Interrogation' : d.type === 'et2' ? 'Devoir' : 'Examen', label: d.label, maxScore: d.max, date: DAYS[i * 4], status: d.status })
         for (const s of classStudents) {
           const ratio = Math.min(1, Math.max(0.2, 0.35 + rand() * 0.6))
           grades.push({ evaluationId: id, studentId: s.id, score: d.status === 'brouillon' && rand() > 0.5 ? null : Math.round(d.max * ratio * 2) / 2 })
@@ -407,6 +401,7 @@ export function buildSeed(today = new Date()) {
   const payments: StudentPayment[] = []
   const cashboxes: Cashbox[] = []
   const cashMovements: CashMovement[] = []
+  const cashClosures: CashClosure[] = []
   const expenseCategories: ExpenseCategory[] = []
   const expenses: Expense[] = []
 
@@ -431,10 +426,6 @@ export function buildSeed(today = new Date()) {
       { id: `${school.id}-cb5`, schoolId: school.id, name: 'Compte bancaire CDF', channel: 'banque', currency: 'CDF', status: 'ouverte', openingBalance: 0, openedAt: `${DAYS[0]}T08:00:00` },
       { id: `${school.id}-cb6`, schoolId: school.id, name: 'Mobile Money CDF', channel: 'mobile_money', currency: 'CDF', status: 'ouverte', openingBalance: 0, openedAt: `${DAYS[0]}T08:00:00` },
     )
-    cashMovements.push(
-      { id: `${school.id}-mv-open`, schoolId: school.id, cashboxId: `${school.id}-cb1`, direction: 'entree', amount: 150, label: 'Fonds d’ouverture', source: 'ouverture', date: `${TODAY}T07:15:00`, actor: 'Comptable', status: 'valide' },
-    )
-
     let receipt = 1
     const schoolStudents = students.filter((s) => s.schoolId === school.id)
     for (const s of schoolStudents) {
@@ -457,13 +448,16 @@ export function buildSeed(today = new Date()) {
     }
 
     const cats = [
-      ['Fournitures et matériel didactique', 400],
-      ['Entretien et réparations', 300],
+      ['Fournitures et matériel', 400],
       ['Eau et électricité', 250],
-      ['Transport et missions', 150],
+      ['Entretien et réparations', 300],
+      ['Salaires et primes', 0],
+      ['Transport et déplacements', 150],
       ['Communication', 80],
+      ['Loyer', 0],
+      ['Autre', 0],
     ] as const
-    cats.forEach(([label, budget], i) => expenseCategories.push({ id: `${school.id}-ec${i + 1}`, schoolId: school.id, label, monthlyBudget: budget }))
+    cats.forEach(([label, budget], i) => expenseCategories.push({ id: `${school.id}-ec${i + 1}`, schoolId: school.id, label, monthlyBudgetUsd: budget, monthlyBudgetCdf: 0 }))
     const expenseSamples = [
       ['Achat de craies et marqueurs', 'Papeterie Matonge', 85],
       ['Réparation de la toiture bloc B', 'Ets Kanku Construction', 640],
@@ -581,7 +575,6 @@ export function buildSeed(today = new Date()) {
     sections,
     classes,
     subjects,
-    evaluationTypes,
     staffFunctions,
     staff,
     assignments,
@@ -601,6 +594,7 @@ export function buildSeed(today = new Date()) {
     payments,
     cashboxes,
     cashMovements,
+    cashClosures,
     expenseCategories,
     expenses,
     plans,

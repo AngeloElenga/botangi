@@ -9,6 +9,7 @@ import type {
   StaffMember,
   StaffPresence,
   StaffPresenceStatus,
+  TeacherAssignment,
   StudentAttendance,
   StudentAttendanceStatus,
 } from '@/types/domain'
@@ -79,6 +80,24 @@ interface ApiStaffPresence extends Omit<StaffPresence, 'schoolId' | 'staffId' | 
   method: CheckInMethod
 }
 
+interface ApiStaffMember {
+  id: string
+  establishment_id: string
+  staff_function_id: string
+  function_label: string | null
+  category: string | null
+  matricule: string
+  first_name: string
+  last_name: string
+  gender: 'M' | 'F'
+  phone: string
+  email: string | null
+  status: StaffMember['status']
+  scheduled_start: string
+  scheduled_end: string
+  hired_at: string
+}
+
 interface ApiCourseSession extends Omit<CourseSession, 'schoolId' | 'staffId' | 'classId' | 'subjectId' | 'teacherStatus'> {
   school_id: string
   staff_id: string
@@ -89,6 +108,45 @@ interface ApiCourseSession extends Omit<CourseSession, 'schoolId' | 'staffId' | 
   class_name?: string
   class_full_name?: string
   subject_name?: string
+}
+
+interface ApiTeacherAssignment {
+  id: string
+  school_year_id: string
+  classroom_id: string
+  class_name: string
+  academic_course_id: string
+  course_name: string
+  staff_member_id: string
+  teacher_name: string
+  day_of_week: number
+  start_time: string
+  end_time: string
+  is_active: boolean
+}
+
+export interface TeacherAssignmentRow extends TeacherAssignment {
+  schoolYearId: string
+  className: string
+  courseName: string
+  teacherName: string
+}
+
+function mapApiTeacherAssignment(row: ApiTeacherAssignment): TeacherAssignmentRow {
+  return {
+    id: row.id,
+    schoolYearId: row.school_year_id,
+    classId: row.classroom_id,
+    className: row.class_name,
+    subjectId: row.academic_course_id,
+    courseName: row.course_name,
+    staffId: row.staff_member_id,
+    teacherName: row.teacher_name,
+    dayOfWeek: row.day_of_week,
+    start: row.start_time,
+    end: row.end_time,
+    isActive: row.is_active,
+  }
 }
 
 interface ApiJustification {
@@ -257,7 +315,26 @@ export const attendanceService = {
 
   staff: (schoolId: string) =>
     run(
-      () => apiClient.get<StaffRow[]>(`/schools/${schoolId}/staff`),
+      async () => {
+        const response = await apiClient.get<{ data: ApiStaffMember[] }>(`/v1/establishments/${schoolId}/staff`)
+        return response.data.map((row) => ({
+          id: row.id,
+          schoolId: row.establishment_id,
+          matricule: row.matricule,
+          firstName: row.first_name,
+          lastName: row.last_name,
+          gender: row.gender,
+          functionId: row.staff_function_id,
+          phone: row.phone,
+          email: row.email ?? undefined,
+          status: row.status,
+          scheduledStart: row.scheduled_start,
+          scheduledEnd: row.scheduled_end,
+          hiredAt: row.hired_at,
+          functionLabel: row.function_label ?? '',
+          category: row.category ?? '',
+        }))
+      },
       (): StaffRow[] => {
         const db = demoDb()
         return db.staff
@@ -383,14 +460,76 @@ export const attendanceService = {
       },
     ),
 
-  setSessionStatus: (schoolId: string, sessionId: string, status: CourseSession['teacherStatus'], actor: string) =>
+  setSessionStatus: (schoolId: string, sessionId: string, date: string, status: CourseSession['teacherStatus'], actor: string) =>
     run(
-      () => apiClient.patch<CourseSession>(`/schools/${schoolId}/course-sessions/${sessionId}`, { teacher_status: status }),
+      () => apiClient.patch<void>(`/v1/establishments/${schoolId}/course-sessions/${sessionId}/status`, { date, teacher_status: status }),
       () => {
         const s = demoDb().courseSessions.find((c) => c.id === sessionId && c.schoolId === schoolId)!
         s.teacherStatus = status
         audit('Présence au cours', `${sessionId} → ${status}`, schoolId, actor)
         return s
+      },
+    ),
+
+  teacherAssignments: (schoolId: string) =>
+    run(
+      async () => {
+        const response = await apiClient.get<{ data: ApiTeacherAssignment[] }>(`/v1/establishments/${schoolId}/teacher-assignments`)
+        return response.data.map(mapApiTeacherAssignment)
+      },
+      (): TeacherAssignmentRow[] => demoDb().assignments
+        .filter((assignment) => demoDb().staff.some((staff) => staff.id === assignment.staffId && staff.schoolId === schoolId))
+        .map((assignment, index) => ({
+          ...assignment,
+          schoolYearId: demoDb().classes.find((classroom) => classroom.id === assignment.classId)?.schoolYearId ?? '',
+          className: demoDb().classes.find((classroom) => classroom.id === assignment.classId)?.fullName ?? assignment.classId,
+          courseName: demoDb().subjects.find((course) => course.id === assignment.subjectId)?.name ?? '',
+          teacherName: (() => { const teacher = demoDb().staff.find((staff) => staff.id === assignment.staffId); return teacher ? `${teacher.firstName} ${teacher.lastName}` : '' })(),
+          dayOfWeek: assignment.dayOfWeek ?? (index % 5) + 1,
+          start: assignment.start ?? '08:00',
+          end: assignment.end ?? '08:50',
+          isActive: assignment.isActive ?? true,
+        })),
+    ),
+
+  createTeacherAssignment: (schoolId: string, input: { classId: string; courseId: string; staffId: string; dayOfWeek: number; start: string; end: string }) =>
+    run(
+      async () => {
+        const response = await apiClient.post<{ data: ApiTeacherAssignment }>(`/v1/establishments/${schoolId}/teacher-assignments`, {
+          classroom_id: input.classId,
+          academic_course_id: input.courseId,
+          staff_member_id: input.staffId,
+          day_of_week: input.dayOfWeek,
+          start_time: input.start,
+          end_time: input.end,
+        })
+        return mapApiTeacherAssignment(response.data)
+      },
+      () => {
+        const row: TeacherAssignmentRow = {
+          id: demoId('ta'), staffId: input.staffId, classId: input.classId, subjectId: input.courseId,
+          schoolYearId: demoDb().classes.find((classroom) => classroom.id === input.classId)?.schoolYearId ?? '',
+          className: demoDb().classes.find((classroom) => classroom.id === input.classId)?.fullName ?? input.classId,
+          courseName: demoDb().subjects.find((course) => course.id === input.courseId)?.name ?? '',
+          teacherName: (() => { const teacher = demoDb().staff.find((staff) => staff.id === input.staffId); return teacher ? `${teacher.firstName} ${teacher.lastName}` : '' })(),
+          dayOfWeek: input.dayOfWeek, start: input.start, end: input.end, isActive: true,
+        }
+        demoDb().assignments.push(row)
+        return row
+      },
+    ),
+
+  setTeacherAssignmentActive: (schoolId: string, assignmentId: string, isActive: boolean) =>
+    run(
+      async () => {
+        const response = await apiClient.patch<{ data: ApiTeacherAssignment }>(`/v1/establishments/${schoolId}/teacher-assignments/${assignmentId}`, { is_active: isActive })
+        return mapApiTeacherAssignment(response.data)
+      },
+      () => {
+        const row = demoDb().assignments.find((assignment) => assignment.id === assignmentId)
+        if (!row) throw new Error('Affectation introuvable.')
+        row.isActive = isActive
+        return row as TeacherAssignmentRow
       },
     ),
 

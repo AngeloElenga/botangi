@@ -8,6 +8,7 @@ const nextConfig = {
     '192.168.*.*',
     '10.*.*.*',
     '172.*.*.*',
+    '169.*.*.*',
     // Tunnels Cloudflare : l'adresse change à chaque lancement, on les autorise toutes
     "*.trycloudflare.com",
   ],

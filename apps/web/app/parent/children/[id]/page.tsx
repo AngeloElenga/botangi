@@ -17,6 +17,14 @@ import { useAuth } from '@/lib/auth/auth-context'
 import { formatDate, formatDateTime, formatMoney, formatPercent } from '@/lib/utils/format'
 
 const pct = (v: number | null) => (v === null ? '—' : `${v.toFixed(1)} %`)
+const CURRENCIES = ['USD', 'CDF'] as const
+
+function balanceLabel(amounts: { USD: { due: number; paid: number; balance: number }; CDF: { due: number; paid: number; balance: number } }) {
+  return CURRENCIES
+    .filter((currency) => amounts[currency].due > 0 || amounts[currency].paid > 0)
+    .map((currency) => formatMoney(amounts[currency].balance, currency))
+    .join(' · ') || '—'
+}
 
 export default function ParentChildPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params)
@@ -31,10 +39,10 @@ export default function ParentChildPage({ params }: { params: Promise<{ id: stri
         <>
           <PageHeader title={c.name} description={`${c.className} · ${c.schoolName} (${c.organizationName}) · matricule ${c.matricule}`} />
           <StatGrid>
-            <StatCard label="Présence" value={formatPercent(c.attendanceRate)} tone="success" />
+            <StatCard label="Présence" value={c.attendanceRate === null ? '—' : formatPercent(c.attendanceRate)} tone="success" />
             <StatCard label="Absences" value={c.absences} tone="danger" hint={`${c.lates} retard(s)`} />
-            <StatCard label="Dernière moyenne" value={pct(c.latestAverage)} />
-            <StatCard label="Reste à payer" value={formatMoney(c.balance)} tone={c.balance > 0 ? 'warning' : 'success'} />
+            <StatCard label="Dernière moyenne" value={pct(c.latestAverage)} hint="Affichée après validation des règles de bulletin de l’école." />
+            <StatCard label="Reste à payer" value={balanceLabel(c.amounts)} tone={c.amounts.USD.balance > 0 || c.amounts.CDF.balance > 0 ? 'warning' : 'success'} />
           </StatGrid>
           <Tabs defaultValue="attendance">
             <TabsList className="flex-wrap"><TabsTrigger value="attendance">Présences</TabsTrigger><TabsTrigger value="results">Résultats</TabsTrigger><TabsTrigger value="fees">Frais</TabsTrigger><TabsTrigger value="news">Communiqués</TabsTrigger></TabsList>
@@ -50,25 +58,23 @@ export default function ParentChildPage({ params }: { params: Promise<{ id: stri
               </Section>
             </TabsContent>
             <TabsContent value="results" className="flex flex-col gap-4">
-              {c.reportCards.map((r) => (
-                <Section key={r.periodLabel} title={r.periodLabel} description={r.card?.rank ? `Rang ${r.card.rank} · moyenne ${pct(r.card.overall)}` : undefined}>
-                  {!r.card || r.card.overall === null ? <EmptyState title="Pas encore de résultats validés" /> : (
-                    <ul className="grid gap-2 text-sm sm:grid-cols-2">{r.card.lines.map((l) => <li key={l.subjectId} className="flex justify-between gap-2 rounded-md border px-3 py-2">{l.subjectName}<span className="font-mono">{pct(l.average)}</span></li>)}</ul>
-                  )}
+              {c.evaluations.length === 0 ? <EmptyState title="Aucune note validée" description="Les notes apparaîtront après validation des évaluations par l’établissement." /> : c.evaluations.map((period) => (
+                <Section key={period.periodLabel} title={period.periodLabel}>
+                  <ul className="flex flex-col divide-y text-sm">{period.entries.map((entry, index) => <li key={`${entry.courseName}-${entry.evaluationLabel}-${index}`} className="flex flex-wrap items-center justify-between gap-2 py-2"><div><span className="font-medium">{entry.courseName}</span><span className="text-muted-foreground"> · {entry.evaluationLabel} ({entry.typeLabel})</span></div><span className="font-mono">{entry.score} / {entry.maxScore} · {formatDate(entry.assessmentDate)}</span></li>)}</ul>
                 </Section>
               ))}
             </TabsContent>
             <TabsContent value="fees" className="flex flex-col gap-4">
               <Section title="Frais de l'année">
                 <Table>
-                  <TableHeader><TableRow><TableHead>Frais</TableHead><TableHead className="text-right">Dû</TableHead><TableHead className="text-right">Payé</TableHead></TableRow></TableHeader>
-                  <TableBody>{c.charges.map((ch) => <TableRow key={ch.label}><TableCell>{ch.label}</TableCell><TableCell className="text-right font-mono">{formatMoney(ch.due)}</TableCell><TableCell className="text-right font-mono">{formatMoney(ch.paid)}</TableCell></TableRow>)}</TableBody>
+                  <TableHeader><TableRow><TableHead>Frais</TableHead><TableHead className="text-right">Dû</TableHead><TableHead className="text-right">Réduction</TableHead><TableHead className="text-right">Payé</TableHead><TableHead className="text-right">Reste</TableHead></TableRow></TableHeader>
+                  <TableBody>{c.charges.map((charge) => <TableRow key={charge.id}><TableCell>{charge.label}{charge.installmentLabel && <span className="block text-xs text-muted-foreground">{charge.installmentLabel}</span>}</TableCell><TableCell className="text-right font-mono">{formatMoney(charge.due, charge.currency)}</TableCell><TableCell className="text-right font-mono">{formatMoney(charge.discount, charge.currency)}</TableCell><TableCell className="text-right font-mono">{formatMoney(charge.paid, charge.currency)}</TableCell><TableCell className={`text-right font-mono ${charge.balance > 0 ? 'text-destructive' : 'text-success'}`}>{formatMoney(charge.balance, charge.currency)}</TableCell></TableRow>)}</TableBody>
                 </Table>
               </Section>
               <Section title="Reçus">
                 {c.payments.length === 0 ? <EmptyState title="Aucun paiement" /> : (
                   <ul className="flex flex-col divide-y text-sm">
-                    {c.payments.map((p) => <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-2"><span><span className="font-mono text-xs">{p.receiptNo}</span> · {p.feeLabel} · {formatDateTime(p.date)}</span><span className="flex items-center gap-2 font-mono">{formatMoney(p.amount)}<Status value={p.status} /></span></li>)}
+                    {c.payments.map((p) => <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-2"><span><span className="font-mono text-xs">{p.receiptNo}</span> · {p.feeLabel} · {formatDateTime(p.date)}</span><span className="flex items-center gap-2 font-mono">{formatMoney(p.amount, p.currency)}<Status value={p.status} /></span></li>)}
                   </ul>
                 )}
               </Section>

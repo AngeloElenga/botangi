@@ -46,9 +46,6 @@ export function AcademicSetupDialog({
   const nodes = structure.data ?? []
   const selectedYear = years.find((year) => year.id === schoolYearId) ?? null
   const activeNodes = nodes.filter((node) => node.isActive)
-  const schoolType = establishment.profile?.schoolType ?? ''
-  const isItmProfile = isInstitutTechniqueMedical(schoolType)
-  const isCombinedTechnicalProfile = isCombinedTechnicalSchoolType(schoolType)
 
   useEffect(() => {
     if (years.some((year) => year.id === schoolYearId)) return
@@ -215,24 +212,13 @@ export function AcademicSetupDialog({
                 <h3 className="font-medium">Structure pédagogique</h3>
                 <p className="text-xs text-muted-foreground">Chaque élément peut être placé sous un parent de la même année.</p>
               </div>
-              {!IS_DEMO && !isCombinedTechnicalProfile && (
+              {!IS_DEMO && (
                 <Button type="button" variant="outline" size="sm" disabled={pending || !establishment.profile} onClick={() => void completeStarterTemplate()}>
                   {pending ? 'Traitement…' : 'Compléter le modèle Botangi'}
                 </Button>
               )}
             </div>
             {!IS_DEMO && <p className="text-xs text-muted-foreground">Cette action ajoute les éléments manquants du profil choisi sans supprimer les éléments déjà configurés.</p>}
-            {isItmProfile && (
-              <p className="rounded-md bg-muted p-3 text-sm text-muted-foreground">
-                Socle ITM proposé (A2) : <span className="font-medium text-foreground">Humanités techniques (ITM) &gt; Sciences de santé</span>.
-                Ajoutez sous cette section les filières autorisées par l’établissement, puis leurs niveaux de 1re à 4e année A2. Botangi ne choisit pas les filières à votre place, car elles varient d’une école à l’autre.
-              </p>
-            )}
-            {isCombinedTechnicalProfile && (
-              <p className="rounded-md bg-muted p-3 text-sm text-muted-foreground">
-                Le profil actuel regroupe les ITM, ITI et ITP. Pour obtenir le socle A2 d’un ITM, fermez cette fenêtre, choisissez « Institut technique médical (ITM) » dans « Modifier le profil », puis revenez ici. Le profil général reste adapté aux autres établissements techniques.
-              </p>
-            )}
             <form onSubmit={submitNode} className="grid gap-3 sm:grid-cols-2">
               <div className="flex flex-col gap-2">
                 <Label>Type d’élément</Label>
@@ -270,8 +256,7 @@ export function AcademicSetupDialog({
               </div>
             </form>
             {structure.isLoading && <p className="text-sm text-muted-foreground">Chargement de la structure…</p>}
-            {!structure.isLoading && nodes.length === 0 && isItmProfile && <p className="text-sm text-muted-foreground">Aucun élément n’est encore enregistré. Cliquez sur « Compléter le modèle Botangi » pour créer le cycle et la section ITM, puis ajoutez les filières et niveaux propres à cet établissement.</p>}
-            {!structure.isLoading && nodes.length === 0 && !isItmProfile && !isCombinedTechnicalProfile && <p className="text-sm text-muted-foreground">Aucun modèle de départ n’est défini pour ce profil. Ajoutez les cycles, niveaux, sections, options ou filières de l’établissement.</p>}
+            {!structure.isLoading && nodes.length === 0 && <p className="text-sm text-muted-foreground">Aucune structure n’est encore enregistrée pour cette année. Choisissez les modules et options dans « Profil scolaire », puis cliquez sur « Compléter le modèle Botangi ».</p>}
             <div className="flex flex-col gap-2">{renderNodes(null)}</div>
           </section>
         )}
@@ -282,23 +267,6 @@ export function AcademicSetupDialog({
       </DialogContent>
     </Dialog>
   )
-}
-
-function normalizeSchoolType(value: string): string {
-  return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
-}
-
-function isInstitutTechniqueMedical(value: string): boolean {
-  return ['itm', 'institut technique medical', 'institut technique medical a2', 'institut technique medical itm', 'institut technique medical itm a2']
-    .includes(normalizeSchoolType(value))
-}
-
-function isCombinedTechnicalSchoolType(value: string): boolean {
-  const normalized = normalizeSchoolType(value)
-  return normalized.includes('secondaire technique et professionnel')
-    && normalized.includes('itm')
-    && normalized.includes('iti')
-    && normalized.includes('itp')
 }
 
 function AcademicStructureRow({ node, establishmentId, depth }: { node: AcademicStructureNode; establishmentId: string; depth: number }) {

@@ -9,6 +9,8 @@ use Illuminate\Support\Str;
 
 class AcademicStructureTemplateGenerator
 {
+    public function __construct(private AcademicModuleCatalog $moduleCatalog) {}
+
     /**
      * @var array<string, list<array{label: string, levels?: list<string>, branches?: list<array<string, mixed>>}>>
      */
@@ -82,6 +84,10 @@ class AcademicStructureTemplateGenerator
             return 0;
         }
 
+        if ($profile->academic_modules !== null) {
+            return $this->generateTemplate($schoolYear, $profile);
+        }
+
         if ($schoolYear->structureNodes()->exists() && count($this->templateKeysFor($profile->school_type)) < 2) {
             return 0;
         }
@@ -103,48 +109,70 @@ class AcademicStructureTemplateGenerator
 
     public function hasTemplateFor(?EstablishmentProfile $profile): bool
     {
-        return $profile !== null && $this->templateKeysFor($profile->school_type) !== [];
+        return $profile !== null && (
+            ($profile->academic_modules !== null && $profile->academic_modules !== [])
+            || $this->templateKeysFor($profile->school_type) !== []
+        );
     }
 
     private function generateTemplate(SchoolYear $schoolYear, EstablishmentProfile $profile): int
     {
-        $templateKeys = $this->templateKeysFor($profile->school_type);
+        $templates = $profile->academic_modules !== null
+            ? $this->moduleCatalog->templates(
+                $profile->academic_modules,
+                $profile->academic_options ?? [],
+                $profile->custom_academic_options ?? [],
+            )
+            : $this->legacyTemplatesFor($profile->school_type);
         $createdCount = 0;
         $cyclePosition = 0;
 
-        foreach ($templateKeys as $templateKey) {
-            foreach (self::TEMPLATES[$templateKey] as $cycleTemplate) {
-                [$cycle, $wasCreated] = $this->ensureNode(
+        foreach ($templates as $cycleTemplate) {
+            [$cycle, $wasCreated] = $this->ensureNode(
+                $schoolYear,
+                null,
+                'cycle',
+                $cycleTemplate['label'],
+                $cyclePosition,
+            );
+            $createdCount += (int) $wasCreated;
+            if (! $wasCreated && $cycle->position !== $cyclePosition) {
+                $cycle->update(['position' => $cyclePosition]);
+            }
+            $cyclePosition++;
+
+            foreach ($cycleTemplate['levels'] ?? [] as $levelPosition => $levelLabel) {
+                [, $wasCreated] = $this->ensureNode(
                     $schoolYear,
-                    null,
-                    'cycle',
-                    $cycleTemplate['label'],
-                    $cyclePosition,
+                    $cycle->id,
+                    'niveau',
+                    $levelLabel,
+                    $levelPosition,
                 );
                 $createdCount += (int) $wasCreated;
-                if (! $wasCreated && $cycle->position !== $cyclePosition) {
-                    $cycle->update(['position' => $cyclePosition]);
-                }
-                $cyclePosition++;
+            }
 
-                foreach ($cycleTemplate['levels'] ?? [] as $levelPosition => $levelLabel) {
-                    [, $wasCreated] = $this->ensureNode(
-                        $schoolYear,
-                        $cycle->id,
-                        'niveau',
-                        $levelLabel,
-                        $levelPosition,
-                    );
-                    $createdCount += (int) $wasCreated;
-                }
-
-                foreach ($cycleTemplate['branches'] ?? [] as $branch) {
-                    $createdCount += $this->createBranch($schoolYear, $cycle->id, $branch);
-                }
+            foreach ($cycleTemplate['branches'] ?? [] as $branch) {
+                $createdCount += $this->createBranch($schoolYear, $cycle->id, $branch);
             }
         }
 
         return $createdCount;
+    }
+
+    /**
+     * @return list<array{label: string, levels?: list<string>, branches?: list<array<string, mixed>>}>
+     */
+    private function legacyTemplatesFor(string $schoolType): array
+    {
+        $templates = [];
+        foreach ($this->templateKeysFor($schoolType) as $templateKey) {
+            foreach (self::TEMPLATES[$templateKey] as $cycleTemplate) {
+                $templates[] = $cycleTemplate;
+            }
+        }
+
+        return $templates;
     }
 
     /**

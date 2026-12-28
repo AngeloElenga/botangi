@@ -3,23 +3,46 @@ import { run } from '@/lib/api/run'
 import { demoDb, demoId, nowIso } from '@/lib/demo/db'
 import type { Announcement, AppNotification } from '@/types/domain'
 
-/**
- * Endpoint hypotheses:
- *  GET/POST /schools/{id}/announcements
- *  GET /notifications  POST /notifications/read-all
- * SMS / e-mail / WhatsApp channels are prepared in the UI but sending is
- * delegated to the backend (not active in demo).
- */
+interface ApiAnnouncement {
+  id: string
+  school_id: string
+  school_name?: string
+  title: string
+  body: string
+  audience: Announcement['audience']
+  channels: Announcement['channels']
+  published_at: string
+  author: string
+}
+
+const mapAnnouncement = (announcement: ApiAnnouncement): Announcement => ({
+  id: announcement.id,
+  schoolId: announcement.school_id,
+  schoolName: announcement.school_name,
+  title: announcement.title,
+  body: announcement.body,
+  audience: announcement.audience,
+  channels: announcement.channels,
+  publishedAt: announcement.published_at,
+  author: announcement.author,
+})
+
 export const communicationService = {
   announcements: (schoolId: string) =>
     run(
-      () => apiClient.get<Announcement[]>(`/schools/${schoolId}/announcements`),
+      async () => {
+        const response = await apiClient.get<{ data: ApiAnnouncement[] }>(`/v1/establishments/${encodeURIComponent(schoolId)}/announcements`)
+        return response.data.map(mapAnnouncement)
+      },
       () => demoDb().announcements.filter((a) => a.schoolId === schoolId).sort((a, b) => b.publishedAt.localeCompare(a.publishedAt)),
     ),
 
   publish: (schoolId: string, input: Pick<Announcement, 'title' | 'body' | 'audience' | 'channels'>, author: string) =>
     run(
-      () => apiClient.post<Announcement>(`/schools/${schoolId}/announcements`, input),
+      async () => {
+        const response = await apiClient.post<{ data: ApiAnnouncement }>(`/v1/establishments/${encodeURIComponent(schoolId)}/announcements`, input)
+        return mapAnnouncement(response.data)
+      },
       () => {
         const a: Announcement = { ...input, id: demoId('an'), schoolId, author, publishedAt: nowIso() }
         demoDb().announcements.push(a)

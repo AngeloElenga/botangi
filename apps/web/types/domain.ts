@@ -65,7 +65,14 @@ export interface School {
   phone: string
   directorName: string
   status: 'active' | 'suspendue'
-  profile?: { schoolType: string; administrativeStatus: string | null; managementNetwork: EstablishmentManagementNetwork | null }
+  profile?: {
+    schoolType: string
+    administrativeStatus: string | null
+    managementNetwork: EstablishmentManagementNetwork | null
+    academicModules?: string[]
+    academicOptions?: Record<string, string[]>
+    customAcademicOptions?: Record<string, string[]>
+  }
   createdAt: string
 }
 
@@ -265,6 +272,10 @@ export interface TeacherAssignment {
   staffId: ID
   classId: ID
   subjectId: ID
+  dayOfWeek?: number
+  start?: string
+  end?: string
+  isActive?: boolean
 }
 
 /* ---------- Attendance ---------- */
@@ -327,19 +338,13 @@ export interface AttendanceAuditEntry {
 }
 
 /* ---------- Pedagogy ---------- */
-export interface EvaluationType {
-  id: ID
-  schoolId: ID
-  label: string
-}
-
 export interface Evaluation {
   id: ID
   schoolId: ID
   classId: ID
   subjectId: ID
   periodId: ID
-  typeId: ID
+  typeLabel: string
   label: string
   maxScore: number
   date: string
@@ -399,7 +404,7 @@ export interface StudentCharge {
 export interface StudentFeeDiscount {
   id: ID
   chargeId: ID
-  kind: 'remise' | 'annulation'
+  kind: 'remise' | 'annulation' | 'exoneration'
   amount: number
   reason: string
   recordedAt: string
@@ -453,7 +458,9 @@ export interface ExpenseCategory {
   id: ID
   schoolId: ID
   label: string
-  monthlyBudget: number
+  monthlyBudgetUsd: number
+  monthlyBudgetCdf: number
+  isActive?: boolean
 }
 
 export interface ExpenseEvent {
@@ -476,6 +483,7 @@ export interface Expense {
   status: ExpenseStatus
   paidAmount: number
   attachmentName?: string
+  attachmentUrl?: string | null
   history: ExpenseEvent[]
 }
 
@@ -506,6 +514,24 @@ export interface CashMovement {
   date: string
   actor: string
   status: 'valide' | 'annule'
+}
+
+export interface CashClosure {
+  id: ID
+  schoolId: ID
+  cashboxId: ID
+  cashboxName: string
+  currency: Currency
+  closureDate: string
+  openingBalance: number
+  totalIn: number
+  totalOut: number
+  theoreticalBalance: number
+  countedBalance: number
+  difference: number
+  note?: string
+  closedBy: string
+  closedAt: string
 }
 
 /* ---------- BOTANGI subscriptions (platform revenue) ---------- */
@@ -556,6 +582,7 @@ export interface PlatformPayment {
 export interface Announcement {
   id: ID
   schoolId: ID
+  schoolName?: string
   title: string
   body: string
   audience: 'tous' | 'parents' | 'enseignants' | 'personnel'

@@ -2,11 +2,11 @@
 
 import { useEffect, useState } from 'react'
 import useSWR from 'swr'
-import { Plus, Printer } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { PageHeader, Section } from '@/components/layout/page-header'
 import { RequirePermission } from '@/components/layout/app-shell'
 import { Status } from '@/components/common/status-badge'
-import { EmptyState, ErrorState, LoadingBlock } from '@/components/common/states'
+import { ErrorState, LoadingBlock } from '@/components/common/states'
 import { DataTable, type Column } from '@/components/tables/data-table'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -14,13 +14,10 @@ import { Label } from '@/components/ui/label'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { pedagogyService, type EvaluationRow } from '@/features/pedagogy/service'
-import { studentsService } from '@/features/students/service'
+import { getClassFullName, studentsService } from '@/features/students/service'
 import { useAction, useSchool } from '@/lib/hooks/use-school'
 import { formatDate } from '@/lib/utils/format'
-
-const pct = (v: number | null) => (v === null ? '—' : `${v.toFixed(1)} %`)
 
 export default function PedagogyPage() {
   const { schoolId, can } = useSchool()
@@ -34,13 +31,13 @@ export default function PedagogyPage() {
     { id: 'class', header: 'Classe', value: (r) => r.className, sortable: true, cell: (r) => r.className },
     { id: 'subject', header: 'Cours', value: (r) => r.subjectName, sortable: true, cell: (r) => r.subjectName },
     { id: 'graded', header: 'Notés', value: (r) => r.gradedCount, hideOnMobile: true, cell: (r) => <span className="font-mono text-xs">{r.gradedCount}/{r.studentCount}</span> },
-    { id: 'avg', header: 'Moyenne', align: 'right', value: (r) => r.average ?? -1, sortable: true, cell: (r) => <span className="font-mono">{pct(r.average)}</span> },
+    { id: 'avg', header: 'Moyenne saisie', align: 'right', value: (r) => r.averageScore ?? -1, sortable: true, cell: (r) => <span className="font-mono">{r.averageScore === null ? '—' : `${r.averageScore.toFixed(2)} / ${r.maxScore.toFixed(2)}`}</span> },
     { id: 'status', header: 'Statut', value: (r) => r.status, cell: (r) => <Status value={r.status} /> },
   ]
 
   return (
     <RequirePermission permission="pedagogy.view">
-      <PageHeader title="Pédagogie" description="Évaluations, saisie des notes et bulletins par période. Une évaluation validée n'est plus modifiable."
+      <PageHeader title="Pédagogie" description="Créez les évaluations et saisissez les notes par classe et période. Une évaluation validée n’est plus modifiable."
         actions={can('pedagogy.grade') && <Button onClick={() => setCreating(true)}><Plus />Nouvelle évaluation</Button>} />
       <Tabs defaultValue="evaluations">
         <TabsList><TabsTrigger value="evaluations">Évaluations</TabsTrigger><TabsTrigger value="reports">Bulletins</TabsTrigger></TabsList>
@@ -109,12 +106,11 @@ function GradeSheet({ evaluationId, onClose }: { evaluationId: string; onClose: 
 function CreateEvaluation({ onClose }: { onClose: () => void }) {
   const { schoolId } = useSchool()
   const classes = useSWR(['classes', schoolId], () => studentsService.classes(schoolId))
-  const subjects = useSWR(['subjects', schoolId], () => pedagogyService.subjects(schoolId))
+  const subjects = useSWR(['academic-courses', schoolId], () => pedagogyService.teachingAcademicCourses(schoolId))
   const periods = useSWR(['periods', schoolId], () => pedagogyService.periods(schoolId))
-  const types = useSWR(['evaluation-types', schoolId], () => pedagogyService.evaluationTypes(schoolId))
   const { exec, pending } = useAction()
-  const [f, setF] = useState({ classId: '', subjectId: '', periodId: '', typeId: '', label: '', maxScore: '20', date: new Date().toISOString().slice(0, 10) })
-  const valid = f.classId && f.subjectId && f.periodId && f.typeId && f.label.trim() && Number(f.maxScore) > 0
+  const [f, setF] = useState({ classId: '', subjectId: '', periodId: '', typeLabel: '', label: '', maxScore: '', date: new Date().toISOString().slice(0, 10) })
+  const valid = f.classId && f.subjectId && f.periodId && f.typeLabel.trim() && f.label.trim() && Number(f.maxScore) > 0
   const submit = async () => {
     const ok = await exec(() => pedagogyService.createEvaluation(schoolId, { ...f, maxScore: Number(f.maxScore) }), { success: 'Évaluation créée.', revalidate: ['evaluations'] })
     if (ok) onClose()
@@ -131,12 +127,12 @@ function CreateEvaluation({ onClose }: { onClose: () => void }) {
       <DialogContent>
         <DialogHeader><DialogTitle>Nouvelle évaluation</DialogTitle><DialogDescription>Interrogation, devoir ou examen pour une classe et un cours.</DialogDescription></DialogHeader>
         <div className="grid gap-4 sm:grid-cols-2">
-          {pick('classId', 'Classe', classes.data)}
+          {pick('classId', 'Classe', classes.data?.map((classroom) => ({ id: classroom.id, name: getClassFullName(classroom) })))}
           {pick('subjectId', 'Cours', subjects.data)}
           {pick('periodId', 'Période', periods.data)}
-          {pick('typeId', 'Type', types.data)}
+          <div className="flex flex-col gap-2"><Label htmlFor="ev-type">Type d’évaluation</Label><Input id="ev-type" required maxLength={120} value={f.typeLabel} onChange={(event) => setF({ ...f, typeLabel: event.target.value })} placeholder="Ex. interrogation, pratique, examen…" /></div>
           <div className="flex flex-col gap-2 sm:col-span-2"><Label htmlFor="ev-label">Intitulé</Label><Input id="ev-label" value={f.label} onChange={(e) => setF({ ...f, label: e.target.value })} /></div>
-          <div className="flex flex-col gap-2"><Label htmlFor="ev-max">Noté sur</Label><Input id="ev-max" type="number" min={1} value={f.maxScore} onChange={(e) => setF({ ...f, maxScore: e.target.value })} /></div>
+          <div className="flex flex-col gap-2"><Label htmlFor="ev-max">Maximum de points</Label><Input id="ev-max" type="number" min={0.01} step="0.01" required value={f.maxScore} onChange={(e) => setF({ ...f, maxScore: e.target.value })} placeholder="Saisir le maximum de cette évaluation" /></div>
           <div className="flex flex-col gap-2"><Label htmlFor="ev-date">Date</Label><Input id="ev-date" type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></div>
         </div>
         <DialogFooter><Button variant="outline" disabled={pending} onClick={onClose}>Annuler</Button><Button disabled={!valid || pending} onClick={submit}>Créer</Button></DialogFooter>
@@ -146,40 +142,7 @@ function CreateEvaluation({ onClose }: { onClose: () => void }) {
 }
 
 function ReportCards() {
-  const { schoolId } = useSchool()
-  const classes = useSWR(['classes', schoolId], () => studentsService.classes(schoolId))
-  const periods = useSWR(['periods', schoolId], () => pedagogyService.periods(schoolId))
-  const [classId, setClassId] = useState('')
-  const [periodId, setPeriodId] = useState('')
-  const cards = useSWR(classId && periodId ? ['report-cards', schoolId, classId, periodId] : null, () => pedagogyService.reportCards(schoolId, classId, periodId))
-  const subjects = cards.data?.[0]?.lines ?? []
-
-  return (
-    <Section title="Bulletins de la période" description="Moyennes calculées à partir des évaluations validées uniquement."
-      actions={
-        <div className="flex flex-wrap gap-2">
-          <Select value={classId} onValueChange={(v) => setClassId(v ?? "")}><SelectTrigger size="sm" className="w-40" aria-label="Classe"><SelectValue placeholder="Classe" /></SelectTrigger><SelectContent>{classes.data?.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}</SelectContent></Select>
-          <Select value={periodId} onValueChange={(v) => setPeriodId(v ?? "")}><SelectTrigger size="sm" className="w-40" aria-label="Période"><SelectValue placeholder="Période" /></SelectTrigger><SelectContent>{periods.data?.map((p) => <SelectItem key={p.id} value={p.id}>{p.label}</SelectItem>)}</SelectContent></Select>
-          {cards.data && cards.data.length > 0 && <Button size="sm" variant="outline" onClick={() => window.print()}><Printer />Imprimer</Button>}
-        </div>
-      }>
-      {!classId || !periodId ? <EmptyState title="Choisissez une classe et une période" /> : cards.error ? <ErrorState error={cards.error} /> : !cards.data ? <LoadingBlock /> : cards.data.length === 0 ? <EmptyState title="Aucun élève" /> : (
-        <div className="overflow-x-auto">
-          <Table>
-            <TableHeader><TableRow><TableHead>Rang</TableHead><TableHead>Élève</TableHead>{subjects.map((s) => <TableHead key={s.subjectId} className="text-right">{s.subjectName}</TableHead>)}<TableHead className="text-right">Moyenne</TableHead></TableRow></TableHeader>
-            <TableBody>
-              {cards.data.map((c) => (
-                <TableRow key={c.studentId}>
-                  <TableCell className="font-mono">{c.rank ?? '—'}</TableCell>
-                  <TableCell className="whitespace-nowrap font-medium">{c.name}</TableCell>
-                  {c.lines.map((l) => <TableCell key={l.subjectId} className="text-right font-mono text-sm">{pct(l.average)}</TableCell>)}
-                  <TableCell className={`text-right font-mono font-semibold ${c.overall !== null && c.overall < 50 ? 'text-destructive' : ''}`}>{pct(c.overall)}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
-      )}
-    </Section>
-  )
+  return <Section title="Bulletins" description="Les bulletins et moyennes officielles seront activés après configuration du barème propre à cet établissement.">
+    <p className="max-w-3xl text-sm text-muted-foreground">Les évaluations et notes peuvent maintenant être enregistrées. Les maxima, coefficients et règles de calcul doivent être définis par l’établissement avant de produire des moyennes ou des décisions de passage. Botangi ne les déduit pas automatiquement.</p>
+  </Section>
 }

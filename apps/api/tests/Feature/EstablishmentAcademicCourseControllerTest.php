@@ -53,6 +53,20 @@ class EstablishmentAcademicCourseControllerTest extends PlatformApiTestCase
             ->assertJsonPath('data.0.id', (string) $firstCourse->id);
     }
 
+    public function test_un_enseignant_peut_charger_les_cours_pour_creer_une_evaluation(): void
+    {
+        $establishment = Establishment::factory()->create();
+        $schoolYear = SchoolYear::factory()->for($establishment)->create(['is_current' => true]);
+        $level = $this->creerNiveau($schoolYear);
+        $course = $level->academicCourses()->create(['code' => 'FRA-001', 'label' => 'Français']);
+        $this->connecterGestionnaireEtablissementAvec('pedagogy.view', $establishment);
+
+        $this->getJson("/api/v1/establishments/{$establishment->id}/academic-courses/for-teaching")
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', (string) $course->id);
+    }
+
     public function test_refuse_un_cours_rattache_a_un_niveau_d_une_autre_annee(): void
     {
         $establishment = Establishment::factory()->create();
@@ -103,7 +117,7 @@ class EstablishmentAcademicCourseControllerTest extends PlatformApiTestCase
         $otherYear = SchoolYear::factory()->for($otherEstablishment)->create();
         $otherLevel = $this->creerNiveau($otherYear);
         $otherCourse = $otherLevel->academicCourses()->create(['code' => 'FR01', 'label' => 'Français']);
-        $this->connecterGestionnaireEtablissementAvec('settings.manage', $establishment);
+        $this->connecterGestionnaireEtablissementAvecPermissions(['settings.manage', 'pedagogy.view'], $establishment);
 
         $this->getJson("/api/v1/establishments/{$establishment->id}/academic-courses?school_year_id={$otherYear->id}")
             ->assertNotFound();

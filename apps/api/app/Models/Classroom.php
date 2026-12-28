@@ -43,6 +43,11 @@ class Classroom extends Model
         return $this->hasMany(StudentEnrollment::class);
     }
 
+    public function academicEvaluations(): HasMany
+    {
+        return $this->hasMany(AcademicEvaluation::class);
+    }
+
     public function getFullNameAttribute(): string
     {
         $path = $this->academicStructurePath();
@@ -57,7 +62,7 @@ class Classroom extends Model
         $ordinal = $this->normalizedOrdinal($level->label);
         $option = collect($path)->reverse()->first(fn (AcademicStructureNode $node): bool => in_array($node->kind, ['option', 'filiere'], true));
         $section = collect($path)->reverse()->first(fn (AcademicStructureNode $node): bool => $node->kind === 'section');
-        $specialization = $option?->label ?? $section?->label;
+        $specialization = $this->displaySpecializationLabel($option?->label ?? $section?->label);
 
         if (str_contains($normalized, 'maternell')) {
             $fullName = $ordinal.' Maternelle';
@@ -150,6 +155,30 @@ class Classroom extends Model
         ];
 
         return $ordinals[$normalized] ?? $clean;
+    }
+
+    private function displaySpecializationLabel(?string $label): ?string
+    {
+        if ($label === null) {
+            return null;
+        }
+
+        $normalized = Str::of($label)
+            ->ascii()
+            ->lower()
+            ->replaceMatches('/[^a-z0-9]+/', ' ')
+            ->squish()
+            ->toString();
+
+        return match ($normalized) {
+            'commerciale et gestion' => 'Commerciale',
+            'sciences infirmieres' => 'Infirmière',
+            'accoucheuse sage femme' => 'Sage-femme',
+            'technique de laboratoire' => 'Laboratoire',
+            'assistant en pharmacie' => 'Pharmacie',
+            'assainissement hygiene' => 'Hygiène',
+            default => $label,
+        };
     }
 
     private function effectiveDivision(): ?string

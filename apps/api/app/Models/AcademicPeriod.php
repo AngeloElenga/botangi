@@ -27,6 +27,11 @@ class AcademicPeriod extends Model
         return $this->hasMany(self::class, 'parent_id')->orderBy('position')->orderBy('id');
     }
 
+    public function academicEvaluations(): HasMany
+    {
+        return $this->hasMany(AcademicEvaluation::class);
+    }
+
     protected function casts(): array
     {
         return [

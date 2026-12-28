@@ -8,6 +8,7 @@ use App\Models\AcademicPeriod;
 use App\Models\AcademicStructureNode;
 use App\Models\Classroom;
 use App\Models\Establishment;
+use App\Services\EstablishmentCodeGenerator;
 use App\Models\FeeCategory;
 use App\Models\FeeInstallment;
 use App\Models\SchoolFee;
@@ -241,6 +242,22 @@ class EstablishmentSchoolFeeController extends Controller
                 ]);
             }
 
+            foreach ($dueDates as $dueDate) {
+                if ($dueDate === null || $dueDate === '') {
+                    continue;
+                }
+
+                $date = \Illuminate\Support\Carbon::parse((string) $dueDate)->toDateString();
+                $startsBeforeYear = $schoolYear->start_date !== null && $date < $schoolYear->start_date->toDateString();
+                $endsAfterYear = $schoolYear->end_date !== null && $date > $schoolYear->end_date->toDateString();
+
+                if ($startsBeforeYear || $endsAfterYear) {
+                    throw ValidationException::withMessages([
+                        'due_dates' => ['Chaque date d’échéance doit être comprise dans les dates de l’année scolaire active ('.$schoolYear->label.').'],
+                    ]);
+                }
+            }
+
             if ($installmentPeriods !== [] && count($installmentPeriods) !== $installmentCount) {
                 throw ValidationException::withMessages([
                     'academic_period_ids' => ['Le nombre de périodes scolaires ne correspond pas au nombre de tranches.'],
@@ -268,12 +285,25 @@ class EstablishmentSchoolFeeController extends Controller
 
             foreach ($installmentLabels as $index => $installmentLabel) {
                 $period = $installmentPeriods[$index] ?? null;
+                $dueDate = $dueDates[$index] ?? $period?->end_date?->toDateString();
+                if ($dueDate !== null && $dueDate !== '') {
+                    $normalizedDueDate = \Illuminate\Support\Carbon::parse((string) $dueDate)->toDateString();
+                    $startsBeforeYear = $schoolYear->start_date !== null && $normalizedDueDate < $schoolYear->start_date->toDateString();
+                    $endsAfterYear = $schoolYear->end_date !== null && $normalizedDueDate > $schoolYear->end_date->toDateString();
+
+                    if ($startsBeforeYear || $endsAfterYear) {
+                        throw ValidationException::withMessages([
+                            'due_dates' => ['Chaque date d’échéance doit être comprise dans les dates de l’année scolaire active ('.$schoolYear->label.').'],
+                        ]);
+                    }
+                }
+
                 $fee->installments()->create([
                     'academic_period_id' => $period?->getKey(),
                     'label' => $installmentLabel,
                     'position' => $index + 1,
                     'amount' => $installmentAmounts[$index],
-                    'due_date' => $dueDates[$index] ?? $period?->end_date?->toDateString(),
+                    'due_date' => $dueDate,
                 ]);
             }
 
@@ -324,32 +354,51 @@ class EstablishmentSchoolFeeController extends Controller
             ->orderBy('student_id')
             ->get();
 
-        $rows = $charges->groupBy(fn (StudentFeeCharge $charge): string => $charge->student_id.'-'.$charge->currency)
-            ->map(function (Collection $studentCharges): array {
-                /** @var StudentFeeCharge $first */
-                $first = $studentCharges->first();
-                /** @var Student $student */
-                $student = $first->student;
-                $enrollment = $student->enrollments->first();
-                $due = $studentCharges->sum(fn (StudentFeeCharge $charge): float => max(0, (float) $charge->amount - (float) $charge->discount - (float) ($charge->adjustment_amount ?? 0)));
-                $discount = $studentCharges->sum(fn (StudentFeeCharge $charge): float => (float) $charge->discount + (float) ($charge->adjustment_amount ?? 0));
-                $paid = $studentCharges->sum(fn (StudentFeeCharge $charge): float => (float) ($charge->paid_amount ?? 0));
-                $balance = max(0, round($due - $paid, 2));
+        $chargesByStudent = $charges->groupBy('student_id');
+        $enrollments = $schoolYear->studentEnrollments()
+            ->where('is_current', true)
+            ->whereHas('student', fn (Builder $query): Builder => $query->where('status', 'actif'))
+            ->with(['student', 'classroom.academicStructureNode.parent.parent.parent.parent.parent'])
+            ->orderBy('student_id')
+            ->get()
+            ->unique('student_id');
 
-                return [
-                    'student_id' => (string) $student->getKey(),
-                    'name' => trim($student->last_name.' '.($student->post_name ?? '').' '.$student->first_name),
-                    'matricule' => $student->matricule,
-                    'class_name' => $enrollment?->classroom?->full_name ?? '',
-                    'currency' => $first->currency,
+        $rows = $enrollments->map(function ($enrollment) use ($chargesByStudent): array {
+            /** @var Student $student */
+            $student = $enrollment->student;
+            $studentCharges = $chargesByStudent->get((string) $student->getKey(), collect());
+            $amounts = [];
+
+            foreach (['USD', 'CDF'] as $currency) {
+                $currencyCharges = $studentCharges->where('currency', $currency);
+                if ($currencyCharges->isEmpty()) {
+                    continue;
+                }
+
+                $due = $currencyCharges->sum(fn (StudentFeeCharge $charge): float => max(0, (float) $charge->amount - (float) $charge->discount - (float) ($charge->adjustment_amount ?? 0)));
+                $discount = $currencyCharges->sum(fn (StudentFeeCharge $charge): float => (float) $charge->discount + (float) ($charge->adjustment_amount ?? 0));
+                $paid = $currencyCharges->sum(fn (StudentFeeCharge $charge): float => (float) ($charge->paid_amount ?? 0));
+                $balance = max(0, round($due - $paid, 2));
+                $amounts[$currency] = [
                     'due' => number_format($due, 2, '.', ''),
-                    'discount_amount' => number_format($discount, 2, '.', ''),
+                    'discount' => number_format($discount, 2, '.', ''),
                     'paid' => number_format($paid, 2, '.', ''),
                     'balance' => number_format($balance, 2, '.', ''),
-                    'state' => $balance <= 0 ? 'solde' : ($paid > 0 ? 'partiel' : 'impaye'),
                 ];
-            })
-            ->values();
+            }
+
+            $hasBalance = collect($amounts)->contains(fn (array $item): bool => (float) $item['balance'] > 0);
+            $hasPaid = collect($amounts)->contains(fn (array $item): bool => (float) $item['paid'] > 0);
+
+            return [
+                'student_id' => (string) $student->getKey(),
+                'name' => trim($student->last_name.' '.($student->post_name ?? '').' '.$student->first_name),
+                'matricule' => $student->matricule,
+                'class_name' => $enrollment->classroom?->full_name ?? '',
+                'amounts' => $amounts,
+                'state' => $hasBalance ? ($hasPaid ? 'partiel' : 'impaye') : 'solde',
+            ];
+        })->values();
 
         return response()->json(['data' => $rows]);
     }
@@ -472,14 +521,65 @@ class EstablishmentSchoolFeeController extends Controller
         return response()->json(['data' => $this->adjustmentPayload($reversal)], Response::HTTP_CREATED);
     }
 
-    public function payments(Establishment $establishment): JsonResponse
+    public function removeCharge(Request $request, Establishment $establishment, StudentFeeCharge $charge): JsonResponse
     {
-        $payments = $establishment->studentFeePayments()
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'min:3', 'max:1000'],
+        ]);
+
+        $adjustment = DB::transaction(function () use ($charge, $establishment, $request, $validated): StudentFeeChargeAdjustment {
+            $lockedCharge = $establishment->studentFeeCharges()
+                ->whereKey($charge->getKey())
+                ->whereNull('superseded_at')
+                ->lockForUpdate()
+                ->firstOrFail();
+            $paid = (float) $lockedCharge->paymentAllocations()
+                ->whereHas('payment', fn (Builder $query): Builder => $query->where('status', 'valide'))
+                ->sum('amount_applied');
+
+            if ($paid > 0) {
+                throw ValidationException::withMessages([
+                    'charge' => ['Un frais déjà payé ne peut pas être retiré. Annulez le paiement avec la procédure financière prévue.'],
+                ]);
+            }
+
+            $netAdjustments = (float) $lockedCharge->adjustments()->sum('amount');
+            $remaining = max(0, round((float) $lockedCharge->amount - (float) $lockedCharge->discount - $netAdjustments, 2));
+
+            if ($remaining <= 0) {
+                throw ValidationException::withMessages([
+                    'charge' => ['Ce frais est déjà entièrement réduit ou exonéré.'],
+                ]);
+            }
+
+            return $lockedCharge->adjustments()->create([
+                'entry_type' => 'exoneration',
+                'amount' => number_format($remaining, 2, '.', ''),
+                'reason' => trim($validated['reason']),
+                'created_by_user_id' => $request->user()->getAuthIdentifier(),
+                'created_at' => now('Africa/Kinshasa'),
+            ])->load(['author', 'reversal']);
+        }, 3);
+
+        return response()->json(['data' => $this->adjustmentPayload($adjustment)], Response::HTTP_CREATED);
+    }
+
+    public function payments(Request $request, Establishment $establishment): JsonResponse
+    {
+        $validated = $request->validate([
+            'student_id' => ['nullable', 'integer'],
+        ]);
+
+        $query = $establishment->studentFeePayments()
             ->with(['student', 'schoolFee', 'recordedBy', 'cashbox', 'allocations.charge.schoolFee'])
             ->orderByDesc('paid_at')
-            ->orderByDesc('id')
-            ->limit(500)
-            ->get();
+            ->orderByDesc('id');
+        if (isset($validated['student_id'])) {
+            $query->where('student_id', $validated['student_id']);
+        } else {
+            $query->limit(500);
+        }
+        $payments = $query->get();
 
         return response()->json([
             'data' => $payments->map(fn (StudentFeePayment $payment): array => $this->paymentPayload($payment)),
@@ -660,8 +760,12 @@ class EstablishmentSchoolFeeController extends Controller
                 ]);
             }
 
-            $receiptSequence = $this->nextReceiptSequence($establishment, $schoolYear);
-            $receiptNo = sprintf('REC-%s-%06d', Carbon::parse($schoolYear->start_date)->format('y'), $receiptSequence);
+            $receiptSequence = $this->nextReceiptSequence($establishment);
+            $receiptPrefix = strtoupper(trim((string) $establishment->matricule_prefix));
+            if ($receiptPrefix === '') {
+                $receiptPrefix = EstablishmentCodeGenerator::matriculePrefix($establishment->name);
+            }
+            $receiptNo = sprintf('%s-R%05d', $receiptPrefix, $receiptSequence);
             $firstAllocation = $allocations[0];
             $student = $charge->student;
             $classNameSnapshot = $charge->enrollment?->classroom?->full_name;
@@ -985,6 +1089,7 @@ class EstablishmentSchoolFeeController extends Controller
             'id' => (string) $adjustment->getKey(),
             'charge_id' => (string) $adjustment->student_fee_charge_id,
             'type' => $adjustment->entry_type,
+            'kind' => $adjustment->entry_type === 'reduction' ? 'remise' : ($adjustment->entry_type === 'exoneration' ? 'exoneration' : 'annulation'),
             'amount' => $adjustment->amount,
             'reason' => $adjustment->reason,
             'author_id' => (string) $adjustment->created_by_user_id,
@@ -1126,20 +1231,19 @@ class EstablishmentSchoolFeeController extends Controller
         return number_format((float) $amount, 2, '.', '');
     }
 
-    private function nextReceiptSequence(Establishment $establishment, SchoolYear $schoolYear): int
+    private function nextReceiptSequence(Establishment $establishment): int
     {
         $timestamp = now('Africa/Kinshasa');
-        DB::table('school_year_receipt_counters')->insertOrIgnore([
+        $existingMaximum = (int) $establishment->studentFeePayments()->max('receipt_sequence');
+        DB::table('establishment_receipt_counters')->insertOrIgnore([
             'establishment_id' => $establishment->getKey(),
-            'school_year_id' => $schoolYear->getKey(),
-            'last_sequence' => 0,
+            'last_sequence' => $existingMaximum,
             'created_at' => $timestamp,
             'updated_at' => $timestamp,
         ]);
 
-        $counter = DB::table('school_year_receipt_counters')
+        $counter = DB::table('establishment_receipt_counters')
             ->where('establishment_id', $establishment->getKey())
-            ->where('school_year_id', $schoolYear->getKey())
             ->lockForUpdate()
             ->first();
 
@@ -1147,8 +1251,8 @@ class EstablishmentSchoolFeeController extends Controller
             throw new \RuntimeException('Le compteur de reçus de l’année scolaire est indisponible.');
         }
 
-        $nextSequence = (int) $counter->last_sequence + 1;
-        DB::table('school_year_receipt_counters')
+        $nextSequence = max((int) $counter->last_sequence, $existingMaximum) + 1;
+        DB::table('establishment_receipt_counters')
             ->where('id', $counter->id)
             ->update(['last_sequence' => $nextSequence, 'updated_at' => $timestamp]);
 

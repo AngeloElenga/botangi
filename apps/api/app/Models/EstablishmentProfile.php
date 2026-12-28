@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['establishment_id', 'school_type', 'administrative_status', 'management_network', 'valid_from', 'valid_until'])]
+#[Fillable(['establishment_id', 'school_type', 'administrative_status', 'management_network', 'academic_modules', 'academic_options', 'custom_academic_options', 'valid_from', 'valid_until'])]
 class EstablishmentProfile extends Model
 {
     public const STATUS_PUBLIC_CONVENTIONNE = 'Public - Conventionné';
@@ -36,6 +36,9 @@ class EstablishmentProfile extends Model
     protected function casts(): array
     {
         return [
+            'academic_modules' => 'array',
+            'academic_options' => 'array',
+            'custom_academic_options' => 'array',
             'valid_from' => 'date',
             'valid_until' => 'date',
         ];

@@ -13,14 +13,17 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Progress } from '@/components/ui/progress'
-import { tenancyService, type SchoolWithMetrics } from '@/features/tenancy/service'
+import { EstablishmentProfileDialog } from '@/components/tenancy/establishment-profile-dialog'
+import { tenancyService, type EstablishmentSummary, type SchoolWithMetrics } from '@/features/tenancy/service'
 import { useAction } from '@/lib/hooks/use-school'
 import { formatMoney, formatNumber, formatPercent } from '@/lib/utils/format'
 import { EstablishmentLocationFields } from '@/components/common/establishment-location-fields'
 import { emptyEstablishmentLocationDraft, toEstablishmentLocationInput, type EstablishmentLocationDraft } from '@/features/geography/service'
 import { EditEstablishmentDialog } from '@/components/tenancy/edit-establishment-dialog'
+import type { School } from '@/types/domain'
 
 const KIND: Record<string, string> = { maternelle: 'Maternelle', primaire: 'Primaire', secondaire: 'Secondaire', complexe: 'Complexe scolaire', itm: 'Institut technique' }
+type EstablishmentProfileTarget = Pick<EstablishmentSummary, 'id' | 'organizationId' | 'name' | 'profile'>
 
 /** Shared by the platform (all organizations) and organization (own schools) spaces */
 export function SchoolsTable({ organizationId, canManage, canSuspend }: { organizationId?: string; canManage: boolean; canSuspend: boolean }) {
@@ -28,6 +31,7 @@ export function SchoolsTable({ organizationId, canManage, canSuspend }: { organi
   const [creating, setCreating] = useState(false)
   const [editing, setEditing] = useState<SchoolWithMetrics | null>(null)
   const [suspending, setSuspending] = useState<SchoolWithMetrics | null>(null)
+  const [configuringProfile, setConfiguringProfile] = useState<EstablishmentProfileTarget | null>(null)
   const { exec, pending } = useAction()
 
   const columns: Column<SchoolWithMetrics>[] = [
@@ -80,7 +84,8 @@ export function SchoolsTable({ organizationId, canManage, canSuspend }: { organi
         exportName="etablissements"
         toolbar={canManage && <Button size="sm" onClick={() => setCreating(true)}><Plus />Nouvel établissement</Button>}
       />
-      {canManage && <CreateSchoolDialog open={creating} onOpenChange={setCreating} organizationId={organizationId} />}
+      {canManage && <CreateSchoolDialog open={creating} onOpenChange={setCreating} organizationId={organizationId} onCreated={organizationId ? (school) => setConfiguringProfile({ id: school.id, organizationId: school.organizationId, name: school.name, profile: school.profile ?? null }) : undefined} />}
+      {configuringProfile && <EstablishmentProfileDialog establishment={configuringProfile} open onOpenChange={(open) => !open && setConfiguringProfile(null)} />}
       {organizationId && <EditEstablishmentDialog establishment={editing} mode="organization" open={!!editing} onOpenChange={(open) => !open && setEditing(null)} />}
       <ConfirmDialog
         open={!!suspending}
@@ -98,7 +103,7 @@ export function SchoolsTable({ organizationId, canManage, canSuspend }: { organi
   )
 }
 
-function CreateSchoolDialog({ open, onOpenChange, organizationId }: { open: boolean; onOpenChange: (v: boolean) => void; organizationId?: string }) {
+function CreateSchoolDialog({ open, onOpenChange, organizationId, onCreated }: { open: boolean; onOpenChange: (v: boolean) => void; organizationId?: string; onCreated?: (establishment: School) => void }) {
   const orgs = useSWR(organizationId ? null : ['organizations'], () => tenancyService.organizations())
   const { exec, pending } = useAction()
   const empty = { organizationId: organizationId ?? '', name: '' }
@@ -107,8 +112,8 @@ function CreateSchoolDialog({ open, onOpenChange, organizationId }: { open: bool
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!form.organizationId || !form.name.trim()) return
-    const ok = await exec(() => tenancyService.createSchool({ organizationId: form.organizationId, name: form.name.trim(), ...toEstablishmentLocationInput(location) }), { success: 'Établissement créé avec son code Botangi et son essai gratuit.', revalidate: ['schools', 'organizations'] })
-    if (ok) { setForm(empty); setLocation(emptyEstablishmentLocationDraft); onOpenChange(false) }
+    const created = await exec(() => tenancyService.createSchool({ organizationId: form.organizationId, name: form.name.trim(), ...toEstablishmentLocationInput(location) }), { success: 'Établissement créé avec son code Botangi et son essai gratuit.', revalidate: ['schools', 'organizations'] })
+    if (created) { setForm(empty); setLocation(emptyEstablishmentLocationDraft); onOpenChange(false); onCreated?.(created) }
   }
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
