@@ -2,12 +2,12 @@
 
 ## Statut
 
-Principes toujours applicables. Le constat initial de Mission 01 est dépassé : Laravel expose désormais des routes métier, mais les contrats exhaustifs restent à inventorier et stabiliser en Mission 07. `docs/INVENTAIRE_API.md` distingue les anciennes hypothèses des routes actuelles. Les tableaux plateforme, organisation et établissement disposent d'agrégats Laravel. Les routes d'import Excel sont câblées mais attendent PhpSpreadsheet dans `vendor`; le paiement scolaire parent en ligne reste à développer.
+Principes toujours applicables. Laravel expose les routes métier, mais les contrats exhaustifs restent à inventorier et stabiliser en Mission 07. `docs/INVENTAIRE_API.md` distingue les anciennes hypothèses frontend des routes actuelles. Les tableaux de bord disposent d'agrégats Laravel. PhpSpreadsheet est installé pour les imports Excel. Le portail parent dispose d'un parcours de paiement scolaire FakeGateway en développement; aucun fournisseur réel de frais scolaires, rapprochement ni reversement n'est encore intégré. Les reçus et tickets concernés disposent d'une vérification publique par jeton.
 
 ## Principes
 
 - API REST Laravel; stratégie de versionnement à valider.
-- Laravel Sanctum est envisagé pour l’authentification web; session et CSRF doivent être définis.
+- Laravel Sanctum est utilisé pour l’authentification web par session et CSRF; les cookies et origines autorisées doivent être configurés par environnement.
 - Le serveur déduit et vérifie la portée depuis le compte et ses affectations. Un identifiant reçu du navigateur ne confère pas d’accès.
 - Chaque opération documente méthode, permissions, portée, validation, réponse, erreurs et audit.
 - Les listes spécifient pagination, limites, filtres et tri côté serveur.

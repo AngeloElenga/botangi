@@ -10,6 +10,10 @@ return [
         'driver' => env('PAYMENT_GATEWAY', 'fake'),
     ],
 
+    'school_fee_payment' => [
+        'driver' => env('SCHOOL_FEE_PAYMENT_GATEWAY', 'fake'),
+    ],
+
     'sms' => [
         'driver' => env('SMS_DRIVER', 'fake'),
         'daily_cap' => (int) env('SMS_DAILY_CAP', 500),

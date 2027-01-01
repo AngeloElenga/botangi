@@ -5,9 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Reçu {{ $payment->receipt_no }}</title>
     <style>
-        /* Format thermique demandé : 80 × 80 mm, sans marge */
+        /* Rouleau thermique de 80 mm, hauteur adaptée au contenu, sans marge */
         @page {
-            size: 80mm 80mm;
+            size: 80mm auto;
             margin: 0;
         }
 
@@ -28,7 +28,7 @@
             padding: 2mm 0 4mm;
             -webkit-print-color-adjust: exact;
             print-color-adjust: exact;
-            overflow: hidden;
+
         }
 
         p { margin: 2px 0; overflow-wrap: anywhere; }
@@ -176,6 +176,28 @@
         }
 
         /* ---------- PIED DE PAGE ---------- */
+        .verification {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 3mm;
+            margin-top: 6px;
+            border-top: 1px dashed #111;
+            padding-top: 5px;
+            text-align: left;
+            font-size: 0.82em;
+        }
+        .verification .qr {
+            flex: 0 0 24mm;
+            width: 24mm;
+            height: 24mm;
+        }
+        .verification svg {
+            display: block;
+            width: 24mm;
+            height: 24mm;
+        }
+        .verification p { margin: 1px 0; }
         .footer {
             text-align: center;
             margin-top: 7px;
@@ -299,6 +321,15 @@
     <hr class="sep">
 
     {{-- ================= PIED DE PAGE ================= --}}
+    <div class="verification">
+        <div class="qr" data-document-verification-token="{{ $verificationToken }}"></div>
+        <div>
+            <p><strong>Authenticité vérifiable par QR</strong></p>
+                        <p>Scannez le code avec l’appareil photo de votre téléphone.</p>
+            <p data-local-origin-notice hidden>Pour un scan depuis un autre appareil, ouvrez Botangi avec l’adresse LAN ou Cloudflare avant d’imprimer.</p>
+            <p>Référence : {{ $payment->receipt_no }}</p>
+        </div>
+    </div>
     <div class="footer">
         <p class="thanks">Merci pour votre confiance !</p>
         <p>Conservez ce reçu. Écriture enregistrée dans Botangi.</p>

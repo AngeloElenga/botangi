@@ -119,6 +119,7 @@ export const NAV: Record<Space, NavGroup[]> = {
       label: 'Espace parent',
       items: [
         { title: 'Mes enfants', href: '/parent', icon: UsersRound, permission: 'parent.portal' },
+        { title: 'Dérogations', href: '/parent/derogations', icon: FileClock, permission: 'parent.portal' },
         { title: 'Communiqués', href: '/parent/announcements', icon: Megaphone, permission: 'parent.portal' },
       ],
     },

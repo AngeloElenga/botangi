@@ -37,13 +37,14 @@ export default function ParentChildPage({ params }: { params: Promise<{ id: stri
       <Button variant="ghost" size="sm" className="self-start" nativeButton={false} render={<Link href="/parent" />}><ArrowLeft />Mes enfants</Button>
       {error ? <ErrorState error={error} onRetry={mutate} /> : !c ? <LoadingBlock rows={5} /> : (
         <>
-          <PageHeader title={c.name} description={`${c.className} · ${c.schoolName} (${c.organizationName}) · matricule ${c.matricule}`} />
+          <PageHeader title={c.name} description={`${c.className} · ${c.schoolName} (${c.organizationName}) · matricule ${c.matricule}`} actions={<Button nativeButton={false} render={<Link href={`/parent/payments/new?student=${encodeURIComponent(c.studentId)}`} />}>Payer par Mobile Money</Button>} />
           <StatGrid>
             <StatCard label="Présence" value={c.attendanceRate === null ? '—' : formatPercent(c.attendanceRate)} tone="success" />
             <StatCard label="Absences" value={c.absences} tone="danger" hint={`${c.lates} retard(s)`} />
             <StatCard label="Dernière moyenne" value={pct(c.latestAverage)} hint="Affichée après validation des règles de bulletin de l’école." />
             <StatCard label="Reste à payer" value={balanceLabel(c.amounts)} tone={c.amounts.USD.balance > 0 || c.amounts.CDF.balance > 0 ? 'warning' : 'success'} />
           </StatGrid>
+          {c.activeDerogations.length > 0 && <p className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-sm font-medium text-emerald-800">Dérogation active : les modalités accordées par {c.schoolName} sont en vigueur.</p>}
           <Tabs defaultValue="attendance">
             <TabsList className="flex-wrap"><TabsTrigger value="attendance">Présences</TabsTrigger><TabsTrigger value="results">Résultats</TabsTrigger><TabsTrigger value="fees">Frais</TabsTrigger><TabsTrigger value="news">Communiqués</TabsTrigger></TabsList>
             <TabsContent value="attendance">

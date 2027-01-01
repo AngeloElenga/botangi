@@ -2,6 +2,7 @@
 
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
+import Link from 'next/link'
 import useSWR from 'swr'
 import { Banknote, Percent, Plus, Printer } from 'lucide-react'
 import { PageHeader, Section } from '@/components/layout/page-header'
@@ -105,6 +106,7 @@ function Finance() {
           {can('finance.manage') && <Button variant="outline" onClick={() => setCreatingFee(true)}><Plus />Nouveau frais</Button>}
           {can('finance.collect') && <Button onClick={() => setCollectFor('')}><Banknote />Encaisser</Button>}
         </>} />
+      <div className="flex flex-wrap gap-2"><Button variant="outline" nativeButton={false} render={<Link href="/school/finance/derogations" />}>Dérogations financières</Button><Button variant="outline" nativeButton={false} render={<Link href="/school/finance/mobile-money" />}>Paiements Mobile Money</Button></div>
       <SchoolExchangeRatePanel editable={can('finance.manage')} />
       <StatGrid>
         <StatCard label="Attendu" value={<span className="text-base">{formatMoney(dueUsd, 'USD')} · {formatMoney(dueCdf, 'CDF')}</span>} />

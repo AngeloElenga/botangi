@@ -1,4 +1,5 @@
 import { apiClient } from '@/lib/api/client'
+import { getPublicAppOrigin } from '@/lib/config/env'
 import { run } from '@/lib/api/run'
 import { demoDb } from '@/lib/demo/db'
 import { computeReportCards } from '@/features/pedagogy/service'
@@ -25,6 +26,7 @@ export interface ChildSummary {
   lates: number
   amounts: ChildAmounts
   latestAverage: number | null
+  todayExchangeRate: number | null
 }
 
 export interface ChildCharge {
@@ -63,6 +65,52 @@ export interface ChildDetail extends ChildSummary {
   charges: ChildCharge[]
   evaluations: { periodLabel: string; entries: ChildEvaluationEntry[] }[]
   announcements: Announcement[]
+  activeDerogations: { id: string; subject: string; approvedExpiryDate?: string }[]
+}
+
+export interface ParentDerogation {
+  id: string
+  studentId: string
+  studentName: string
+  schoolId: string
+  schoolName: string
+  schoolYearLabel: string
+  requestChannel: string
+  subject: string
+  reason: string
+  promisedPaymentDate?: string
+  approvedExpiryDate?: string
+  status: 'EN_ATTENTE' | 'APPROUVEE' | 'REFUSEE' | 'EXPIREE' | 'HONOREE'
+  reviewer?: string
+  reviewedAt?: string
+  decisionComment?: string
+  hasAttachment: boolean
+  createdAt: string
+}
+
+export interface MobilePaymentTransaction {
+  id: string
+  reference: string
+  studentId: string
+  studentName: string
+  schoolId: string
+  schoolName: string
+  operator: 'MPESA' | 'ORANGE_MONEY' | 'AIRTEL_MONEY'
+  payerPhone: string
+  amount: number
+  currency: Currency
+  settlementMode: 'COLLECTE_BOTANGI' | 'MARCHAND_ETABLISSEMENT'
+  status: 'INITIEE' | 'EN_ATTENTE_CONFIRMATION' | 'CONFIRMEE' | 'ECHOUEE'
+  gatewayDriver: string
+  gatewayTransactionId?: string
+  receiptId?: string
+  receiptNo?: string
+  exchangeRate?: number
+  exchangeRateDate?: string
+  failureReason?: string
+  confirmedAt?: string
+  allocations: { charge_id: number; amount_applied: string; currency_applied: Currency }[]
+  canSimulate: boolean
 }
 
 interface ApiAnnouncement {
@@ -91,6 +139,7 @@ interface ApiChildSummary {
   lates: number
   amounts: Record<Currency, { due: string; paid: string; balance: string }>
   latest_average: number | null
+  today_exchange_rate?: number | null
 }
 
 interface ApiAttendance {
@@ -161,6 +210,43 @@ interface ApiChildDetail extends ApiChildSummary {
   payments: ApiPayment[]
   evaluations: ApiEvaluationGroup[]
   announcements: ApiAnnouncement[]
+  active_derogations?: { id: string; subject: string; approved_expiry_date: string | null }[]
+}
+
+interface ApiDerogation extends Omit<ParentDerogation, 'studentId' | 'studentName' | 'schoolId' | 'schoolName' | 'schoolYearLabel' | 'requestChannel' | 'promisedPaymentDate' | 'approvedExpiryDate' | 'reviewedAt' | 'decisionComment' | 'hasAttachment' | 'createdAt'> {
+  student_id: string
+  student_name: string
+  school_id: string
+  school_name: string
+  school_year_label: string
+  request_channel: string
+  promised_payment_date: string | null
+  approved_expiry_date: string | null
+  reviewed_at: string | null
+  decision_comment: string | null
+  has_attachment: boolean
+  created_at: string
+  verification_url?: string
+  verification_path?: string
+  verification_token?: string
+}
+
+interface ApiMobilePayment extends Omit<MobilePaymentTransaction, 'studentId' | 'studentName' | 'schoolId' | 'schoolName' | 'payerPhone' | 'settlementMode' | 'gatewayDriver' | 'gatewayTransactionId' | 'receiptId' | 'receiptNo' | 'exchangeRate' | 'exchangeRateDate' | 'failureReason' | 'confirmedAt' | 'canSimulate'> {
+  student_id: string
+  student_name: string
+  school_id: string
+  school_name: string
+  payer_phone: string
+  settlement_mode: MobilePaymentTransaction['settlementMode']
+  gateway_driver: string
+  gateway_transaction_id: string | null
+  receipt_id: string | null
+  receipt_no: string | null
+  exchange_rate: number | null
+  exchange_rate_date: string | null
+  failure_reason: string | null
+  confirmed_at: string | null
+  can_simulate: boolean
 }
 
 const mapAnnouncement = (announcement: ApiAnnouncement): Announcement => ({
@@ -198,6 +284,52 @@ const mapSummary = (child: ApiChildSummary): ChildSummary => ({
   lates: child.lates,
   amounts: mapAmounts(child.amounts),
   latestAverage: child.latest_average,
+  todayExchangeRate: child.today_exchange_rate === null || child.today_exchange_rate === undefined ? null : Number(child.today_exchange_rate),
+})
+
+const mapDerogation = (item: ApiDerogation): ParentDerogation => ({
+  id: item.id,
+  studentId: item.student_id,
+  studentName: item.student_name,
+  schoolId: item.school_id,
+  schoolName: item.school_name,
+  schoolYearLabel: item.school_year_label,
+  requestChannel: item.request_channel,
+  subject: item.subject,
+  reason: item.reason,
+  promisedPaymentDate: item.promised_payment_date ?? undefined,
+  approvedExpiryDate: item.approved_expiry_date ?? undefined,
+  status: item.status,
+  reviewer: item.reviewer,
+  reviewedAt: item.reviewed_at ?? undefined,
+  decisionComment: item.decision_comment ?? undefined,
+  hasAttachment: item.has_attachment,
+  createdAt: item.created_at,
+})
+
+const mapMobilePayment = (item: ApiMobilePayment): MobilePaymentTransaction => ({
+  id: item.id,
+  reference: item.reference,
+  studentId: item.student_id,
+  studentName: item.student_name,
+  schoolId: item.school_id,
+  schoolName: item.school_name,
+  operator: item.operator,
+  payerPhone: item.payer_phone,
+  amount: Number(item.amount),
+  currency: item.currency,
+  settlementMode: item.settlement_mode,
+  status: item.status,
+  gatewayDriver: item.gateway_driver,
+  gatewayTransactionId: item.gateway_transaction_id ?? undefined,
+  receiptId: item.receipt_id ?? undefined,
+  receiptNo: item.receipt_no ?? undefined,
+  exchangeRate: item.exchange_rate === null ? undefined : Number(item.exchange_rate),
+  exchangeRateDate: item.exchange_rate_date ?? undefined,
+  failureReason: item.failure_reason ?? undefined,
+  confirmedAt: item.confirmed_at ?? undefined,
+  allocations: item.allocations,
+  canSimulate: item.can_simulate,
 })
 
 const mapAttendance = (record: ApiAttendance): StudentAttendance => ({
@@ -301,6 +433,7 @@ function summary(studentId: string): ChildSummary {
     lates: attendance.filter((record) => record.status === 'retard').length,
     amounts,
     latestAverage,
+    todayExchangeRate: null,
   }
 }
 
@@ -345,6 +478,7 @@ function demoChild(studentId: string): ChildDetail {
       }),
     evaluations,
     announcements: db.announcements.filter((announcement) => announcement.schoolId === student.schoolId && (announcement.audience === 'tous' || announcement.audience === 'parents')).sort((left, right) => right.publishedAt.localeCompare(left.publishedAt)),
+    activeDerogations: [],
   }
 }
 
@@ -366,6 +500,7 @@ function mapChildDetail(child: ApiChildDetail): ChildDetail {
       })),
     })),
     announcements: child.announcements.map(mapAnnouncement),
+    activeDerogations: (child.active_derogations ?? []).map((item) => ({ id: item.id, subject: item.subject, approvedExpiryDate: item.approved_expiry_date ?? undefined })),
   }
 }
 
@@ -412,4 +547,55 @@ export const parentService = {
         return demoChild(studentId)
       },
     ),
+
+  derogations: () =>
+    run(
+      async () => {
+        const response = await apiClient.get<{ data: ApiDerogation[] }>('/v1/guardian/derogations')
+        return response.data.map(mapDerogation)
+      },
+      () => [],
+    ),
+
+  requestDerogation: (studentId: string, input: { subject: string; reason: string; promisedPaymentDate?: string; attachment?: File }) => {
+    const form = new FormData()
+    form.set('subject', input.subject)
+    form.set('reason', input.reason)
+    if (input.promisedPaymentDate) form.set('promised_payment_date', input.promisedPaymentDate)
+    if (input.attachment) form.set('attachment', input.attachment)
+    return run(
+      async () => {
+        const response = await apiClient.post<{ data: ApiDerogation }>(`/v1/guardian/children/${encodeURIComponent(studentId)}/derogations`, form)
+        return mapDerogation(response.data)
+      },
+      () => { throw new Error('Les demandes de dérogation nécessitent une connexion à Botangi.') },
+    )
+  },
+
+  derogationTicket: async (derogationId: string) => {
+    const response = await apiClient.get<{ data: ApiDerogation & { verification_url?: string; verification_path?: string; verification_token?: string } }>(`/v1/guardian/derogations/${encodeURIComponent(derogationId)}/ticket`)
+    const path = response.data.verification_path ?? response.data.verification_url ?? ''
+    const appOrigin = getPublicAppOrigin() || window.location.origin
+    const verificationUrl = response.data.verification_token
+      ? new URL(`/verify?token=${encodeURIComponent(response.data.verification_token)}`, appOrigin).toString()
+      : path.startsWith('http') ? path : new URL(`/verify?path=${encodeURIComponent(path)}`, appOrigin).toString()
+    return { derogation: mapDerogation(response.data), verificationUrl }
+  },
+
+  initiateMobilePayment: async (studentId: string, input: { operator: string; payer_phone: string; currency: Currency; idempotency_key: string; allocations: { charge_id: number; amount_applied: string }[] }) => {
+    const response = await apiClient.post<{ data: ApiMobilePayment }>(`/v1/guardian/children/${encodeURIComponent(studentId)}/mobile-payments`, input)
+    return mapMobilePayment(response.data)
+  },
+
+  mobilePayment: async (transactionId: string) => {
+    const response = await apiClient.get<{ data: ApiMobilePayment }>(`/v1/guardian/mobile-payments/${encodeURIComponent(transactionId)}`)
+    return mapMobilePayment(response.data)
+  },
+
+  simulateMobilePayment: async (transactionId: string, outcome: 'success' | 'failure') => {
+    const response = await apiClient.post<{ data: ApiMobilePayment }>(`/v1/guardian/mobile-payments/${encodeURIComponent(transactionId)}/simulate`, { outcome })
+    return mapMobilePayment(response.data)
+  },
+
+  downloadMobileReceipt: (transactionId: string) => apiClient.download(`/v1/guardian/mobile-payments/${encodeURIComponent(transactionId)}/receipt`),
 }

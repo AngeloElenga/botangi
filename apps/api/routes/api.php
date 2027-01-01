@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\V1\DashboardController;
+use App\Http\Controllers\Api\V1\DocumentVerificationController;
 use App\Http\Controllers\Api\V1\EstablishmentAcademicCourseController;
 use App\Http\Controllers\Api\V1\EstablishmentAcademicEvaluationController;
 use App\Http\Controllers\Api\V1\EstablishmentAcademicGradingSchemeController;
@@ -8,18 +9,22 @@ use App\Http\Controllers\Api\V1\EstablishmentAcademicPeriodController;
 use App\Http\Controllers\Api\V1\EstablishmentAnnouncementController;
 use App\Http\Controllers\Api\V1\EstablishmentAttendanceController;
 use App\Http\Controllers\Api\V1\EstablishmentCashController;
+use App\Http\Controllers\Api\V1\EstablishmentDerogationController;
 use App\Http\Controllers\Api\V1\EstablishmentDetailsController;
 use App\Http\Controllers\Api\V1\EstablishmentExchangeRateController;
 use App\Http\Controllers\Api\V1\EstablishmentExpenseController;
 use App\Http\Controllers\Api\V1\EstablishmentImportController;
 use App\Http\Controllers\Api\V1\EstablishmentReportCardPreviewController;
 use App\Http\Controllers\Api\V1\EstablishmentSchoolFeeController;
+use App\Http\Controllers\Api\V1\EstablishmentSchoolFeeMobileSettingsController;
 use App\Http\Controllers\Api\V1\EstablishmentStaffController;
 use App\Http\Controllers\Api\V1\EstablishmentStudentController;
 use App\Http\Controllers\Api\V1\EstablishmentTeacherAssignmentController;
 use App\Http\Controllers\Api\V1\EstablishmentUserController;
 use App\Http\Controllers\Api\V1\GeoController;
+use App\Http\Controllers\Api\V1\GuardianDerogationController;
 use App\Http\Controllers\Api\V1\GuardianPortalController;
+use App\Http\Controllers\Api\V1\GuardianSchoolFeePaymentController;
 use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\OrganizationEstablishmentController;
 use App\Http\Controllers\Api\V1\OrganizationSubscriptionController;
@@ -67,6 +72,20 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
     Route::post('/webhooks/cinetpay', [OrganizationSubscriptionController::class, 'webhook'])
         ->name('webhooks.cinetpay');
 
+    Route::get('/derogations/{derogation}/verify', [EstablishmentDerogationController::class, 'verify'])
+        ->whereNumber('derogation')
+        ->middleware('signed:relative')
+        ->name('derogations.verify');
+    Route::get('/documents/verify/{type}/{document}', DocumentVerificationController::class)
+        ->where('type', 'receipt|derogation')
+        ->whereNumber('document')
+        ->middleware(['signed:relative', 'throttle:30,1'])
+        ->name('documents.verify');
+    Route::get('/documents/check/{token}', [DocumentVerificationController::class, 'byToken'])
+        ->where('token', '[A-Za-z0-9._-]+')
+        ->middleware('throttle:30,1')
+        ->name('documents.check');
+
     Route::post('/auth/login', [SessionController::class, 'store'])
         ->middleware('throttle:login')
         ->name('auth.login');
@@ -93,6 +112,32 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
         Route::get('/guardian/children/{student}', [GuardianPortalController::class, 'show'])
             ->whereNumber('student')
             ->name('guardian.children.show');
+        Route::get('/guardian/derogations', [GuardianDerogationController::class, 'index'])
+            ->name('guardian.derogations.index');
+        Route::post('/guardian/children/{student}/derogations', [GuardianDerogationController::class, 'store'])
+            ->whereNumber('student')
+            ->middleware('throttle:10,1')
+            ->name('guardian.children.derogations.store');
+        Route::get('/guardian/derogations/{derogation}/ticket', [GuardianDerogationController::class, 'ticket'])
+            ->whereNumber('derogation')
+            ->name('guardian.derogations.ticket');
+        Route::get('/guardian/derogations/{derogation}/attachment', [GuardianDerogationController::class, 'attachment'])
+            ->whereNumber('derogation')
+            ->name('guardian.derogations.attachment');
+        Route::post('/guardian/children/{student}/mobile-payments', [GuardianSchoolFeePaymentController::class, 'initiate'])
+            ->whereNumber('student')
+            ->middleware('throttle:10,1')
+            ->name('guardian.children.mobile-payments.store');
+        Route::get('/guardian/mobile-payments/{transaction}', [GuardianSchoolFeePaymentController::class, 'show'])
+            ->whereNumber('transaction')
+            ->name('guardian.mobile-payments.show');
+        Route::post('/guardian/mobile-payments/{transaction}/simulate', [GuardianSchoolFeePaymentController::class, 'simulate'])
+            ->whereNumber('transaction')
+            ->middleware('throttle:10,1')
+            ->name('guardian.mobile-payments.simulate');
+        Route::get('/guardian/mobile-payments/{transaction}/receipt', [GuardianSchoolFeePaymentController::class, 'receipt'])
+            ->whereNumber('transaction')
+            ->name('guardian.mobile-payments.receipt');
         Route::get('/guardian/announcements', [GuardianPortalController::class, 'announcements'])
             ->name('guardian.announcements.index');
         Route::post('/guardian/announcements/{announcement}/read', [GuardianPortalController::class, 'markAnnouncementRead'])
@@ -303,6 +348,43 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
                     ->whereNumber('establishment')
                     ->middleware(['subscription.active', 'permission:finance.collect'])
                     ->name('payments.store');
+
+                Route::get('/school-fee-mobile/settings', [EstablishmentSchoolFeeMobileSettingsController::class, 'show'])
+                    ->whereNumber('establishment')
+                    ->middleware(['subscription.active', 'permission:finance.view'])
+                    ->name('school-fee-mobile.settings.show');
+
+                Route::put('/school-fee-mobile/settings', [EstablishmentSchoolFeeMobileSettingsController::class, 'update'])
+                    ->whereNumber('establishment')
+                    ->middleware(['subscription.active', 'permission:finance.manage'])
+                    ->name('school-fee-mobile.settings.update');
+
+                Route::get('/school-fee-mobile/transactions', [EstablishmentSchoolFeeMobileSettingsController::class, 'transactions'])
+                    ->whereNumber('establishment')
+                    ->middleware(['subscription.active', 'permission:finance.view'])
+                    ->name('school-fee-mobile.transactions');
+
+                Route::get('/derogations', [EstablishmentDerogationController::class, 'index'])
+                    ->whereNumber('establishment')
+                    ->middleware(['subscription.active', 'permission:finance.view'])
+                    ->name('derogations.index');
+
+                Route::post('/derogations/manual', [EstablishmentDerogationController::class, 'storeManual'])
+                    ->whereNumber('establishment')
+                    ->middleware(['subscription.active', 'permission:finance.manage'])
+                    ->name('derogations.manual.store');
+
+                Route::post('/derogations/{derogation}/approve', [EstablishmentDerogationController::class, 'approve'])
+                    ->whereNumber('establishment')
+                    ->whereNumber('derogation')
+                    ->middleware(['subscription.active', 'permission:finance.manage'])
+                    ->name('derogations.approve');
+
+                Route::post('/derogations/{derogation}/reject', [EstablishmentDerogationController::class, 'reject'])
+                    ->whereNumber('establishment')
+                    ->whereNumber('derogation')
+                    ->middleware(['subscription.active', 'permission:finance.manage'])
+                    ->name('derogations.reject');
 
                 Route::post('/payments/{payment}/cancel', [EstablishmentSchoolFeeController::class, 'cancel'])
                     ->whereNumber('establishment')

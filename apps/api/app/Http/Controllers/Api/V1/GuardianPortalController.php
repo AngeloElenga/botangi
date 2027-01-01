@@ -11,6 +11,7 @@ use App\Models\StudentAttendance;
 use App\Models\StudentEnrollment;
 use App\Models\StudentFeeCharge;
 use App\Models\StudentFeePayment;
+use App\Services\FinancialDerogationService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -38,7 +39,7 @@ class GuardianPortalController extends Controller
         ]);
     }
 
-    public function show(Request $request, Student $student): JsonResponse
+    public function show(Request $request, Student $student, FinancialDerogationService $derogations): JsonResponse
     {
         $guardian = $this->guardianFor($request);
         if ($guardian === null) {
@@ -50,7 +51,7 @@ class GuardianPortalController extends Controller
             ->with('establishment.organization')
             ->firstOrFail();
 
-        return response()->json(['data' => $this->detail($linkedStudent, $guardian)]);
+        return response()->json(['data' => $this->detail($linkedStudent, $guardian, $derogations)]);
     }
 
     public function announcements(Request $request): JsonResponse
@@ -130,13 +131,16 @@ class GuardianPortalController extends Controller
             'absences' => $attendance->where('status', 'absent')->count(),
             'lates' => $attendance->where('status', 'retard')->count(),
             'amounts' => $amounts,
+            'today_exchange_rate' => $student->establishment->exchangeRates()
+                ->where('effective_date', now('Africa/Kinshasa')->toDateString())
+                ->value('cdf_per_usd'),
             // Official bulletin formulas are establishment-specific and are not inferred here.
             'latest_average' => null,
         ];
     }
 
     /** @return array<string, mixed> */
-    private function detail(Student $student, Guardian $guardian): array
+    private function detail(Student $student, Guardian $guardian, FinancialDerogationService $derogationService): array
     {
         $summary = $this->summary($student);
         $schoolYearId = $student->establishment->schoolYears()->where('is_current', true)->value('id');
@@ -145,6 +149,7 @@ class GuardianPortalController extends Controller
             ->where('is_current', true)
             ->with('classroom.academicStructureNode.parent.parent.parent.parent.parent')
             ->first();
+        $activeDerogations = $enrollment === null ? collect() : $derogationService->activeFor($enrollment);
 
         $attendance = $schoolYearId === null ? collect() : StudentAttendance::query()
             ->where('establishment_id', $student->establishment_id)
@@ -274,6 +279,11 @@ class GuardianPortalController extends Controller
                     'fee_label' => $allocations->pluck('fee_label')->filter()->unique()->join(', '),
                 ];
             })->values(),
+            'active_derogations' => $activeDerogations->map(fn ($item): array => [
+                'id' => (string) $item->getKey(),
+                'subject' => $item->subject,
+                'approved_expiry_date' => $item->approved_expiry_date?->toDateString(),
+            ])->values(),
             'evaluations' => $evaluations,
             'announcements' => $this->visibleAnnouncements($guardian)
                 ->where('establishment_id', $student->establishment_id)

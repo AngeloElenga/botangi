@@ -165,7 +165,14 @@ class EstablishmentStudentControllerTest extends PlatformApiTestCase
             ->assertCreated()
             ->assertJsonPath('data.matricule', 'KIESE-2020-098');
 
-        $this->inscrire($establishment, $this->donneesInscription($classroom, ['first_name' => 'Samuel']))
+        $this->inscrire($establishment, $this->donneesInscription($classroom, [
+            'first_name' => 'Samuel',
+            'guardian' => [
+                'full_name' => 'Parent de Samuel',
+                'phone' => '+243812345679',
+                'relation' => 'mere',
+            ],
+        ]))
             ->assertCreated()
             ->assertJsonPath('data.matricule', 'ITM-26-0001');
 

@@ -95,13 +95,13 @@ Ne pas inventer les réponses. Les choix validés doivent être datés et attrib
 
 ### Import Excel
 
-Décision du propriétaire : PhpSpreadsheet est autorisé pour lire les fichiers Excel (.xlsx) des élèves et du personnel. Les routes, modèles de fichiers et retours par ligne sont codés; le traitement repasse par les validations Laravel existantes et utilise une clé d'idempotence par ligne. `composer.json` et `composer.lock` contiennent PhpSpreadsheet 5.14.0, mais Composer ne l'a pas installé dans `vendor` : le téléchargement a bloqué sans progression sur le dépôt du paquet. Les tests d'import attendent une installation réussie. Les limites actuellement codées sont 5 Mo et 500 lignes; la politique est de garder les lignes valides et de rapporter les refusées, pas d'annuler tout le lot.
+Décision du propriétaire : PhpSpreadsheet est autorisé pour lire les fichiers Excel (.xlsx) des élèves et du personnel. Les routes, modèles de fichiers et retours par ligne sont codés; le traitement repasse par les validations Laravel existantes et utilise une clé d'idempotence par ligne. PhpSpreadsheet 5.14.0 est installé; les tests API passent. Les fichiers réels des écoles restent à valider en recette. Les limites actuellement codées sont 5 Mo et 500 lignes; la politique est de garder les lignes valides et de rapporter les refusées, pas d'annuler tout le lot.
 
 ### Paiement Mobile Money d'un frais scolaire
 
-Constat de code : le flux FakeGateway/CinetPay actuellement implémenté est celui de l'abonnement Botangi, tandis que l'encaissement scolaire est une opération de caisse saisie par un agent. Le portail parent peut consulter les frais d'un enfant lié, mais ne crée pas de paiement en ligne.
+État au 1er janvier 2027 : le portail parent consulte les frais d'un enfant lié et peut initier un paiement scolaire via FakeGateway. Le flux de paiement scolaire est distinct de celui des abonnements Botangi. La transaction peut rester en attente; le reçu scolaire n'est validé qu'après confirmation simulée du succès, avec protection contre une confirmation répétée. Le parent ne peut agir que pour ses enfants explicitement liés.
 
-L'utilisateur a autorisé le recours à FakeGateway en développement pendant l'attente des vrais fournisseurs. La conception doit garder un paiement mobile distinct du reçu scolaire validé : statut en attente à l'initialisation; confirmation signée ou vérifiée auprès du fournisseur; conversion figée avec le taux de l'établissement; reçu seulement après succès; rapprochement et idempotence pour éviter un double encaissement. Les identifiants d'un compte parent ne donnent accès qu'aux enfants explicitement liés.
+L'utilisateur a autorisé FakeGateway en développement pendant l'attente des vrais fournisseurs. En production, la confirmation devra être authentifiée ou vérifiée auprès du fournisseur, la conversion figée avec le taux de l'établissement, puis le paiement rapproché de façon idempotente. Le fournisseur réel, le rapprochement de règlement et le reversement aux écoles restent à intégrer.
 
 Une vérification des pages officielles consultées le 29 décembre 2026 confirme que CinetPay propose des paiements et transferts et cite la RDC dans son offre; PawaPay documente dépôts et paiements sortants avec des délais de règlement distincts. Cela ne valide ni les conditions commerciales du compte Botangi, ni les opérateurs activés pour ce marchand, ni un service de séquestre/split. Confirmer ces éléments dans le compte marchand et le contrat avant production : [CinetPay paiements](https://cinetpay.com/products/payments), [conditions CinetPay](https://cinetpay.com/legal/cgu-services), [règlements PawaPay](https://www.pawapay.io/settlement-timelines).
 
@@ -124,3 +124,7 @@ Le code AStore sépare les permissions de l'équipe plateforme des rôles propri
 ### Communiqués
 
 L'application permet de publier des communiqués dans Botangi pour tous, parents, enseignants ou personnel. Le canal SMS a maintenant un flux FakeGateway local : les numéros liés à l'établissement sont dédoublonnés, la limite quotidienne commune est appliquée, et le journal donne le résultat simulé. Ce n'est pas un envoi réel. Un fournisseur SMS réel, l'e-mail et WhatsApp restent à configurer; aucun message ne doit être présenté comme transmis si le fournisseur n'a pas confirmé l'envoi.
+
+### Documents vérifiables
+
+Les reçus scolaires et tickets de dérogation concernés portent un QR vers une page publique de vérification. Laravel vérifie un jeton aléatoire stocké sous forme hachée; l'endpoint public ne livre que les informations de vérification prévues par le contrôleur. Le QR n'est pas une preuve de paiement à lui seul : il ouvre la vérification serveur. La génération de QR côté web dépend de `qrcode.react`; une vérification mobile réelle avec plusieurs lecteurs reste à effectuer.

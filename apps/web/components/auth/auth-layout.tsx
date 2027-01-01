@@ -1,4 +1,5 @@
 import { BrandMark } from '@/components/layout/brand'
+import Link from 'next/link'
 
 export function AuthLayout({ title, description, children, wide = false }: { title: string; description: string; children: React.ReactNode; wide?: boolean }) {
   return (
@@ -31,6 +32,7 @@ export function AuthLayout({ title, description, children, wide = false }: { tit
             <p className="text-sm leading-relaxed text-muted-foreground">{description}</p>
           </div>
           {children}
+          <p className="text-center text-xs text-muted-foreground">Un reçu ou billet à vérifier ? <Link href="/verify" className="font-medium text-primary hover:underline">Vérifier son authenticité</Link></p>
         </div>
       </main>
     </div>

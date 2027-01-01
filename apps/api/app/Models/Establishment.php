@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 #[Fillable([
     'organization_id', 'name', 'timezone', 'matricule_prefix',
@@ -136,6 +137,21 @@ class Establishment extends Model
     public function studentFeePayments(): HasMany
     {
         return $this->hasMany(StudentFeePayment::class);
+    }
+
+    public function derogations(): HasMany
+    {
+        return $this->hasMany(Derogation::class);
+    }
+
+    public function schoolFeeMobilePaymentSetting(): HasOne
+    {
+        return $this->hasOne(SchoolFeeMobilePaymentSetting::class);
+    }
+
+    public function schoolFeeMobileTransactions(): HasMany
+    {
+        return $this->hasMany(SchoolFeeMobileTransaction::class);
     }
 
     public function announcements(): HasMany

@@ -18,7 +18,9 @@ use App\Models\StudentFeeCharge;
 use App\Models\StudentFeeChargeAdjustment;
 use App\Models\StudentFeePayment;
 use App\Models\StudentFeePaymentAllocation;
-use App\Services\EstablishmentCodeGenerator;
+use App\Services\DocumentVerificationToken;
+use App\Services\FinancialDerogationService;
+use App\Services\ReceiptNumberGenerator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\JsonResponse;
@@ -586,17 +588,20 @@ class EstablishmentSchoolFeeController extends Controller
         ]);
     }
 
-    public function receipt(Establishment $establishment, int $payment): Response
+    public function receipt(Establishment $establishment, int $payment, DocumentVerificationToken $verificationTokens): Response
     {
         $record = $establishment->studentFeePayments()
             ->with(['establishment', 'student.enrollments.classroom.academicStructureNode.parent.parent.parent.parent.parent', 'schoolFee', 'cashbox', 'allocations.charge.schoolFee'])
             ->whereKey($payment)
             ->firstOrFail();
 
-        return response()->view('school-payment-receipt', ['payment' => $record]);
+        return response()->view('school-payment-receipt', [
+            'payment' => $record,
+            'verificationToken' => $verificationTokens->create('receipt', (int) $record->getKey()),
+        ]);
     }
 
-    public function collect(Request $request, Establishment $establishment): JsonResponse
+    public function collect(Request $request, Establishment $establishment, ReceiptNumberGenerator $receiptNumbers, FinancialDerogationService $derogations): JsonResponse
     {
         $validated = $request->validate([
             'student_id' => ['required', 'integer'],
@@ -629,7 +634,7 @@ class EstablishmentSchoolFeeController extends Controller
             'reference' => trim((string) ($validated['reference'] ?? '')),
         ]);
 
-        [$payment, $created] = DB::transaction(function () use ($allocationInputs, $establishment, $fingerprint, $request, $validated): array {
+        [$payment, $created] = DB::transaction(function () use ($allocationInputs, $establishment, $fingerprint, $receiptNumbers, $request, $validated): array {
             $chargeIds = array_map(fn (array $allocation): int => (int) $allocation['charge_id'], $allocationInputs);
             $charges = $establishment->studentFeeCharges()
                 ->whereIn('id', $chargeIds)
@@ -760,12 +765,9 @@ class EstablishmentSchoolFeeController extends Controller
                 ]);
             }
 
-            $receiptSequence = $this->nextReceiptSequence($establishment);
-            $receiptPrefix = strtoupper(trim((string) $establishment->matricule_prefix));
-            if ($receiptPrefix === '') {
-                $receiptPrefix = EstablishmentCodeGenerator::matriculePrefix($establishment->name);
-            }
-            $receiptNo = sprintf('%s-R%05d', $receiptPrefix, $receiptSequence);
+            $receipt = $receiptNumbers->allocate($establishment);
+            $receiptSequence = $receipt['sequence'];
+            $receiptNo = $receipt['receipt_no'];
             $firstAllocation = $allocations[0];
             $student = $charge->student;
             $classNameSnapshot = $charge->enrollment?->classroom?->full_name;
@@ -820,6 +822,16 @@ class EstablishmentSchoolFeeController extends Controller
 
             return [$payment->load(['student', 'schoolFee', 'recordedBy', 'cashbox', 'allocations.charge.schoolFee']), true];
         }, 3);
+
+        if ($created) {
+            $enrollment = $establishment->studentEnrollments()
+                ->where('student_id', $payment->student_id)
+                ->where('school_year_id', $payment->school_year_id)
+                ->first();
+            if ($enrollment !== null) {
+                $derogations->honorIfSettled($enrollment);
+            }
+        }
 
         return response()->json(
             ['data' => $this->paymentPayload($payment)],
@@ -1229,34 +1241,6 @@ class EstablishmentSchoolFeeController extends Controller
             ->sum('amount_applied');
 
         return number_format((float) $amount, 2, '.', '');
-    }
-
-    private function nextReceiptSequence(Establishment $establishment): int
-    {
-        $timestamp = now('Africa/Kinshasa');
-        $existingMaximum = (int) $establishment->studentFeePayments()->max('receipt_sequence');
-        DB::table('establishment_receipt_counters')->insertOrIgnore([
-            'establishment_id' => $establishment->getKey(),
-            'last_sequence' => $existingMaximum,
-            'created_at' => $timestamp,
-            'updated_at' => $timestamp,
-        ]);
-
-        $counter = DB::table('establishment_receipt_counters')
-            ->where('establishment_id', $establishment->getKey())
-            ->lockForUpdate()
-            ->first();
-
-        if ($counter === null) {
-            throw new \RuntimeException('Le compteur de reçus de l’année scolaire est indisponible.');
-        }
-
-        $nextSequence = max((int) $counter->last_sequence, $existingMaximum) + 1;
-        DB::table('establishment_receipt_counters')
-            ->where('id', $counter->id)
-            ->update(['last_sequence' => $nextSequence, 'updated_at' => $timestamp]);
-
-        return $nextSequence;
     }
 
     private function convertAmount(float $amount, string $fromCurrency, string $toCurrency, float $cdfPerUsd): float

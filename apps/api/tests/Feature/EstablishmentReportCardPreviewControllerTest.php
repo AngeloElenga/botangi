@@ -110,7 +110,7 @@ class EstablishmentReportCardPreviewControllerTest extends PlatformApiTestCase
             'academic_period_id' => $secondPeriod->id,
             'coefficient' => 2,
         ]);
-        $this->connecterGestionnaireEtablissementAvec('pedagogy.view', $fixture['establishment']);
+        $this->connecterGestionnaireEtablissementAvec('pedagogy.validate', $fixture['establishment']);
 
         $this->getJson($this->url($fixture['establishment'], $fixture['year'], $fixture['classroom']))
             ->assertOk()
@@ -142,7 +142,7 @@ class EstablishmentReportCardPreviewControllerTest extends PlatformApiTestCase
         $fixture = $this->creerFixture();
         $otherYear = SchoolYear::factory()->for($fixture['establishment'])->create(['label' => '2027-2028']);
         $otherClassroom = $this->creerClasse($fixture['establishment'], $otherYear);
-        $this->connecterGestionnaireEtablissementAvec('pedagogy.view', $fixture['establishment']);
+        $this->connecterGestionnaireEtablissementAvec('pedagogy.validate', $fixture['establishment']);
 
         $this->getJson($this->url($fixture['establishment'], $fixture['year'], $otherClassroom))
             ->assertNotFound();

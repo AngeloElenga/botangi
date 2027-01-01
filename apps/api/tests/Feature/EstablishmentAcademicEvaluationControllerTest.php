@@ -17,7 +17,7 @@ class EstablishmentAcademicEvaluationControllerTest extends PlatformApiTestCase
     public function test_cree_une_evaluation_et_retourne_les_eleves_inscrits_dans_sa_grille(): void
     {
         $fixture = $this->creerFixture();
-        $this->connecterGestionnaireEtablissementAvecPermissions(['pedagogy.view', 'pedagogy.grade'], $fixture['establishment']);
+        $this->connecterGestionnaireEtablissementAvecPermissions(['pedagogy.view', 'pedagogy.manage', 'pedagogy.grade'], $fixture['establishment']);
 
         $response = $this->postJson($this->url($fixture['establishment']), $this->payload($fixture))
             ->assertCreated()
@@ -47,7 +47,7 @@ class EstablishmentAcademicEvaluationControllerTest extends PlatformApiTestCase
     public function test_enregistre_et_verrouille_les_notes_apres_validation_complete(): void
     {
         $fixture = $this->creerFixture();
-        $this->connecterGestionnaireEtablissementAvecPermissions(['pedagogy.view', 'pedagogy.grade'], $fixture['establishment']);
+        $this->connecterGestionnaireEtablissementAvecPermissions(['pedagogy.view', 'pedagogy.grade', 'pedagogy.validate'], $fixture['establishment']);
         $evaluation = $this->creerEvaluation($fixture);
 
         $this->postJson($this->url($fixture['establishment'], "/{$evaluation->id}/validate"))
@@ -108,7 +108,7 @@ class EstablishmentAcademicEvaluationControllerTest extends PlatformApiTestCase
             'is_active' => true,
         ]);
         $otherCourse = $otherLevel->academicCourses()->create(['code' => 'MATH-001', 'label' => 'Mathématiques']);
-        $this->connecterGestionnaireEtablissementAvecPermissions(['pedagogy.view', 'pedagogy.grade'], $fixture['establishment']);
+        $this->connecterGestionnaireEtablissementAvecPermissions(['pedagogy.view', 'pedagogy.manage', 'pedagogy.grade'], $fixture['establishment']);
 
         $this->postJson($this->url($fixture['establishment']), [
             ...$this->payload($fixture),

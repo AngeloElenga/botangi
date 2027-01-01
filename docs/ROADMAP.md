@@ -29,13 +29,13 @@ La réalisation se fait par lots. Les règles métier sont validées avant les �
 | 10 | Administration de la plateforme | En cours : plans, abonnements par établissement, taux plateforme et paiement d'abonnement factice/CinetPay existent; les compteurs de base du tableau plateforme sont maintenant servis par Laravel. La facturation complète reste à terminer. |
 | 11 | Libre-service des organisations | Socle en place : organisation, établissements, utilisateurs et invitations sont gérables côté client; finir les écrans et scénarios de rôles/permissions. |
 | 12 | Paramétrage des établissements par le client | En cours : profils, années, structure et options configurables; finaliser les parcours et éviter la configuration manuelle répétitive. |
-| 13 | Élèves et personnel | Opérations de base en place (inscription, modification, affectation, fonctions); l'import Excel est câblé, l'installation de la bibliothèque et sa validation restent à terminer. |
+| 13 | Élèves et personnel | Inscriptions, modification et imports Excel sont câblés; PhpSpreadsheet 5.14.0 est installé et les tests API passent. Recette sur de vrais classeurs des écoles à faire. |
 | 14 | Gestion pédagogique | En cours : cours, évaluations, notes et configuration de calcul sont présents; terminer la validation et la génération/impression des bulletins définitifs. |
 | 15 | Gestion des présences | Socle en place pour élèves, personnel, justifications et tendances; vérifier les scénarios de clôture et la cohérence des tableaux de bord. |
-| 16 | Gestion financière | En cours : frais, paiements en caisse, reçus, dépenses, budgets et clôtures existent; paiement Mobile Money parent, reversements aux écoles et rapprochement fournisseur restent à terminer. |
-| 17 | Espace parent et communication | Portail parent et communiqués intégrés en place; parcours de paiement en ligne et envoi SMS réel, e-mail et WhatsApp restent à ajouter. |
-| 18 | Tests, sécurité et performances | En cours en continu : tests fonctionnels présents; compléter les imports, paiements Mobile Money, permissions et vérifications multi-tenant avant pilote. |
+| 16 | Gestion financière | Frais, caisse, dépenses, reçus et paiement scolaire parent FakeGateway sont présents; intégration fournisseur, rapprochements et reversements réels restent à faire. |
+| 17 | Espace parent et communication | Enfants, frais, résultats, communiqués et demande de paiement scolaire sont intégrés; notifications SMS réelles, e-mail et WhatsApp restent à raccorder. |
+| 18 | Tests, sécurité et performances | Suite API complète : 223 tests et 1 346 assertions réussis; typecheck et build web réussis. Tests de charge et recette manuelle multi-appareils restent à faire. |
 | 19 | Déploiement pilote | À faire après recette. |
 | 20 | Mise en production | À faire après validation du pilote. |
 
-Les états « en cours » signalent qu'un socle existe mais que le parcours n'est pas encore complet. Le prochain lot prioritaire est : appliquer et vérifier la migration des permissions de tableaux de bord, terminer l'installation/validation de PhpSpreadsheet, puis livrer le paiement parent avec collecte Botangi par défaut et compte marchand direct en option. Les reversements, frais et remboursements en production dépendent de l'accord du fournisseur. Voir docs/PROGRESS.md et docs/DECISIONS.md.
+Les statuts En cours signalent un socle existant mais un parcours encore incomplet. Les priorités sont la recette parent et finance, les imports sur classeurs réels, puis le fournisseur Mobile Money autorisé, les rapprochements et reversements. Les tests de charge et la recette pilote précèdent la mise en production. Voir docs/PROGRESS.md et docs/DECISIONS.md.

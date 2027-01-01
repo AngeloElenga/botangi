@@ -2,9 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Models\AcademicStructureNode;
+use App\Models\Classroom;
 use App\Models\Establishment;
 use App\Models\Guardian;
+use App\Models\SchoolYear;
 use App\Models\Student;
+use App\Models\StudentEnrollment;
 use App\Models\User;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
@@ -49,6 +53,7 @@ class EstablishmentAnnouncementControllerTest extends PlatformApiTestCase
         $parent = User::factory()->create(['is_active' => true]);
         $guardian = Guardian::factory()->create(['user_id' => $parent->getKey()]);
         $student = Student::factory()->create(['establishment_id' => $linkedEstablishment->getKey()]);
+        $this->inscrireDansAnneeActive($linkedEstablishment, $student);
         $guardian->students()->attach($student, ['relation' => 'mere', 'is_primary' => true]);
 
         $linkedEstablishment->announcements()->create([
@@ -89,6 +94,7 @@ class EstablishmentAnnouncementControllerTest extends PlatformApiTestCase
         $establishment = Establishment::factory()->create();
         $guardian = Guardian::factory()->create(['phone' => '+243812345678']);
         $student = Student::factory()->create(['establishment_id' => $establishment->getKey()]);
+        $this->inscrireDansAnneeActive($establishment, $student);
         $guardian->students()->attach($student, ['relation' => 'mere', 'is_primary' => true]);
         $this->connecterGestionnaireEtablissementAvecPermissions(['communication.send'], $establishment);
 
@@ -117,5 +123,25 @@ class EstablishmentAnnouncementControllerTest extends PlatformApiTestCase
             'channels' => ['email'],
         ])->assertUnprocessable()
             ->assertJsonValidationErrors(['channels.0']);
+    }
+
+    private function inscrireDansAnneeActive(Establishment $establishment, Student $student): void
+    {
+        $schoolYear = SchoolYear::factory()->for($establishment)->create(['is_current' => true]);
+        $node = AcademicStructureNode::factory()->for($schoolYear)->create([
+            'kind' => 'niveau',
+            'label' => '1re ann?e',
+        ]);
+        $classroom = Classroom::factory()->for($schoolYear)->create([
+            'establishment_id' => $establishment->getKey(),
+            'academic_structure_node_id' => $node->getKey(),
+        ]);
+        StudentEnrollment::factory()->create([
+            'establishment_id' => $establishment->getKey(),
+            'student_id' => $student->getKey(),
+            'school_year_id' => $schoolYear->getKey(),
+            'classroom_id' => $classroom->getKey(),
+            'is_current' => true,
+        ]);
     }
 }

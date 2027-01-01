@@ -14,7 +14,7 @@ class EstablishmentAcademicCourseControllerTest extends PlatformApiTestCase
         $establishment = Establishment::factory()->create();
         $schoolYear = SchoolYear::factory()->for($establishment)->create(['is_current' => true]);
         $level = $this->creerNiveau($schoolYear);
-        $this->connecterGestionnaireEtablissementAvec('settings.manage', $establishment);
+        $this->connecterGestionnaireEtablissementAvec('pedagogy.manage', $establishment);
 
         $this->postJson("/api/v1/establishments/{$establishment->id}/academic-courses", [
             'school_year_id' => $schoolYear->id,
@@ -45,7 +45,7 @@ class EstablishmentAcademicCourseControllerTest extends PlatformApiTestCase
         $secondLevel = $this->creerNiveau($secondYear);
         $firstCourse = $firstLevel->academicCourses()->create(['code' => 'FR01', 'label' => 'Français']);
         $secondLevel->academicCourses()->create(['code' => 'FR01', 'label' => 'Français']);
-        $this->connecterGestionnaireEtablissementAvec('settings.manage', $establishment);
+        $this->connecterGestionnaireEtablissementAvec('pedagogy.view', $establishment);
 
         $this->getJson("/api/v1/establishments/{$establishment->id}/academic-courses?school_year_id={$firstYear->id}")
             ->assertOk()
@@ -74,7 +74,7 @@ class EstablishmentAcademicCourseControllerTest extends PlatformApiTestCase
         $schoolYear = SchoolYear::factory()->for($establishment)->create();
         $foreignYear = SchoolYear::factory()->for($otherEstablishment)->create();
         $foreignLevel = $this->creerNiveau($foreignYear);
-        $this->connecterGestionnaireEtablissementAvec('settings.manage', $establishment);
+        $this->connecterGestionnaireEtablissementAvec('pedagogy.manage', $establishment);
 
         $this->postJson("/api/v1/establishments/{$establishment->id}/academic-courses", [
             'school_year_id' => $schoolYear->id,
@@ -97,7 +97,7 @@ class EstablishmentAcademicCourseControllerTest extends PlatformApiTestCase
             'position' => 0,
             'is_active' => true,
         ]);
-        $this->connecterGestionnaireEtablissementAvec('settings.manage', $establishment);
+        $this->connecterGestionnaireEtablissementAvec('pedagogy.manage', $establishment);
 
         $this->postJson("/api/v1/establishments/{$establishment->id}/academic-courses", [
             'school_year_id' => $schoolYear->id,
@@ -117,7 +117,7 @@ class EstablishmentAcademicCourseControllerTest extends PlatformApiTestCase
         $otherYear = SchoolYear::factory()->for($otherEstablishment)->create();
         $otherLevel = $this->creerNiveau($otherYear);
         $otherCourse = $otherLevel->academicCourses()->create(['code' => 'FR01', 'label' => 'Français']);
-        $this->connecterGestionnaireEtablissementAvecPermissions(['settings.manage', 'pedagogy.view'], $establishment);
+        $this->connecterGestionnaireEtablissementAvecPermissions(['pedagogy.manage', 'pedagogy.view'], $establishment);
 
         $this->getJson("/api/v1/establishments/{$establishment->id}/academic-courses?school_year_id={$otherYear->id}")
             ->assertNotFound();
@@ -137,7 +137,7 @@ class EstablishmentAcademicCourseControllerTest extends PlatformApiTestCase
         $schoolYear = SchoolYear::factory()->for($establishment)->create();
         $level = $this->creerNiveau($schoolYear);
         $level->academicCourses()->create(['code' => 'MATH01', 'label' => 'Mathématiques']);
-        $this->connecterGestionnaireEtablissementAvec('settings.manage', $establishment);
+        $this->connecterGestionnaireEtablissementAvec('pedagogy.manage', $establishment);
 
         $this->postJson("/api/v1/establishments/{$establishment->id}/academic-courses", [
             'school_year_id' => $schoolYear->id,
@@ -156,7 +156,7 @@ class EstablishmentAcademicCourseControllerTest extends PlatformApiTestCase
         $establishment = Establishment::factory()->create();
         $schoolYear = SchoolYear::factory()->for($establishment)->create();
         $level = $this->creerNiveau($schoolYear);
-        $this->connecterGestionnaireEtablissementAvec('settings.manage', $establishment);
+        $this->connecterGestionnaireEtablissementAvec('pedagogy.manage', $establishment);
 
         $this->postJson("/api/v1/establishments/{$establishment->id}/academic-courses", [
             'school_year_id' => $schoolYear->id,
@@ -176,7 +176,7 @@ class EstablishmentAcademicCourseControllerTest extends PlatformApiTestCase
         $schoolYear = SchoolYear::factory()->for($establishment)->create();
         $level = $this->creerNiveau($schoolYear);
         $course = $level->academicCourses()->create(['code' => 'MAT-001', 'label' => 'Mathématiques']);
-        $this->connecterGestionnaireEtablissementAvec('settings.manage', $establishment);
+        $this->connecterGestionnaireEtablissementAvec('pedagogy.manage', $establishment);
 
         $this->patchJson("/api/v1/establishments/{$establishment->id}/academic-courses/{$course->id}", [
             'code' => 'FAUX-999',
@@ -196,7 +196,7 @@ class EstablishmentAcademicCourseControllerTest extends PlatformApiTestCase
         $schoolYear = SchoolYear::factory()->for($establishment)->create();
         $level = $this->creerNiveau($schoolYear);
         $course = $level->academicCourses()->create(['code' => 'SCI01', 'label' => 'Sciences']);
-        $this->connecterGestionnaireEtablissementAvec('settings.manage', $establishment);
+        $this->connecterGestionnaireEtablissementAvec('pedagogy.manage', $establishment);
 
         $this->patchJson("/api/v1/establishments/{$establishment->id}/academic-courses/{$course->id}", [
             'is_active' => false,

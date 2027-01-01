@@ -1,12 +1,12 @@
 ﻿# Inventaire API — Botangi
 
-Date de première observation : 9 décembre 2026. Vérification du code : 29 décembre 2026.
+Date de première observation : 9 décembre 2026. Vérification du code : 1er janvier 2027.
 
 ## Conclusion historique et état courant
 
-Le constat du 9 décembre ci-dessous est désormais historique. Une vérification de `routes/api.php` et `php artisan route:list --path=api/v1 --json` le 29 décembre montre des routes Laravel métier actives. Les tables d'endpoints plus bas décrivent les anciennes hypothèses frontend et ne doivent pas être prises comme un inventaire complet ou comme un contrat actuel.
+Le constat du 9 décembre ci-dessous est désormais historique. La vérification de `routes/api.php` et `php artisan route:list --path=api/v1 --json` le 1er janvier 2027 confirme des routes Laravel métier actives. Les tables d'endpoints plus bas décrivent les anciennes hypothèses frontend et ne doivent pas être prises comme un inventaire complet ou comme un contrat actuel.
 
-L'API actuelle expose notamment l'authentification, organisations/établissements et affectations, élèves et responsables, personnel, années/structure/cours/évaluations, présences, frais/paiements/reçus, dépenses/caisses, abonnements, consultation parent et les endpoints `/api/v1/platform/dashboard`, `/api/v1/organizations/{organization}/dashboard` et `/api/v1/establishments/{establishment}/dashboard`. Ces agrégats respectent les portées serveur et gardent USD/CDF séparés. Une migration additive accorde les permissions de dashboard aux rôles standards existants; chaque base doit l'appliquer. Les routes d'import Excel élèves/personnel sont présentes, mais l'installation de PhpSpreadsheet attend encore Composer. Le paiement scolaire en ligne par le parent n'est pas exposé.
+L'API actuelle expose notamment l'authentification Sanctum, organisations/établissements et affectations, élèves et responsables, personnel, années/structure/cours/évaluations, présences, frais/paiements/reçus, dépenses/caisses, abonnements, communiqués, portail parent et les tableaux de bord plateforme/organisation/établissement. Des routes dédiées couvrent les imports Excel, dérogations financières, initiation et simulation de paiement scolaire parent FakeGateway, configuration et consultation de ces transactions, ainsi que la vérification des reçus et tickets par jeton. PhpSpreadsheet 5.14.0 est installé. Le paiement scolaire réel, le rapprochement et le reversement par fournisseur ne sont pas intégrés.
 
 Les contrats détaillés de l'API courante restent à documenter endpoint par endpoint. Ne pas interpréter l'inventaire initial supposé ci-dessous comme une garantie de réponse ou de route.
 

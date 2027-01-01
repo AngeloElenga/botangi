@@ -3,7 +3,9 @@
 namespace App\Providers;
 
 use App\Payments\CinetPaySubscriptionPaymentGateway;
+use App\Payments\FakeSchoolFeeGateway;
 use App\Payments\FakeSubscriptionPaymentGateway;
+use App\Payments\SchoolFeeGatewayInterface;
 use App\Payments\SubscriptionPaymentGateway;
 use App\Sms\FakeSmsGateway;
 use App\Sms\SmsGateway;
@@ -45,6 +47,18 @@ class AppServiceProvider extends ServiceProvider
                 'fake' => new FakeSubscriptionPaymentGateway,
                 'cinetpay' => app(CinetPaySubscriptionPaymentGateway::class),
                 default => throw new \RuntimeException("Passerelle de paiement inconnue : {$driver}"),
+            };
+        });
+
+        $this->app->bind(SchoolFeeGatewayInterface::class, function (): SchoolFeeGatewayInterface {
+            $driver = config('services.school_fee_payment.driver', 'fake');
+            if ($driver === 'fake' && app()->isProduction()) {
+                throw new \RuntimeException('Le paiement scolaire simulé est interdit en production. Configurez un agrégateur de paiement.');
+            }
+
+            return match ($driver) {
+                'fake' => new FakeSchoolFeeGateway,
+                default => throw new \RuntimeException("Passerelle de paiement scolaire inconnue : {$driver}"),
             };
         });
     }

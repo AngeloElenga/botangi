@@ -112,7 +112,8 @@ class SchoolPaymentReceiptTest extends PlatformApiTestCase
             ->assertSee('Minerval')
             ->assertSee('Frais de laboratoire')
             ->assertSee('1re Primaire')
-            ->assertSee('size: 80mm 80mm');
+            ->assertSee('size: 80mm auto')
+            ->assertSee('data-document-verification-token=', false);
 
         $autreEtablissement = Establishment::factory()->create();
         $this->get($this->url($autreEtablissement, "/payments/{$paymentId}/receipt"))
