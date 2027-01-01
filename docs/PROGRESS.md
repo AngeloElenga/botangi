@@ -29,7 +29,7 @@ Le dépôt reste relié à GitHub. La fiche de validation de la Mission 05 est d
 | 15 | Présences | Saisie des élèves/personnel et rapports présents; vérifier responsive, périodes de clôture et tableaux de bord. |
 | 16 | Finances scolaires | Frais, paiements en caisse, reçus, dépenses, budgets et clôtures présents; paiement parent avec FakeGateway en place. Fournisseur réel, rapprochement et reversement non implémentés. |
 | 17 | Espace parent | Enfants, présences, frais, résultats, communiqués, demandes de dérogation et initiation de paiement scolaire consultables; SMS réel, e-mail et WhatsApp restent externes. |
-| 18 | Tests, sécurité et performances | Les 223 tests API (1 346 assertions), le contrôle TypeScript et le build Next.js passent. La charge, la recette manuelle sur téléphones et le fournisseur réel restent à faire. |
+| 18 | Tests, sécurité et performances | Vérification automatisée réussie : 223 tests API (1 347 assertions), contrôle TypeScript et build Next.js. Les contrôles incluent l'isolation plateforme/établissement et l'accès aux reçus. Test de charge réaliste et recette manuelle sur téléphones restent à faire. |
 | 19–20 | Pilote et production | Non commencés : dépendent de la recette métier, de la configuration fournisseur et des vérifications de sécurité. |
 
 ## Parcours d'inscription client
@@ -55,13 +55,14 @@ Laravel expose des routes pour organisations, établissements, rôles, élèves 
 
 L'audit AStore a confirmé des rôles d'employés à capacités limitées, un contrôle de route côté Laravel, des permissions admin distinctes et une passerelle Mobile Money avec états asynchrones/idempotents. Botangi reprend déjà le principe des portées distinctes. Les prix, commissions, comptes portefeuille et séquestres AStore ne sont pas transposables aux frais scolaires.
 
-## Recette de la Mission 18 — 1er janvier 2027
+## Recette de la Mission 18 — 2 janvier 2027
 
-- php artisan test --compact : 223 tests réussis, 1 346 assertions.
-- vendor/bin/pint --dirty --format agent a formaté les fichiers PHP modifiés.
+- php artisan test --compact : 223 tests réussis, 1 347 assertions. Les tests de conversion de devise, d'inscription et de reçu ont été mis à jour pour suivre le comportement actuel.
+- Pint a validé les trois fichiers de tests PHP modifiés.
 - npm run typecheck et npm run build réussis dans apps/web.
-- Les routes Sanctum et de connexion existent; le proxy Next/Laravel répond 204 pour le cookie CSRF et 200 pour /api/v1/health.
-- Tests de charge, essai sur iPhone/Android, recette de classeurs scolaires réels et intégration Mobile Money réelle restent à faire.
+- GET http://127.0.0.1:8000/api/v1/health répond 200.
+- Les tests couvrent notamment le refus d'accès d'un administrateur BOTANGI aux ressources scolaires et le refus d'accès à un reçu d'un autre établissement.
+- Aucun outil de charge n'est installé; un test de charge réaliste et la recette manuelle iPhone/Android restent à faire.
 ## Publication
 
 Le lot précédent de modèle ITM et d'élargissement des écrans a été publié sous le commit f8d1797. Le présent document consigne le passage au parcours client autonome.

@@ -34,7 +34,7 @@ La réalisation se fait par lots. Les règles métier sont validées avant les �
 | 15 | Gestion des présences | Socle en place pour élèves, personnel, justifications et tendances; vérifier les scénarios de clôture et la cohérence des tableaux de bord. |
 | 16 | Gestion financière | Frais, caisse, dépenses, reçus et paiement scolaire parent FakeGateway sont présents; intégration fournisseur, rapprochements et reversements réels restent à faire. |
 | 17 | Espace parent et communication | Enfants, frais, résultats, communiqués et demande de paiement scolaire sont intégrés; notifications SMS réelles, e-mail et WhatsApp restent à raccorder. |
-| 18 | Tests, sécurité et performances | Suite API complète : 223 tests et 1 346 assertions réussis; typecheck et build web réussis. Tests de charge et recette manuelle multi-appareils restent à faire. |
+| 18 | Tests, sécurité et performances | Vérification automatisée réussie : 223 tests API et 1 347 assertions; typecheck et build web réussis. Les tests couvrent l'isolation plateforme/établissement. Test de charge réaliste et recette manuelle multi-appareils restent à faire. |
 | 19 | Déploiement pilote | À faire après recette. |
 | 20 | Mise en production | À faire après validation du pilote. |
 

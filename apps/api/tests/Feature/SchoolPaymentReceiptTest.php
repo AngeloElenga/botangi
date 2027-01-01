@@ -112,7 +112,8 @@ class SchoolPaymentReceiptTest extends PlatformApiTestCase
             ->assertSee('Minerval')
             ->assertSee('Frais de laboratoire')
             ->assertSee('1re Primaire')
-            ->assertSee('size: 80mm auto')
+            ->assertSee('@page receipt-thermal { size: auto; margin: 0; }')
+            ->assertSee('width: 64mm;')
             ->assertSee('data-document-verification-token=', false);
 
         $autreEtablissement = Establishment::factory()->create();

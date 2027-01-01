@@ -26,6 +26,7 @@ class RegistrationControllerTest extends TestCase
         $response = $this->postJson('/api/v1/register', [
             'name' => 'Jean Bobele',
             'email' => 'jean@example.cd',
+            'phone' => '+243812345678',
             'password' => 'Mot-de-passe-solide-2026',
             'password_confirmation' => 'Mot-de-passe-solide-2026',
             'organization_name' => 'Groupe Bobele',

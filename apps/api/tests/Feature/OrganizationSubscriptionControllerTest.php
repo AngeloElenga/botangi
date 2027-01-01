@@ -29,11 +29,11 @@ class OrganizationSubscriptionControllerTest extends TestCase
         $this->seed([PermissionSeeder::class, RoleSeeder::class]);
         [$user, $establishment, $subscription] = $this->creerEspaceAvecAbonnement();
         PlatformExchangeRate::query()->create([
-            'effective_date' => now()->toDateString(),
+            'effective_date' => now('Africa/Kinshasa')->toDateString(),
             'cdf_per_usd' => '2800.000000',
         ]);
         $this->assertNotNull(PlatformExchangeRate::query()
-            ->whereDate('effective_date', '<=', now()->toDateString())
+            ->whereDate('effective_date', now('Africa/Kinshasa')->toDateString())
             ->latest('effective_date')
             ->first());
 
