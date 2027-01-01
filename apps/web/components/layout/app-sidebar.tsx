@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
+import useSWR from 'swr'
 import { Check, ChevronsUpDown, LogOut } from 'lucide-react'
 import {
   Sidebar,
@@ -30,6 +31,7 @@ import { useAuth, spaceHome, type Space } from '@/lib/auth/auth-context'
 import { NAV, SPACE_LABELS } from './nav-config'
 import { initials } from '@/lib/utils/format'
 import { BrandMark } from './brand'
+import { parentService } from '@/features/parent/service'
 
 function ContextSwitcher({ space }: { space: Space }) {
   const { session, activeSchool, activeOrganization, setActiveSchoolId, setActiveOrganizationId } = useAuth()
@@ -112,6 +114,11 @@ export function AppSidebar({ space }: { space: Space }) {
   const pathname = usePathname()
   const router = useRouter()
   const { can, session, spaces, logout } = useAuth()
+  const guardianId = session?.guardianId ?? ''
+  const { data: parentAnnouncements } = useSWR(
+    space === 'parent' && guardianId ? ['parent-announcements', guardianId] : null,
+    () => parentService.announcements(guardianId),
+  )
 
   const groups = NAV[space]
     .map((g) => ({ ...g, items: g.items.filter((i) => !i.permission || can(i.permission)) }))
@@ -151,6 +158,11 @@ export function AppSidebar({ space }: { space: Space }) {
                     <SidebarMenuButton isActive={isActive(item.href)} tooltip={item.title} render={<Link href={item.href} />}>
                       <item.icon />
                       <span>{item.title}</span>
+                      {space === 'parent' && item.href === '/parent/announcements' && (parentAnnouncements?.unreadCount ?? 0) > 0 && (
+                        <span className="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-semibold text-primary-foreground">
+                          {parentAnnouncements?.unreadCount}
+                        </span>
+                      )}
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                 ))}

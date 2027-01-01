@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['establishment_id', 'student_id', 'school_year_id', 'classroom_id', 'type', 'is_current', 'enrolled_at', 'note'])]
+#[Fillable(['establishment_id', 'student_id', 'school_year_id', 'classroom_id', 'type', 'is_current', 'parent_is_staff', 'enrolled_at', 'note'])]
 class StudentEnrollment extends Model
 {
     /** @use HasFactory<StudentEnrollmentFactory> */
@@ -38,6 +38,7 @@ class StudentEnrollment extends Model
     {
         return [
             'is_current' => 'boolean',
+            'parent_is_staff' => 'boolean',
             'enrolled_at' => 'date',
         ];
     }

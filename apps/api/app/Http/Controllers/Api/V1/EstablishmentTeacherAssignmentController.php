@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Resources\Api\V1\AcademicCourseResource;
 use App\Models\AcademicCourse;
 use App\Models\Classroom;
 use App\Models\Establishment;
@@ -11,12 +12,32 @@ use App\Models\TeacherAssignment;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
 
 class EstablishmentTeacherAssignmentController extends Controller
 {
+    public function courses(Establishment $establishment): AnonymousResourceCollection
+    {
+        $schoolYear = $establishment->schoolYears()->where('is_current', true)->first();
+
+        if ($schoolYear === null) {
+            return AcademicCourseResource::collection(collect());
+        }
+
+        return AcademicCourseResource::collection(
+            AcademicCourse::query()
+                ->where('is_active', true)
+                ->whereHas('academicStructureNode', fn (Builder $query) => $query->where('school_year_id', $schoolYear->getKey()))
+                ->with('academicStructureNode.parent.parent.parent')
+                ->orderBy('academic_structure_node_id')
+                ->orderBy('code')
+                ->get(),
+        );
+    }
+
     public function index(Establishment $establishment): JsonResponse
     {
         $schoolYear = $establishment->schoolYears()->where('is_current', true)->first();
@@ -57,7 +78,7 @@ class EstablishmentTeacherAssignmentController extends Controller
             ->whereKey($validated['classroom_id'])
             ->first();
         if (! $classroom instanceof Classroom) {
-            throw ValidationException::withMessages(['classroom_id' => ['Choisissez une classe de l?ann?e scolaire active de cet ?tablissement.']]);
+            throw ValidationException::withMessages(['classroom_id' => ['Choisissez une classe de l’année scolaire active de cet établissement.']]);
         }
 
         $staff = $establishment->staffMembers()
@@ -77,7 +98,7 @@ class EstablishmentTeacherAssignmentController extends Controller
                 ->whereKey($classroom->academic_structure_node_id))
             ->first();
         if (! $course instanceof AcademicCourse) {
-            throw ValidationException::withMessages(['academic_course_id' => ['Le cours doit ?tre actif et rattach? au niveau p?dagogique de cette classe.']]);
+            throw ValidationException::withMessages(['academic_course_id' => ['Le cours doit être actif et rattaché au niveau pédagogique de cette classe.']]);
         }
 
         $assignment = DB::transaction(function () use ($establishment, $schoolYear, $classroom, $course, $staff, $validated): TeacherAssignment {
@@ -97,7 +118,7 @@ class EstablishmentTeacherAssignmentController extends Controller
 
             if ($overlap) {
                 throw ValidationException::withMessages([
-                    'start_time' => ['Cet horaire chevauche d?j? un cours pour cet enseignant ou cette classe.'],
+                    'start_time' => ['Cet horaire chevauche déjà un cours pour cet enseignant ou cette classe.'],
                 ]);
             }
 

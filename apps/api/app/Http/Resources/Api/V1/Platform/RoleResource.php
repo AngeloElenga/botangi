@@ -25,6 +25,15 @@ class RoleResource extends JsonResource
             'scope' => $this->scope === 'establishment' ? 'school' : $this->scope,
             'description' => $this->description,
             'permissions' => $permissions->values()->all(),
+            'permission_details' => $this->permissions
+                ->filter(fn ($permission): bool => $permissions->contains($permission->code))
+                ->map(fn ($permission): array => [
+                    'code' => $permission->code,
+                    'label' => $permission->name,
+                    'description' => $permission->description,
+                ])
+                ->values()
+                ->all(),
         ];
     }
 }

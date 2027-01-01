@@ -6,13 +6,14 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['establishment_id', 'author_user_id', 'title', 'body', 'audience', 'channels', 'published_at'])]
+#[Fillable(['establishment_id', 'author_user_id', 'title', 'body', 'audience', 'target_type', 'target_ids', 'channels', 'published_at'])]
 class SchoolAnnouncement extends Model
 {
     protected function casts(): array
     {
         return [
             'channels' => 'array',
+            'target_ids' => 'array',
             'published_at' => 'datetime',
         ];
     }

@@ -11,8 +11,10 @@ use App\Models\Classroom;
 use App\Models\Establishment;
 use App\Models\SchoolYear;
 use App\Models\StudentEnrollment;
+use App\Services\TeacherAssignmentScope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -34,8 +36,23 @@ class EstablishmentAcademicEvaluationController extends Controller
             return response()->json(['data' => []]);
         }
 
-        $evaluations = $this->evaluationsFor($establishment)
-            ->where('school_year_id', $schoolYear->id)
+        $evaluationQuery = $this->evaluationsFor($establishment)->where('school_year_id', $schoolYear->id);
+        $staffMemberId = app(TeacherAssignmentScope::class)->restrictedStaffMemberId($request->user(), $establishment);
+        if ($staffMemberId === 0) {
+            $evaluationQuery->whereRaw('1 = 0');
+        } elseif ($staffMemberId !== null) {
+            $evaluationQuery->whereExists(function (QueryBuilder $query) use ($staffMemberId): void {
+                $query->selectRaw('1')
+                    ->from('teacher_assignments')
+                    ->whereColumn('teacher_assignments.establishment_id', 'academic_evaluations.establishment_id')
+                    ->whereColumn('teacher_assignments.school_year_id', 'academic_evaluations.school_year_id')
+                    ->whereColumn('teacher_assignments.classroom_id', 'academic_evaluations.classroom_id')
+                    ->whereColumn('teacher_assignments.academic_course_id', 'academic_evaluations.academic_course_id')
+                    ->where('teacher_assignments.staff_member_id', $staffMemberId)
+                    ->where('teacher_assignments.is_active', true);
+            });
+        }
+        $evaluations = $evaluationQuery
             ->orderByDesc('assessment_date')
             ->orderByDesc('id')
             ->get();
@@ -83,6 +100,7 @@ class EstablishmentAcademicEvaluationController extends Controller
                     'academic_course_id' => ['Choisissez un cours actif rattaché au niveau pédagogique de cette classe.'],
                 ]);
             }
+            $this->assertTeacherAssignment($request, $establishment, $schoolYear->id, $classroom->id, $course->id);
 
             $period = $schoolYear->academicPeriods()->whereKey($validated['academic_period_id'])->first();
             if ($period === null || ! $period->is_active || ! $period->is_open) {
@@ -113,9 +131,10 @@ class EstablishmentAcademicEvaluationController extends Controller
             ->setStatusCode(Response::HTTP_CREATED);
     }
 
-    public function gradeSheet(Establishment $establishment, int $evaluation): JsonResponse
+    public function gradeSheet(Request $request, Establishment $establishment, int $evaluation): JsonResponse
     {
         $academicEvaluation = $this->evaluationsFor($establishment)->whereKey($evaluation)->firstOrFail();
+        $this->assertTeacherAssignment($request, $establishment, $academicEvaluation->school_year_id, $academicEvaluation->classroom_id, $academicEvaluation->academic_course_id);
         $enrollments = $this->enrollmentsFor($establishment, $academicEvaluation)
             ->with('student')
             ->get()
@@ -159,6 +178,8 @@ class EstablishmentAcademicEvaluationController extends Controller
                 ->whereKey($evaluation)
                 ->lockForUpdate()
                 ->firstOrFail();
+
+            $this->assertTeacherAssignment($request, $establishment, $academicEvaluation->school_year_id, $academicEvaluation->classroom_id, $academicEvaluation->academic_course_id);
 
             if ($academicEvaluation->status === AcademicEvaluation::STATUS_VALIDATED) {
                 abort(Response::HTTP_CONFLICT, 'Cette évaluation est validée; ses notes sont verrouillées.');
@@ -215,6 +236,8 @@ class EstablishmentAcademicEvaluationController extends Controller
                 ->whereKey($evaluation)
                 ->lockForUpdate()
                 ->firstOrFail();
+
+            $this->assertTeacherAssignment($request, $establishment, $academicEvaluation->school_year_id, $academicEvaluation->classroom_id, $academicEvaluation->academic_course_id);
 
             if ($academicEvaluation->status === AcademicEvaluation::STATUS_VALIDATED) {
                 return $academicEvaluation;
@@ -275,5 +298,14 @@ class EstablishmentAcademicEvaluationController extends Controller
         foreach ($evaluations as $evaluation) {
             $evaluation->setAttribute('student_count', (int) ($studentCounts->get($evaluation->classroom_id) ?? 0));
         }
+    }
+
+    private function assertTeacherAssignment(Request $request, Establishment $establishment, int $schoolYearId, int $classroomId, int $courseId): void
+    {
+        abort_unless(
+            app(TeacherAssignmentScope::class)->allows($request->user(), $establishment, $schoolYearId, $classroomId, $courseId),
+            Response::HTTP_FORBIDDEN,
+            'Votre rôle enseignant ne permet pas d’accéder à cette classe ou à ce cours.',
+        );
     }
 }

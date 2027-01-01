@@ -131,9 +131,39 @@ interface ApiPlatformUser {
   status: 'actif' | 'desactive'
   context_label: string
   role_label: string
-  memberships: { scope: 'platform' | 'organization' | 'school'; scope_id: string | null; role_id: string }[]
+  memberships: { scope: 'platform' | 'organization' | 'school'; scope_id: string | null; role_id: string; staff_member_id?: string | null }[]
   created?: boolean
   invitation_pending?: boolean
+}
+
+interface ApiRole {
+  id: string
+  code: string
+  label: string
+  scope: 'platform' | 'organization' | 'school'
+  description: string | null
+  permissions: string[]
+  permission_details?: { code: string; label: string; description: string | null }[]
+}
+
+export interface EstablishmentTeacherCandidate {
+  id: string
+  name: string
+  email: string | null
+  phone: string | null
+  function: string
+}
+
+function mapApiRole(role: ApiRole): Role {
+  return {
+    id: role.id,
+    code: role.code,
+    label: role.label,
+    scope: role.scope,
+    description: role.description ?? '',
+    permissions: role.permissions,
+    permissionDetails: role.permission_details,
+  }
 }
 
 function mapApiPlatformUser(user: ApiPlatformUser): User & { contextLabel: string; roleLabel: string } {
@@ -150,6 +180,7 @@ function mapApiPlatformUser(user: ApiPlatformUser): User & { contextLabel: strin
       scope: membership.scope,
       scopeId: membership.scope_id,
       roleId: membership.role_id,
+      staffMemberId: membership.staff_member_id ?? null,
     })),
   }
 }
@@ -365,6 +396,34 @@ export interface SchoolWithMetrics extends School {
   subscription?: Subscription & { planName: string }
 }
 
+export interface PlatformDashboardSummary {
+  organizationsCount: number
+  establishmentsCount: number
+  activeStudentsCount: number
+  subscriptions: {
+    trialing: number
+    active: number
+    pendingPayment: number
+    pendingVerification: number
+    expired: number
+  }
+}
+
+interface ApiPlatformDashboardSummary {
+  data: {
+    organizations_count: number
+    establishments_count: number
+    active_students_count: number
+    subscriptions: {
+      trialing: number
+      active: number
+      pending_payment: number
+      pending_verification: number
+      expired: number
+    }
+  }
+}
+
 function apiCollection<T>(response: unknown, resourceName: string): T[] {
   if (Array.isArray(response)) return response as T[]
 
@@ -477,6 +536,38 @@ function audit(actor: string, action: string, target: string, context: string) {
  *  GET  /platform/audit-logs  /roles  /organizations/{id}/users
  */
 export const tenancyService = {
+  platformDashboard: () => run(
+    async () => {
+      const response = await apiClient.get<ApiPlatformDashboardSummary>('/v1/platform/dashboard')
+      return {
+        organizationsCount: response.data.organizations_count,
+        establishmentsCount: response.data.establishments_count,
+        activeStudentsCount: response.data.active_students_count,
+        subscriptions: {
+          trialing: response.data.subscriptions.trialing,
+          active: response.data.subscriptions.active,
+          pendingPayment: response.data.subscriptions.pending_payment,
+          pendingVerification: response.data.subscriptions.pending_verification,
+          expired: response.data.subscriptions.expired,
+        },
+      }
+    },
+    () => {
+      const db = demoDb()
+      return {
+        organizationsCount: db.organizations.length,
+        establishmentsCount: db.schools.length,
+        activeStudentsCount: db.students.filter((student) => student.status === 'actif').length,
+        subscriptions: {
+          trialing: db.subscriptions.filter((subscription) => subscription.status === 'essai').length,
+          active: db.subscriptions.filter((subscription) => subscription.status === 'actif').length,
+          pendingPayment: 0,
+          pendingVerification: 0,
+          expired: db.subscriptions.filter((subscription) => subscription.status === 'expire').length,
+        },
+      }
+    },
+  ),
   organizations: () =>
     run(
       async () => {
@@ -1064,7 +1155,7 @@ export const tenancyService = {
           ? `/v1/organizations/${organizationId}/user-roles`
           : '/v1/platform/roles'
         const response = await apiClient.get<unknown>(url)
-        return apiCollection<Role>(response, 'rôles')
+        return apiCollection<ApiRole>(response, 'rôles').map(mapApiRole)
       },
       () => DEMO_ROLES.filter((role) => organizationId ? role.scope !== 'platform' : role.scope === 'platform'),
     ),
@@ -1073,7 +1164,7 @@ export const tenancyService = {
     run(
       async () => {
         const response = await apiClient.get<unknown>(`/v1/establishments/${establishmentId}/user-roles`)
-        return apiCollection<Role>(response, 'rôles de l’établissement')
+        return apiCollection<ApiRole>(response, 'rôles de l’établissement').map(mapApiRole)
       },
       () => DEMO_ROLES.filter((role) => role.scope === 'school'),
     ),
@@ -1132,7 +1223,16 @@ export const tenancyService = {
         })),
     ),
 
-  inviteEstablishmentUser: (input: { establishmentId: string; name: string; email?: string; phone?: string; roleId: string }) =>
+  establishmentTeacherCandidates: (establishmentId: string) =>
+    run(
+      async () => {
+        const response = await apiClient.get<{ data: EstablishmentTeacherCandidate[] }>(`/v1/establishments/${establishmentId}/teacher-candidates`)
+        return response.data
+      },
+      () => [],
+    ),
+
+  inviteEstablishmentUser: (input: { establishmentId: string; name: string; email?: string; phone?: string; roleId: string; staffMemberId?: string }) =>
     run(
       async () => {
         const response = await apiClient.post<{
@@ -1146,6 +1246,7 @@ export const tenancyService = {
           email: input.email?.trim() || undefined,
           phone: input.phone?.trim() || undefined,
           role_id: input.roleId,
+          staff_member_id: input.staffMemberId,
         })
 
         return {
@@ -1193,6 +1294,27 @@ export const tenancyService = {
           },
           message: 'Invitation simulée en mode démonstration.', invitationSent: true, invitationLogged: false, manualCode: null, created: true,
         }
+      },
+    ),
+
+  updateEstablishmentUserRole: (input: { establishmentId: string; userId: string; roleId: string; staffMemberId?: string }) =>
+    run(
+      async () => {
+        const response = await apiClient.patch<{ data: ApiPlatformUser; message: string }>(`/v1/establishments/${input.establishmentId}/users/${input.userId}/role`, {
+          role_id: input.roleId,
+          staff_member_id: input.staffMemberId,
+        })
+        return { user: mapApiPlatformUser(response.data), message: response.message }
+      },
+      () => {
+        const user = demoDb().users.find((item) => item.id === input.userId)
+        const role = DEMO_ROLES.find((item) => item.id === input.roleId && item.scope === 'school')
+        if (!user || !role) throw new Error('Utilisateur ou rôle introuvable.')
+        const membership = user.memberships.find((item) => item.scope === 'school' && item.scopeId === input.establishmentId)
+        if (!membership) throw new Error('Cet utilisateur ne travaille pas dans cet établissement.')
+        membership.roleId = role.id
+        membership.staffMemberId = input.staffMemberId ?? null
+        return { user: { ...user, contextLabel: demoDb().schools.find((school) => school.id === input.establishmentId)?.name ?? '', roleLabel: role.label }, message: 'Rôle modifié.' }
       },
     ),
 

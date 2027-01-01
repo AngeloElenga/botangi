@@ -24,10 +24,14 @@ Laravel est la source de vérité des données, permissions et règles. Aucune s
 
 ## État observé lors de la Mission 01
 
-Le frontend contient des écrans et services de démonstration en mémoire. L’audit n’a pas trouvé d’API métier Laravel; sans URL API, le mode démo est utilisé et les changements ne sont pas persistants. Les détails et limites figurent dans docs/AUDIT_TECHNIQUE.md et les autres rapports d’audit.
+À la Mission 01, le frontend contenait surtout des écrans et services de démonstration et l'API métier n'était pas encore en place. Depuis, Laravel expose les principaux parcours métier (organisation, établissement, élèves/personnel, pédagogie, présences, frais/dépenses, abonnement et portail parent). Le mode démo subsiste lorsqu'aucune URL API n'est configurée. Les trois tableaux de bord ont maintenant leurs agrégats Laravel; l'import Excel attend son paquet Composer et le paiement scolaire parent en ligne reste à construire. L'inventaire API daté du 9 décembre est historique; voir docs/INVENTAIRE_API.md.
 
 La racine Git locale est B:\botangi, son remote est AngeloElenga/botangi et main était au même commit localement et sur GitHub le 9 décembre 2026. Les nouveaux documents et rapports ne deviennent visibles sur GitHub qu’après commit et push.
 
 ## Sources
 
 Le cahier des charges et le plan fournis par le propriétaire sont les références produit initiales. Les audits décrivent le code observé à la date de leur rédaction. Les modèles de données et contrats API restent à valider; les sujets ouverts sont listés dans docs/DECISIONS.md.
+
+## État de travail au 29 décembre 2026
+
+Les rôles et permissions sont vérifiés côté Laravel par portée plateforme, organisation et établissement. Les paiements CinetPay/FakeGateway existants concernent les abonnements Botangi; les frais scolaires en ligne nécessitent un flux parent séparé. La collecte Botangi est le mode demandé par défaut, avec compte marchand direct en option; la mise en production dépend d'un accord explicite d'agrégation et de reversement du fournisseur. La migration additive des permissions de tableau de bord est appliquée à la base locale; les prochaines tâches sont l'installation de PhpSpreadsheet, puis les paiements et reversements parents en USD/CDF séparés.

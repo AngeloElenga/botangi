@@ -5,14 +5,17 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Models\AcademicEvaluation;
 use App\Models\Guardian;
+use App\Models\SchoolAnnouncement;
 use App\Models\Student;
 use App\Models\StudentAttendance;
+use App\Models\StudentEnrollment;
 use App\Models\StudentFeeCharge;
 use App\Models\StudentFeePayment;
-use App\Models\StudentEnrollment;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 class GuardianPortalController extends Controller
 {
@@ -47,7 +50,45 @@ class GuardianPortalController extends Controller
             ->with('establishment.organization')
             ->firstOrFail();
 
-        return response()->json(['data' => $this->detail($linkedStudent)]);
+        return response()->json(['data' => $this->detail($linkedStudent, $guardian)]);
+    }
+
+    public function announcements(Request $request): JsonResponse
+    {
+        $guardian = $this->guardianFor($request);
+        $announcements = $guardian === null ? collect() : $this->visibleAnnouncements($guardian);
+
+        return response()->json([
+            'data' => $announcements->map(fn (SchoolAnnouncement $announcement): array => $this->announcementPayload($announcement))->values(),
+            'unread_count' => $announcements->where('is_read', false)->count(),
+        ]);
+    }
+
+    public function markAnnouncementRead(Request $request, SchoolAnnouncement $announcement): JsonResponse
+    {
+        $guardian = $this->guardianFor($request);
+        if ($guardian === null) {
+            abort(404);
+        }
+
+        $visible = $this->visibleAnnouncements($guardian)->firstWhere('id', $announcement->getKey());
+        if (! $visible instanceof SchoolAnnouncement) {
+            abort(404);
+        }
+
+        $now = now();
+        DB::table('communique_reads')->insertOrIgnore([
+            'communique_id' => $announcement->getKey(),
+            'user_id' => $request->user()->getAuthIdentifier(),
+            'read_at' => $now,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+
+        return response()->json([
+            'data' => ['id' => (string) $announcement->getKey(), 'is_read' => true],
+            'unread_count' => $this->visibleAnnouncements($guardian)->where('is_read', false)->count(),
+        ]);
     }
 
     private function guardianFor(Request $request): ?Guardian
@@ -95,7 +136,7 @@ class GuardianPortalController extends Controller
     }
 
     /** @return array<string, mixed> */
-    private function detail(Student $student): array
+    private function detail(Student $student, Guardian $guardian): array
     {
         $summary = $this->summary($student);
         $schoolYearId = $student->establishment->schoolYears()->where('is_current', true)->value('id');
@@ -234,24 +275,110 @@ class GuardianPortalController extends Controller
                 ];
             })->values(),
             'evaluations' => $evaluations,
-            'announcements' => $student->establishment->announcements()
-                ->whereIn('audience', ['tous', 'parents'])
-                ->where('published_at', '<=', now())
-                ->with(['author', 'establishment'])
-                ->latest('published_at')
-                ->limit(100)
-                ->get()
-                ->map(fn ($announcement): array => [
-                    'id' => (string) $announcement->getKey(),
-                    'school_id' => (string) $announcement->establishment_id,
-                    'school_name' => $announcement->establishment?->name ?? '',
-                    'title' => $announcement->title,
-                    'body' => $announcement->body,
-                    'audience' => $announcement->audience,
-                    'channels' => $announcement->channels ?? [],
-                    'published_at' => $announcement->published_at?->toISOString(),
-                    'author' => $announcement->author?->name ?? 'Administration',
-                ])->values(),
+            'announcements' => $this->visibleAnnouncements($guardian)
+                ->where('establishment_id', $student->establishment_id)
+                ->map(fn (SchoolAnnouncement $announcement): array => $this->announcementPayload($announcement))
+                ->values(),
+        ];
+    }
+
+    /** @return Collection<int, SchoolAnnouncement> */
+    private function visibleAnnouncements(Guardian $guardian): Collection
+    {
+        $studentIds = $guardian->students()
+            ->where('students.status', 'actif')
+            ->pluck('students.id');
+        if ($studentIds->isEmpty()) {
+            return collect();
+        }
+
+        $enrollments = StudentEnrollment::query()
+            ->whereIn('student_id', $studentIds)
+            ->where('is_current', true)
+            ->whereHas('schoolYear', fn (Builder $query): Builder => $query->where('is_current', true))
+            ->with('classroom.academicStructureNode.parent.parent.parent.parent.parent.parent')
+            ->get();
+        if ($enrollments->isEmpty()) {
+            return collect();
+        }
+
+        $announcements = SchoolAnnouncement::query()
+            ->whereIn('establishment_id', $enrollments->pluck('establishment_id')->unique())
+            ->whereIn('audience', ['tous', 'parents'])
+            ->where('published_at', '<=', now())
+            ->with(['author', 'establishment'])
+            ->latest('published_at')
+            ->limit(500)
+            ->get()
+            ->filter(fn (SchoolAnnouncement $announcement): bool => $enrollments
+                ->where('establishment_id', $announcement->establishment_id)
+                ->contains(fn (StudentEnrollment $enrollment): bool => $this->enrollmentMatchesAnnouncement($enrollment, $announcement)))
+            ->values();
+
+        if ($announcements->isEmpty()) {
+            return $announcements;
+        }
+
+        $readIds = DB::table('communique_reads')
+            ->where('user_id', $guardian->user_id)
+            ->whereIn('communique_id', $announcements->pluck('id'))
+            ->pluck('communique_id')
+            ->map(fn ($id): int => (int) $id)
+            ->all();
+
+        foreach ($announcements as $announcement) {
+            $announcement->setAttribute('is_read', in_array((int) $announcement->getKey(), $readIds, true));
+        }
+
+        return $announcements;
+    }
+
+    private function enrollmentMatchesAnnouncement(StudentEnrollment $enrollment, SchoolAnnouncement $announcement): bool
+    {
+        $targetType = $announcement->target_type ?? 'school';
+        $targetIds = array_map('intval', $announcement->target_ids ?? []);
+        if ($targetType === 'school') {
+            return true;
+        }
+        if ($targetType === 'classroom') {
+            return in_array((int) $enrollment->classroom_id, $targetIds, true);
+        }
+
+        $node = $enrollment->classroom?->academicStructureNode;
+        $visited = [];
+        for ($depth = 0; $node !== null && $depth < 12; $depth++) {
+            if (isset($visited[$node->getKey()])) {
+                break;
+            }
+            $visited[$node->getKey()] = true;
+            $kindMatches = $targetType === 'cycle'
+                ? $node->kind === 'cycle'
+                : in_array($node->kind, ['section', 'option', 'filiere'], true);
+            if ($kindMatches && in_array((int) $node->getKey(), $targetIds, true)) {
+                return true;
+            }
+            $node = $node->parent;
+        }
+
+        return false;
+    }
+
+    /** @return array<string, mixed> */
+    private function announcementPayload(SchoolAnnouncement $announcement): array
+    {
+        return [
+            'id' => (string) $announcement->getKey(),
+            'school_id' => (string) $announcement->establishment_id,
+            'school_name' => $announcement->establishment?->name ?? '',
+            'title' => $announcement->title,
+            'body' => $announcement->body,
+            'audience' => $announcement->audience,
+            'target_type' => $announcement->target_type ?? 'school',
+            'target_ids' => $announcement->target_ids ?? [],
+            'channels' => $announcement->channels ?? [],
+            'published_at' => $announcement->published_at?->toISOString(),
+            'author' => $announcement->author?->name ?? 'Administration',
+            'is_read' => (bool) $announcement->getAttribute('is_read'),
         ];
     }
 

@@ -48,6 +48,15 @@ export interface ChildEvaluationEntry {
   maxScore: number
 }
 
+export interface ParentAnnouncement extends Announcement {
+  isRead: boolean
+}
+
+export interface ParentAnnouncementFeed {
+  items: ParentAnnouncement[]
+  unreadCount: number
+}
+
 export interface ChildDetail extends ChildSummary {
   attendance: StudentAttendance[]
   payments: (StudentPayment & { feeLabel: string })[]
@@ -66,6 +75,7 @@ interface ApiAnnouncement {
   channels: Announcement['channels']
   published_at: string
   author: string
+  is_read?: boolean
 }
 
 interface ApiChildSummary {
@@ -163,6 +173,11 @@ const mapAnnouncement = (announcement: ApiAnnouncement): Announcement => ({
   channels: announcement.channels,
   publishedAt: announcement.published_at,
   author: announcement.author,
+})
+
+const mapParentAnnouncement = (announcement: ApiAnnouncement): ParentAnnouncement => ({
+  ...mapAnnouncement(announcement),
+  isRead: announcement.is_read ?? false,
 })
 
 const mapAmounts = (amounts: ApiChildSummary['amounts']): ChildAmounts => ({
@@ -358,15 +373,23 @@ export const parentService = {
   announcements: (guardianId: string) =>
     run(
       async () => {
-        const response = await apiClient.get<{ data: ApiAnnouncement[] }>('/v1/guardian/announcements')
-        return response.data.map(mapAnnouncement)
+        const response = await apiClient.get<{ data: ApiAnnouncement[]; unread_count: number }>('/v1/guardian/announcements')
+        return { items: response.data.map(mapParentAnnouncement), unreadCount: response.unread_count }
       },
       () => {
         const schoolIds = new Set(linkedStudentIds(guardianId).map((studentId) => summary(studentId).schoolId))
-        return demoDb().announcements
+        const items = demoDb().announcements
           .filter((announcement) => schoolIds.has(announcement.schoolId) && (announcement.audience === 'tous' || announcement.audience === 'parents'))
           .sort((left, right) => right.publishedAt.localeCompare(left.publishedAt))
+          .map((announcement) => ({ ...announcement, isRead: false }))
+        return { items, unreadCount: items.length }
       },
+    ),
+
+  markAnnouncementRead: (announcementId: string) =>
+    run(
+      () => apiClient.post<void>(`/v1/guardian/announcements/${encodeURIComponent(announcementId)}/read`),
+      () => undefined,
     ),
 
   children: (guardianId: string) =>

@@ -52,7 +52,7 @@ function Finance() {
   const [collectFor, setCollectFor] = useState<string | null>(params.get('collect'))
   const [creatingFee, setCreatingFee] = useState(false)
   const [cancelling, setCancelling] = useState<PaymentRow | null>(null)
-  const [discountFor, setDiscountFor] = useState<string | null>(null)
+  const [discountFor, setDiscountFor] = useState<string | null>(() => params.get('discount') === '1' ? params.get('student') : null)
   const [balanceDetails, setBalanceDetails] = useState<BalanceRow | null>(null)
   const [balanceState, setBalanceState] = useState('all')
   const [balanceClass, setBalanceClass] = useState('all')
@@ -74,13 +74,13 @@ function Finance() {
   const amountText = (row: BalanceRow, field: 'due' | 'paid' | 'balance') => (['USD', 'CDF'] as const).filter((currency) => row.amounts[currency]).map((currency) => formatMoney(row.amounts[currency]![field], currency)).join(' · ')
 
   const balanceCols: Column<BalanceRow>[] = [
-    { id: 'name', header: 'Élève', value: (r) => r.name, sortable: true, cell: (r) => <div className="flex flex-col items-start"><button type="button" className="text-left font-medium hover:text-primary hover:underline" onClick={() => setBalanceDetails(r)}>{r.name}</button><span className="font-mono text-xs text-muted-foreground">{r.matricule}</span></div> },
+    { id: 'name', header: 'Élève', value: (r) => r.name, sortable: true, cell: (r) => <div className="flex flex-col items-start"><button type="button" className="text-left font-medium hover:text-primary hover:underline" onClick={() => setBalanceDetails(r)}>{r.name}</button><span className="font-mono text-xs text-muted-foreground">{r.matricule}</span>{r.parentIsStaff && <span className="mt-1 rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-800">Parent membre du personnel</span>}</div> },
     { id: 'class', header: 'Classe', value: (r) => r.className, sortable: true, cell: (r) => r.className },
     { id: 'due', header: 'Dû (USD / CDF)', align: 'right', value: (r) => amountText(r, 'due'), sortValue: (r) => `${String(Math.round((r.amounts.USD?.due ?? 0) * 100)).padStart(14, '0')}:${String(Math.round((r.amounts.CDF?.due ?? 0) * 100)).padStart(14, '0')}`, sortable: true, hideOnMobile: true, cell: (r) => amountStack(r, 'due') },
     { id: 'paid', header: 'Payé (USD / CDF)', align: 'right', value: (r) => amountText(r, 'paid'), sortValue: (r) => `${String(Math.round((r.amounts.USD?.paid ?? 0) * 100)).padStart(14, '0')}:${String(Math.round((r.amounts.CDF?.paid ?? 0) * 100)).padStart(14, '0')}`, sortable: true, hideOnMobile: true, cell: (r) => amountStack(r, 'paid') },
     { id: 'bal', header: 'Reste (USD / CDF)', align: 'right', value: (r) => amountText(r, 'balance'), sortValue: (r) => `${String(Math.round((r.amounts.USD?.balance ?? 0) * 100)).padStart(14, '0')}:${String(Math.round((r.amounts.CDF?.balance ?? 0) * 100)).padStart(14, '0')}`, sortable: true, cell: (r) => amountStack(r, 'balance') },
     { id: 'state', header: 'Situation', value: (r) => r.state, cell: (r) => <Status value={r.state} /> },
-    { id: 'details', header: 'Détails', value: () => '', cell: (r) => <div className="flex flex-wrap gap-1"><Button size="sm" variant="outline" onClick={() => setBalanceDetails(r)}>Ouvrir</Button>{can('finance.collect') && hasBalance(r) && <Button size="sm" variant="outline" onClick={() => setCollectFor(r.studentId)}>Encaisser</Button>}{can('finance.manage') && hasBalance(r) && <Button size="sm" variant="outline" onClick={() => setDiscountFor(r.studentId)}><Percent />Réduction</Button>}</div> },
+    { id: 'details', header: 'Détails', value: () => '', cell: (r) => <div className="flex flex-wrap gap-1"><Button size="sm" variant="outline" onClick={() => setBalanceDetails(r)}>Ouvrir</Button>{can('finance.collect') && hasBalance(r) && <Button size="sm" variant="outline" onClick={() => setCollectFor(r.studentId)}>Encaisser</Button>}{can('finance.manage') && hasBalance(r) && <Button size="sm" variant="outline" onClick={() => setDiscountFor(r.studentId)}><Percent />{r.parentIsStaff ? 'Proposer une réduction' : 'Réduction'}</Button>}</div> },
   ]
   const feeCols: Column<FeeRow>[] = [
     { id: 'label', header: 'Frais', value: (r) => r.label, sortable: true, cell: (r) => <div className="flex flex-col"><span className="font-medium">{r.label}</span><span className="text-xs text-muted-foreground">{r.categoryLabel} · {r.periodLabel}</span>{r.installments?.length ? <span className="text-xs text-muted-foreground">{r.installments.map((installment) => `${installment.label}${installment.dueDate ? ` · ${installment.dueDate}` : ''}`).join(' | ')}</span> : null}</div> },
@@ -120,14 +120,14 @@ function Finance() {
       </Tabs>
       {collectFor !== null && <CollectDialog initialStudentId={collectFor} onClose={() => setCollectFor(null)} />}
       {discountFor !== null && <DiscountDialog studentId={discountFor} onClose={() => setDiscountFor(null)} />}
-      {balanceDetails && <StudentBalanceDrawer student={balanceDetails} onClose={() => setBalanceDetails(null)} />}
+      {balanceDetails && <StudentBalanceDrawer student={balanceDetails} canManage={can('finance.manage')} onSuggestDiscount={() => { setDiscountFor(balanceDetails.studentId); setBalanceDetails(null) }} onClose={() => setBalanceDetails(null)} />}
       {creatingFee && <FeeDialog onClose={() => setCreatingFee(false)} />}
       {cancelling && <CancelDialog payment={cancelling} actor={actor} onClose={() => setCancelling(null)} />}
     </RequirePermission>
   )
 }
 
-function StudentBalanceDrawer({ student, onClose }: { student: BalanceRow; onClose: () => void }) {
+function StudentBalanceDrawer({ student, canManage, onSuggestDiscount, onClose }: { student: BalanceRow; canManage: boolean; onSuggestDiscount: () => void; onClose: () => void }) {
   const { schoolId } = useSchool()
   const { exec, pending } = useAction()
   const charges = useSWR(['charges', schoolId, student.studentId], () => financeService.studentCharges(schoolId, student.studentId))
@@ -142,6 +142,7 @@ function StudentBalanceDrawer({ student, onClose }: { student: BalanceRow; onClo
           <div className="mt-3 flex flex-wrap gap-2 text-sm">{(['USD', 'CDF'] as const).filter((currency) => student.amounts[currency]).map((currency) => <span key={currency} className="rounded-md border px-2.5 py-1">Reste : <strong className={student.amounts[currency]!.balance > 0 ? 'text-destructive' : 'text-emerald-700'}>{formatMoney(student.amounts[currency]!.balance, currency)}</strong></span>)}</div>
         </div>
         <div className="flex flex-col gap-6 p-5">
+          {student.parentIsStaff && canManage && <section className="flex flex-col gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3"><p className="text-sm font-medium">Parent membre du personnel détecté — appliquer une réduction manuelle ?</p><p className="text-xs text-muted-foreground">Botangi ne modifie aucun frais automatiquement. La décision et le montant restent à la charge de l’établissement.</p><Button type="button" size="sm" className="self-start" onClick={onSuggestDiscount}><Percent />Choisir le frais et la remise</Button></section>}
           <section className="flex flex-col gap-3">
             <div><h3 className="font-semibold">Détail des frais</h3><p className="text-xs text-muted-foreground">Le dû correspond au montant après réductions, sans conversion entre devises.</p></div>
             {charges.isLoading ? <LoadingBlock rows={3} /> : charges.error ? <ErrorState error={charges.error} onRetry={() => void charges.mutate()} /> : !charges.data?.length ? <p className="rounded-lg border p-4 text-sm text-muted-foreground">Aucun frais attribué cette année.</p> : <div className="flex flex-col gap-3">{charges.data.map((charge) => <article key={charge.id} className="rounded-lg border p-3"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="font-medium">{charge.label}</p><p className="text-xs text-muted-foreground">{charge.installmentLabel ?? 'Échéance'}{charge.dueDate ? ` · ${formatDate(charge.dueDate)}` : ''}</p></div><span className="shrink-0 font-mono font-medium">Reste {formatMoney(charge.remaining, charge.currency)}</span></div><dl className="mt-3 grid grid-cols-3 gap-2 border-t pt-3 text-xs"><div><dt className="text-muted-foreground">Dû</dt><dd className="font-mono">{formatMoney(Math.max(0, charge.due - charge.discount), charge.currency)}</dd></div><div><dt className="text-muted-foreground">Réduction</dt><dd className="font-mono">{formatMoney(charge.discount, charge.currency)}</dd></div><div><dt className="text-muted-foreground">Payé</dt><dd className="font-mono">{formatMoney(charge.paid, charge.currency)}</dd></div></dl>{charge.discounts.length > 0 && <ul className="mt-3 flex flex-col gap-2 border-t pt-3 text-xs">{charge.discounts.map((adjustment) => <li key={adjustment.id} className="flex flex-col gap-0.5"><span className="font-medium">{adjustment.kind === 'annulation' ? 'Annulation d’une réduction' : adjustment.kind === 'exoneration' ? 'Frais retiré / exonéré' : 'Réduction'} · {formatMoney(adjustment.amount, charge.currency)}</span><span className="text-muted-foreground">{adjustment.reason}{adjustment.recordedAt ? ` · ${formatDateTime(adjustment.recordedAt)}` : ''}</span></li>)}</ul>}</article>)}</div>}
@@ -336,6 +337,7 @@ function DiscountDialog({ studentId, onClose }: { studentId: string; onClose: ()
   const charges = useSWR(['charges', schoolId, studentId], () => financeService.studentCharges(schoolId, studentId))
   const [chargeId, setChargeId] = useState('')
   const [amount, setAmount] = useState('')
+  const [discountMode, setDiscountMode] = useState<'amount' | 'percent'>('amount')
   const [reason, setReason] = useState('')
   const [reversingId, setReversingId] = useState('')
   const [reverseReason, setReverseReason] = useState('')
@@ -345,9 +347,12 @@ function DiscountDialog({ studentId, onClose }: { studentId: string; onClose: ()
     if (charges.data?.length && !charges.data.some((item) => item.id === chargeId)) setChargeId(charges.data.find((item) => item.remaining > 0)?.id ?? charges.data[0].id)
   }, [chargeId, charges.data])
 
-  const discountAmount = Number(amount)
-  const valid = !!charge && Number.isFinite(discountAmount) && discountAmount > 0 && discountAmount <= charge.remaining + 0.001
-    && !/\.\d{3,}/.test(amount) && reason.trim().length >= 5
+  const enteredDiscount = Number(amount)
+  const discountAmount = discountMode === 'percent' && charge ? roundCurrency(charge.remaining * enteredDiscount / 100) : enteredDiscount
+  const valid = !!charge && Number.isFinite(enteredDiscount) && enteredDiscount > 0
+    && (discountMode === 'percent' ? enteredDiscount <= 100 : enteredDiscount <= charge.remaining + 0.001)
+    && discountAmount > 0 && discountAmount <= charge.remaining + 0.001
+    && (discountMode === 'percent' || !/\.\d{3,}/.test(amount)) && reason.trim().length >= 5
 
   const addDiscount = async () => {
     if (!charge || !valid) return
@@ -391,7 +396,8 @@ function DiscountDialog({ studentId, onClose }: { studentId: string; onClose: ()
                 </div>
 
                 {charge && charge.remaining > 0 && <section className="grid gap-3 rounded-lg border p-3 sm:grid-cols-2">
-                  <div className="flex min-w-0 flex-col gap-2"><Label htmlFor="discount-amount">Montant de la remise ({charge.currency})</Label><Input id="discount-amount" type="number" min="0.01" max={charge.remaining} step="0.01" inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} /><p className="text-xs text-muted-foreground">Maximum : {formatMoney(charge.remaining, charge.currency)}.</p></div>
+                  <div className="flex min-w-0 flex-col gap-2"><Label>Type de remise</Label><Select value={discountMode} onValueChange={(value) => { setDiscountMode(value as 'amount' | 'percent'); setAmount('') }}><SelectTrigger className="w-full"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="amount">Montant fixe</SelectItem><SelectItem value="percent">Pourcentage</SelectItem></SelectContent></Select></div>
+                  <div className="flex min-w-0 flex-col gap-2"><Label htmlFor="discount-amount">{discountMode === 'percent' ? 'Pourcentage de remise' : `Montant de la remise (${charge.currency})`}</Label><Input id="discount-amount" type="number" min="0.01" max={discountMode === 'percent' ? 100 : charge.remaining} step="0.01" inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} /><p className="text-xs text-muted-foreground">{discountMode === 'percent' ? `Remise calculée : ${formatMoney(discountAmount || 0, charge.currency)} · maximum 100 %.` : `Maximum : ${formatMoney(charge.remaining, charge.currency)}.`}</p></div>
                   <div className="flex min-w-0 flex-col gap-2 sm:col-span-2"><Label htmlFor="discount-reason">Motif de l’établissement</Label><Textarea id="discount-reason" value={reason} onChange={(event) => setReason(event.target.value)} maxLength={1000} placeholder="Ex. Prise en charge décidée par la direction…" /></div>
                   <div className="flex justify-end sm:col-span-2"><Button type="button" disabled={!valid || pending} onClick={() => void addDiscount()}>{pending ? 'Enregistrement…' : 'Enregistrer la réduction'}</Button></div>
                 </section>}

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Api\V1\AuthSessionResource;
 use App\Models\Establishment;
+use App\Models\Guardian;
 use App\Models\Organization;
 use App\Models\Role;
 use App\Models\User;
@@ -128,6 +129,24 @@ class SessionController extends Controller
                     'role_id' => $roleId,
                 ];
             }
+        }
+
+        $guardian = Guardian::query()->where('user_id', $user->getKey())->first();
+        if ($guardian !== null) {
+            $guardianRoleId = 'guardian.parent';
+            $rolePayloads[$guardianRoleId] = [
+                'id' => $guardianRoleId,
+                'code' => 'guardian.parent',
+                'name' => 'Parent / tuteur',
+                'scope' => 'guardian',
+                'description' => 'Accès aux informations des élèves associés à ce dossier parent.',
+                'permissions' => ['parent.portal'],
+            ];
+            $memberships[] = [
+                'scope' => 'guardian',
+                'scope_id' => (string) $guardian->getKey(),
+                'role_id' => $guardianRoleId,
+            ];
         }
 
         $memberships = collect($memberships)

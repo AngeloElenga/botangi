@@ -3,7 +3,7 @@
 import { use, useState } from 'react'
 import Link from 'next/link'
 import useSWR from 'swr'
-import { ArrowLeft, ArrowRightLeft, Ban, Pencil, Phone, Printer } from 'lucide-react'
+import { ArrowLeft, ArrowRightLeft, Ban, Pencil, Percent, Phone, Printer } from 'lucide-react'
 import { PageHeader, Section } from '@/components/layout/page-header'
 import { RequirePermission } from '@/components/layout/app-shell'
 import { Status, StatusBadge } from '@/components/common/status-badge'
@@ -116,6 +116,7 @@ export default function StudentDetailPage({ params }: { params: Promise<{ id: st
         {can('finance.view') && (
           <TabsContent value="finance">
             <Section title="Frais scolaires" actions={can('finance.collect') && <Button size="sm" nativeButton={false} render={<Link href={`/school/finance?collect=${s.id}`} />}>Encaisser</Button>}>
+              {s.parentIsStaff && can('finance.manage') && <div className="mb-4 flex flex-col gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-sm font-medium">Parent membre du personnel détecté — appliquer une réduction manuelle ?</p><p className="text-xs text-muted-foreground">Aucune réduction n’est appliquée automatiquement. Choisissez vous-même le frais et le montant ou pourcentage.</p></div><Button size="sm" variant="outline" nativeButton={false} render={<Link href={`/school/finance?student=${encodeURIComponent(s.id)}&discount=1`} />}><Percent />Examiner une réduction</Button></div>}
               {charges.isLoading ? <LoadingBlock rows={3} /> : charges.error ? <ErrorState error={charges.error} onRetry={() => void charges.mutate()} /> : chargeRows.length === 0 ? <EmptyState title="Aucun frais affecté pour l’année scolaire active" description="Les frais configurés pour la classe de l’élève apparaîtront ici." /> : (
                 <Table>
                   <TableHeader><TableRow><TableHead>Frais et échéance</TableHead><TableHead className="text-right">Dû</TableHead><TableHead className="text-right">Payé</TableHead><TableHead className="text-right">Reste</TableHead>{can('finance.manage') && <TableHead>Action</TableHead>}</TableRow></TableHeader>

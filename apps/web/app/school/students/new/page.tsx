@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import useSWR from 'swr'
 import { PageHeader, Section } from '@/components/layout/page-header'
@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
-import { getClassFullName, studentsService, type StudentInput } from '@/features/students/service'
+import { getClassFullName, studentsService, type ParentCandidate, type StudentInput } from '@/features/students/service'
 import { useAction, useSchool } from '@/lib/hooks/use-school'
 
 const RELATIONS = { pere: 'Père', mere: 'Mère', tuteur: 'Tuteur', autre: 'Autre' } as const
@@ -32,10 +32,12 @@ export default function NewStudentPage() {
   const router = useRouter()
   const { schoolId } = useSchool()
   const classes = useSWR(schoolId ? ['classes', schoolId] : null, () => studentsService.classes(schoolId))
-  const guardians = useSWR(schoolId ? ['guardians', schoolId] : null, () => studentsService.guardians(schoolId))
   const { exec, pending } = useAction()
   const registrationKey = useRef<string | null>(null)
   const [mode, setMode] = useState<'new' | 'existing'>('new')
+  const [parentSearch, setParentSearch] = useState('')
+  const [debouncedParentQueries, setDebouncedParentQueries] = useState<string[]>([])
+  const [selectedParent, setSelectedParent] = useState<ParentCandidate | null>(null)
   const [manualMatricule, setManualMatricule] = useState(false)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [form, setForm] = useState<StudentInput>({
@@ -44,6 +46,22 @@ export default function NewStudentPage() {
   })
   const set = (k: keyof StudentInput) => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [k]: e.target.value })
   const setG = (k: keyof StudentInput['guardian']) => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, guardian: { ...form.guardian, [k]: e.target.value } })
+  const contactQueries = mode === 'existing'
+    ? [parentSearch.trim()].filter((value) => value.length >= 2)
+    : [form.guardian.phone.trim(), form.guardian.email?.trim() ?? ''].filter((value) => value.length >= 2)
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedParentQueries(contactQueries), 500)
+    return () => window.clearTimeout(timer)
+  }, [mode, parentSearch, form.guardian.phone, form.guardian.email])
+
+  const parentMatches = useSWR(
+    schoolId && debouncedParentQueries.length > 0 ? ['parent-candidates', schoolId, ...debouncedParentQueries] : null,
+    async () => {
+      const results = await Promise.all(debouncedParentQueries.map((query) => studentsService.searchParentCandidates(schoolId, query)))
+      return [...new Map(results.flat().map((candidate) => [candidate.id, candidate])).values()]
+    },
+  )
 
   const validate = () => {
     const e: Record<string, string> = {}
@@ -53,7 +71,7 @@ export default function NewStudentPage() {
     else if (new Date(form.birthDate) > new Date()) e.birthDate = 'Date invalide.'
     if (!form.classId) e.classId = 'Choisissez une classe.'
     if (manualMatricule && !form.matricule?.trim()) e.matricule = 'Saisissez le matricule historique à conserver.'
-    if (mode === 'existing' && !form.guardian.existingId) e.guardian = 'Choisissez un parent existant.'
+    if (mode === 'existing' && !form.guardian.existingParentId && !form.guardian.existingId) e.guardian = 'Choisissez un parent existant.'
     if (mode === 'new') {
       if (!form.guardian.fullName.trim()) e.gName = 'Nom du parent obligatoire.'
       if (!/^\+?[0-9 ]{9,15}$/.test(form.guardian.phone.trim())) e.gPhone = 'Numéro de téléphone invalide.'
@@ -68,7 +86,9 @@ export default function NewStudentPage() {
     const payload: StudentInput = {
       ...form,
       matricule: manualMatricule ? form.matricule : undefined,
-      guardian: mode === 'existing' ? { ...form.guardian, fullName: '', phone: '' } : { ...form.guardian, existingId: undefined },
+      guardian: mode === 'existing'
+        ? { ...form.guardian, existingId: undefined, existingParentId: selectedParent?.id ?? form.guardian.existingParentId, fullName: '', phone: '' }
+        : { ...form.guardian, existingId: undefined, existingParentId: undefined },
     }
     const idempotencyKey = registrationKey.current ?? createIdempotencyKey()
     registrationKey.current = idempotencyKey
@@ -77,6 +97,37 @@ export default function NewStudentPage() {
   }
 
   const err = (k: string) => errors[k] && <p className="text-xs text-destructive">{errors[k]}</p>
+
+  const selectParent = (candidate: ParentCandidate) => {
+    setSelectedParent(candidate)
+    setParentSearch(candidate.fullName)
+    setForm((current) => ({ ...current, guardian: { ...current.guardian, existingId: undefined, existingParentId: candidate.id } }))
+    setErrors((current) => ({ ...current, guardian: '' }))
+  }
+
+  const parentResults = parentMatches.data ?? []
+  const parentSearchError = parentMatches.error ? 'Impossible de rechercher les comptes parents. Réessayez dans un instant.' : null
+  const parentResultsList = (suggestion: boolean) => (
+    <div className="flex flex-col gap-2">
+      {parentSearchError && <p className="text-sm text-destructive">{parentSearchError}</p>}
+      {parentMatches.isLoading ? <p className="text-sm text-muted-foreground">Recherche des comptes…</p> : parentResults.map((candidate) => (
+        <button
+          key={candidate.id}
+          type="button"
+          onClick={() => { setMode('existing'); selectParent(candidate) }}
+          className={`flex w-full flex-wrap items-center justify-between gap-3 rounded-lg border p-3 text-left transition-colors hover:bg-muted/50 ${selectedParent?.id === candidate.id ? 'border-primary bg-primary/5' : ''}`}
+        >
+          <span className="min-w-0"><span className="block truncate text-sm font-medium">{candidate.fullName}</span><span className="block truncate text-xs text-muted-foreground">{[candidate.phone, candidate.email].filter(Boolean).join(' · ')}</span></span>
+          <span className="flex flex-wrap gap-1.5">
+            {candidate.isCurrentSchoolStaff && <span className="rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-800">Personnel de l’école</span>}
+            {candidate.hasBotangiAccount && <span className="rounded-full border border-primary/30 bg-primary/5 px-2 py-0.5 text-xs font-medium text-primary">Compte Botangi existant</span>}
+            {suggestion && <span className="rounded-md bg-primary px-2 py-1 text-xs font-medium text-primary-foreground">Rattacher ce compte</span>}
+          </span>
+        </button>
+      ))}
+      {!parentMatches.isLoading && !parentSearchError && debouncedParentQueries.length > 0 && parentResults.length === 0 && <p className="text-sm text-muted-foreground">Aucun compte correspondant. Vous pouvez continuer avec un nouveau parent.</p>}
+    </div>
+  )
 
   return (
     <RequirePermission permission="students.manage">
@@ -132,25 +183,24 @@ export default function NewStudentPage() {
           </div>
         </Section>
         <Section title="Parent ou tuteur" description="Un parent déjà connu de BOTANGI garde un seul compte pour tous ses enfants, même dans d'autres établissements.">
-          <RadioGroup value={mode} onValueChange={(v) => setMode(v as 'new' | 'existing')} className="flex flex-wrap gap-6">
+          <RadioGroup value={mode} onValueChange={(v) => { setMode(v as 'new' | 'existing'); setSelectedParent(null); setForm((current) => ({ ...current, guardian: { ...current.guardian, existingId: undefined, existingParentId: undefined } })) }} className="flex flex-wrap gap-6">
             <label className="flex items-center gap-2 text-sm"><RadioGroupItem value="new" />Nouveau parent</label>
             <label className="flex items-center gap-2 text-sm"><RadioGroupItem value="existing" />Parent existant</label>
           </RadioGroup>
           <div className="grid gap-4 sm:grid-cols-3">
             {mode === 'existing' ? (
-              <div className="flex flex-col gap-2 sm:col-span-2">
-                <Label>Parent</Label>
-                <Select value={form.guardian.existingId ?? ''} onValueChange={(v) => setForm({ ...form, guardian: { ...form.guardian, existingId: v } })}>
-                  <SelectTrigger className="w-full" aria-invalid={!!errors.guardian}><SelectValue placeholder="Rechercher…" /></SelectTrigger>
-                  <SelectContent>{guardians.data?.map((g) => <SelectItem key={g.id} value={g.id}>{g.fullName} — {g.phone}</SelectItem>)}</SelectContent>
-                </Select>
+              <div className="flex flex-col gap-3 sm:col-span-2">
+                <div className="flex flex-col gap-2"><Label htmlFor="existing-parent-search">Rechercher par téléphone, nom ou e-mail</Label><Input id="existing-parent-search" autoComplete="off" value={parentSearch} onChange={(event) => { setParentSearch(event.target.value); setSelectedParent(null); setForm((current) => ({ ...current, guardian: { ...current.guardian, existingParentId: undefined } })) }} placeholder="Ex. +243…, Jean B… ou parent@email.cd" aria-invalid={!!errors.guardian} /></div>
+                {debouncedParentQueries.length > 0 && parentResultsList(false)}
+                {selectedParent && <p className="rounded-md border border-primary/30 bg-primary/5 p-2 text-sm">Parent choisi : <strong>{selectedParent.fullName}</strong>{selectedParent.isCurrentSchoolStaff ? ' · membre du personnel de cette école' : ''}</p>}
                 {err('guardian')}
               </div>
             ) : (
               <>
                 <div className="flex flex-col gap-2"><Label htmlFor="gn">Nom complet</Label><Input id="gn" value={form.guardian.fullName} onChange={setG('fullName')} aria-invalid={!!errors.gName} />{err('gName')}</div>
-                <div className="flex flex-col gap-2"><Label htmlFor="gp">Téléphone</Label><Input id="gp" type="tel" value={form.guardian.phone} onChange={setG('phone')} placeholder="+243 81 000 0000" aria-invalid={!!errors.gPhone} />{err('gPhone')}</div>
-                <div className="flex flex-col gap-2"><Label htmlFor="ge">E-mail (facultatif)</Label><Input id="ge" type="email" value={form.guardian.email} onChange={setG('email')} /></div>
+                <div className="flex flex-col gap-2"><Label htmlFor="gp">Téléphone</Label><Input id="gp" type="tel" value={form.guardian.phone} onChange={(event) => { setG('phone')(event); setSelectedParent(null) }} placeholder="+243 81 000 0000" aria-invalid={!!errors.gPhone} />{err('gPhone')}</div>
+                <div className="flex flex-col gap-2"><Label htmlFor="ge">E-mail (facultatif)</Label><Input id="ge" type="email" value={form.guardian.email} onChange={(event) => { setG('email')(event); setSelectedParent(null) }} /></div>
+                {debouncedParentQueries.length > 0 && parentResults.length > 0 && <div className="flex flex-col gap-2 sm:col-span-3"><p className="text-sm font-medium text-amber-800">Un parent ou compte Botangi correspond à ces coordonnées. Rattachez-le pour éviter un doublon :</p>{parentResultsList(true)}</div>}
               </>
             )}
             <div className="flex flex-col gap-2">

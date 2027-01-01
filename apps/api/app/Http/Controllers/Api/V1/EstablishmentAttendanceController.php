@@ -9,12 +9,13 @@ use App\Models\Establishment;
 use App\Models\SchoolYear;
 use App\Models\StaffMember;
 use App\Models\StaffPresence;
-use App\Models\TeacherAssignment;
-use App\Models\TeacherCourseAttendance;
 use App\Models\Student;
 use App\Models\StudentAttendance;
 use App\Models\StudentEnrollment;
+use App\Models\TeacherAssignment;
+use App\Models\TeacherCourseAttendance;
 use App\Models\User;
+use App\Services\TeacherAssignmentScope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -30,6 +31,7 @@ class EstablishmentAttendanceController extends Controller
     {
         $validated = $request->validate(['date' => ['required', 'date_format:Y-m-d']]);
         $this->ensureCurrentClassroom($establishment, $classroom);
+        $this->assertTeacherClassScope($request, $establishment, $classroom);
 
         $enrollments = StudentEnrollment::query()
             ->where('establishment_id', $establishment->getKey())
@@ -77,6 +79,7 @@ class EstablishmentAttendanceController extends Controller
             'entries.*.reason' => ['nullable', 'string', 'max:1000'],
         ]);
         $this->ensureCurrentClassroom($establishment, $classroom);
+        $this->assertTeacherClassScope($request, $establishment, $classroom);
 
         $studentIds = collect($validated['entries'])->pluck('student_id')->map(fn ($id): int => (int) $id);
         $enrolledStudentIds = StudentEnrollment::query()
@@ -173,6 +176,10 @@ class EstablishmentAttendanceController extends Controller
             ->get()
             ->sortBy(fn (Classroom $classroom): string => $classroom->pedagogical_sort_key)
             ->values();
+        $allowedClassroomIds = app(TeacherAssignmentScope::class)->classroomIds($request->user(), $establishment, (int) $schoolYear->getKey());
+        if ($allowedClassroomIds !== null) {
+            $classes = $classes->whereIn('id', $allowedClassroomIds)->values();
+        }
         $records = StudentAttendance::query()
             ->where('establishment_id', $establishment->getKey())
             ->where('school_year_id', $schoolYear->getKey())
@@ -200,20 +207,22 @@ class EstablishmentAttendanceController extends Controller
         ]);
     }
 
-    public function trend(Establishment $establishment): JsonResponse
+    public function trend(Request $request, Establishment $establishment): JsonResponse
     {
         $schoolYear = $this->currentSchoolYear($establishment);
         $today = Carbon::today();
         $from = $today->copy()->subDays(29);
 
+        $allowedClassroomIds = $schoolYear === null ? null : app(TeacherAssignmentScope::class)->classroomIds($request->user(), $establishment, (int) $schoolYear->getKey());
         $studentRecords = $schoolYear === null ? collect() : StudentAttendance::query()
             ->where('establishment_id', $establishment->getKey())
             ->where('school_year_id', $schoolYear->getKey())
             ->where('session_id', 'journee')
+            ->when($allowedClassroomIds !== null, fn (Builder $query): Builder => $query->whereIn('classroom_id', $allowedClassroomIds))
             ->whereBetween('date', [$from->toDateString(), $today->toDateString()])
             ->get()
             ->groupBy(fn (StudentAttendance $record): string => (string) $record->date);
-        $staffRecords = StaffPresence::query()
+        $staffRecords = ($allowedClassroomIds === null ? StaffPresence::query() : StaffPresence::query()->whereRaw('1 = 0'))
             ->where('establishment_id', $establishment->getKey())
             ->whereBetween('date', [$from->toDateString(), $today->toDateString()])
             ->get()
@@ -251,6 +260,10 @@ class EstablishmentAttendanceController extends Controller
             ->with(['student', 'classroom.academicStructureNode.parent.parent.parent.parent'])
             ->where('establishment_id', $establishment->getKey())
             ->where('school_year_id', $schoolYear->getKey())
+            ->when(
+                ($allowedClassroomIds = app(TeacherAssignmentScope::class)->classroomIds($request->user(), $establishment, (int) $schoolYear->getKey())) !== null,
+                fn (Builder $query): Builder => $query->whereIn('classroom_id', $allowedClassroomIds),
+            )
             ->where('session_id', 'journee')
             ->whereHas('student', fn (Builder $query) => $query->where('status', 'actif'))
             ->where(function (Builder $query): void {
@@ -557,14 +570,17 @@ class EstablishmentAttendanceController extends Controller
         return response()->json(['data' => $this->staffPresencePayload($record, $record->staffMember, $validated['date'], $record->status)]);
     }
 
-    public function justifications(Establishment $establishment): JsonResponse
+    public function justifications(Request $request, Establishment $establishment): JsonResponse
     {
+        $schoolYear = $this->currentSchoolYear($establishment);
+        $allowedClassroomIds = $schoolYear === null ? null : app(TeacherAssignmentScope::class)->classroomIds($request->user(), $establishment, (int) $schoolYear->getKey());
         $students = $establishment->studentAttendances()
             ->with(['student', 'classroom'])
+            ->when($allowedClassroomIds !== null, fn (Builder $query): Builder => $query->whereIn('classroom_id', $allowedClassroomIds))
             ->where('justification', '!=', 'aucune')
             ->get()
             ->map(fn (StudentAttendance $record): array => $this->studentJustificationPayload($record));
-        $staff = $establishment->staffPresences()
+        $staff = ($allowedClassroomIds === null ? $establishment->staffPresences() : $establishment->staffPresences()->whereRaw('1 = 0'))
             ->with('staffMember.staffFunction')
             ->where('justification', '!=', 'aucune')
             ->get()
@@ -587,9 +603,12 @@ class EstablishmentAttendanceController extends Controller
         DB::transaction(function () use ($establishment, $id, $request, $validated): void {
             if ($validated['kind'] === 'eleve') {
                 $record = $establishment->studentAttendances()->whereKey($id)->lockForUpdate()->firstOrFail();
+                $classroom = Classroom::query()->whereKey($record->classroom_id)->firstOrFail();
+                $this->assertTeacherClassScope($request, $establishment, $classroom);
                 $subjectType = 'eleve';
                 $before = ['status' => $record->status, 'justification' => $record->justification];
             } else {
+                abort_unless(app(TeacherAssignmentScope::class)->restrictedStaffMemberId($request->user(), $establishment) === null, Response::HTTP_FORBIDDEN);
                 $record = $establishment->staffPresences()->whereKey($id)->lockForUpdate()->firstOrFail();
                 $subjectType = 'personnel';
                 $before = $this->staffAuditValues($record);
@@ -619,6 +638,15 @@ class EstablishmentAttendanceController extends Controller
             (string) $classroom->establishment_id === (string) $establishment->getKey()
                 && $establishment->schoolYears()->whereKey($classroom->school_year_id)->where('is_current', true)->exists(),
             Response::HTTP_NOT_FOUND,
+        );
+    }
+
+    private function assertTeacherClassScope(Request $request, Establishment $establishment, Classroom $classroom): void
+    {
+        abort_unless(
+            app(TeacherAssignmentScope::class)->allows($request->user(), $establishment, (int) $classroom->school_year_id, (int) $classroom->getKey()),
+            Response::HTTP_FORBIDDEN,
+            'Votre rôle enseignant ne permet pas d’accéder à cette classe.',
         );
     }
 

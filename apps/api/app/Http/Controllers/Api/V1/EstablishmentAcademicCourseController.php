@@ -8,6 +8,8 @@ use App\Models\AcademicCourse;
 use App\Models\AcademicStructureNode;
 use App\Models\Establishment;
 use App\Models\SchoolYear;
+use App\Models\TeacherAssignment;
+use App\Services\TeacherAssignmentScope;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -34,14 +36,24 @@ class EstablishmentAcademicCourseController extends Controller
             return AcademicCourseResource::collection(collect());
         }
 
-        return AcademicCourseResource::collection(
-            AcademicCourse::query()
-                ->whereHas('academicStructureNode', fn (EloquentBuilder $query) => $query->where('school_year_id', $schoolYear->id))
-                ->with('academicStructureNode.parent.parent.parent')
-                ->orderBy('academic_structure_node_id')
-                ->orderBy('code')
-                ->get(),
-        );
+        $courses = AcademicCourse::query()
+            ->whereHas('academicStructureNode', fn (EloquentBuilder $query) => $query->where('school_year_id', $schoolYear->id))
+            ->with('academicStructureNode.parent.parent.parent')
+            ->orderBy('academic_structure_node_id')
+            ->orderBy('code');
+        $staffMemberId = app(TeacherAssignmentScope::class)->restrictedStaffMemberId($request->user(), $establishment);
+        if ($staffMemberId === 0) {
+            $courses->whereRaw('1 = 0');
+        } elseif ($staffMemberId !== null) {
+            $courses->whereIn('id', TeacherAssignment::query()
+                ->where('establishment_id', $establishment->getKey())
+                ->where('school_year_id', $schoolYear->getKey())
+                ->where('staff_member_id', $staffMemberId)
+                ->where('is_active', true)
+                ->select('academic_course_id'));
+        }
+
+        return AcademicCourseResource::collection($courses->get());
     }
 
     public function store(Request $request, Establishment $establishment): JsonResponse

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\AcademicCourse;
 use App\Models\AcademicStructureNode;
 use App\Models\AttendanceAuditLog;
 use App\Models\Classroom;
@@ -9,6 +10,7 @@ use App\Models\Establishment;
 use App\Models\SchoolYear;
 use App\Models\StaffFunction;
 use App\Models\StaffMember;
+use App\Models\TeacherAssignment;
 use App\Models\TeacherCourseAttendance;
 use Illuminate\Support\Carbon;
 use Tests\Feature\Api\V1\Platform\PlatformApiTestCase;
@@ -30,7 +32,7 @@ class EstablishmentTeacherAssignmentControllerTest extends PlatformApiTestCase
         ])
             ->assertCreated()
             ->assertJsonPath('data.class_name', $setup['classroom']->full_name)
-            ->assertJsonPath('data.course_name', 'Fran?ais')
+            ->assertJsonPath('data.course_name', 'Français')
             ->assertJsonPath('data.teacher_name', 'Aline Mbuyi')
             ->assertJsonPath('data.day_of_week', 1);
 
@@ -39,7 +41,7 @@ class EstablishmentTeacherAssignmentControllerTest extends PlatformApiTestCase
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.teacher_status', 'non_renseignee')
             ->assertJsonPath('data.0.class_full_name', $setup['classroom']->full_name)
-            ->assertJsonPath('data.0.subject_name', 'Fran?ais');
+            ->assertJsonPath('data.0.subject_name', 'Français');
 
         $this->getJson("/api/v1/establishments/{$setup['establishment']->id}/course-sessions?date=2026-12-29")
             ->assertOk()
@@ -80,7 +82,7 @@ class EstablishmentTeacherAssignmentControllerTest extends PlatformApiTestCase
             'academic_structure_node_id' => $setup['node']->id,
             'name' => 'Salle B',
         ]);
-        $autreCourse = $setup['node']->academicCourses()->create(['code' => 'MATH-001', 'label' => 'Math?matiques']);
+        $autreCourse = $setup['node']->academicCourses()->create(['code' => 'MATH-001', 'label' => 'Mathématiques']);
         $this->creerAffectation($setup);
         $this->connecterGestionnaireEtablissementAvec('staff.manage', $setup['establishment']);
 
@@ -115,14 +117,26 @@ class EstablishmentTeacherAssignmentControllerTest extends PlatformApiTestCase
         $this->assertDatabaseCount('teacher_assignments', 0);
     }
 
-    /** @return array{establishment: Establishment, schoolYear: SchoolYear, node: AcademicStructureNode, classroom: Classroom, course: \App\Models\AcademicCourse, teacher: StaffMember} */
+    public function test_un_gestionnaire_du_personnel_peut_charger_les_cours_actifs_pour_les_horaires(): void
+    {
+        $setup = $this->preparerHoraire();
+        $this->connecterGestionnaireEtablissementAvec('staff.manage', $setup['establishment']);
+
+        $this->getJson("/api/v1/establishments/{$setup['establishment']->id}/teacher-assignments/courses")
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', (string) $setup['course']->getKey())
+            ->assertJsonPath('data.0.label', 'Français');
+    }
+
+    /** @return array{establishment: Establishment, schoolYear: SchoolYear, node: AcademicStructureNode, classroom: Classroom, course: AcademicCourse, teacher: StaffMember} */
     private function preparerHoraire(): array
     {
         $establishment = Establishment::factory()->create();
         $schoolYear = SchoolYear::factory()->for($establishment)->create(['is_current' => true]);
         $node = $schoolYear->structureNodes()->create([
             'kind' => 'niveau',
-            'label' => '1re ann?e',
+            'label' => '1re année',
             'position' => 1,
             'is_active' => true,
         ]);
@@ -132,7 +146,7 @@ class EstablishmentTeacherAssignmentControllerTest extends PlatformApiTestCase
             'academic_structure_node_id' => $node->id,
             'name' => '1re Primaire',
         ]);
-        $course = $node->academicCourses()->create(['code' => 'FRA-001', 'label' => 'Fran?ais']);
+        $course = $node->academicCourses()->create(['code' => 'FRA-001', 'label' => 'Français']);
         $function = StaffFunction::factory()->create([
             'establishment_id' => $establishment->id,
             'label' => 'Enseignant',
@@ -150,9 +164,9 @@ class EstablishmentTeacherAssignmentControllerTest extends PlatformApiTestCase
         return compact('establishment', 'schoolYear', 'node', 'classroom', 'course', 'teacher');
     }
 
-    private function creerAffectation(array $setup): \App\Models\TeacherAssignment
+    private function creerAffectation(array $setup): TeacherAssignment
     {
-        return \App\Models\TeacherAssignment::query()->create([
+        return TeacherAssignment::query()->create([
             'establishment_id' => $setup['establishment']->id,
             'school_year_id' => $setup['schoolYear']->id,
             'classroom_id' => $setup['classroom']->id,

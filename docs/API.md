@@ -2,7 +2,7 @@
 
 ## Statut
 
-Ce document expose les principes de conception; les chemins et schémas définitifs sont à livrer en Mission 07. La Mission 01 a constaté que Laravel ne contient pas encore les endpoints métier attendus par le frontend.
+Principes toujours applicables. Le constat initial de Mission 01 est dépassé : Laravel expose désormais des routes métier, mais les contrats exhaustifs restent à inventorier et stabiliser en Mission 07. `docs/INVENTAIRE_API.md` distingue les anciennes hypothèses des routes actuelles. Les tableaux plateforme, organisation et établissement disposent d'agrégats Laravel. Les routes d'import Excel sont câblées mais attendent PhpSpreadsheet dans `vendor`; le paiement scolaire parent en ligne reste à développer.
 
 ## Principes
 

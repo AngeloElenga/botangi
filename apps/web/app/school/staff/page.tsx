@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import useSWR from 'swr'
-import { Plus, Settings2 } from 'lucide-react'
+import { FileSpreadsheet, Plus, Settings2 } from 'lucide-react'
 import { PageHeader } from '@/components/layout/page-header'
 import { RequirePermission } from '@/components/layout/app-shell'
 import { Status } from '@/components/common/status-badge'
@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { ExcelImportDialog } from '@/components/import/excel-import-dialog'
 import { staffService, type StaffInput, type StaffRow } from '@/features/staff/service'
 import { useAction, useSchool } from '@/lib/hooks/use-school'
 import type { StaffCategory, StaffFunction, StaffMember } from '@/types/domain'
@@ -30,6 +31,7 @@ export default function StaffPage() {
   const [creating, setCreating] = useState(false)
   const [editing, setEditing] = useState<StaffRow | null>(null)
   const [managingFunctions, setManagingFunctions] = useState(false)
+  const [importOpen, setImportOpen] = useState(false)
   const canManage = can('staff.manage')
 
   const columns: Column<StaffRow>[] = [
@@ -51,6 +53,7 @@ export default function StaffPage() {
         actions={canManage && (
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={() => setManagingFunctions(true)}><Settings2 />Fonctions</Button>
+            <Button variant="outline" onClick={() => setImportOpen(true)}><FileSpreadsheet />Importer Excel</Button>
             <Button onClick={() => setCreating(true)} disabled={!functions.data?.some((item) => item.isActive !== false)}><Plus />Ajouter un agent</Button>
           </div>
         )}
@@ -80,6 +83,15 @@ export default function StaffPage() {
         searchPlaceholder="Nom, matricule, fonction…"
         emptyDescription="Les dossiers du personnel de cet établissement apparaîtront ici."
       />
+      {canManage && (
+        <ExcelImportDialog
+          schoolId={schoolId}
+          kind="staff"
+          open={importOpen}
+          onOpenChange={setImportOpen}
+          onImported={() => { void staff.mutate() }}
+        />
+      )}
       {creating && (
         <StaffFormDialog
           schoolId={schoolId}

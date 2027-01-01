@@ -1,12 +1,14 @@
 ﻿# Inventaire API — Botangi
 
-Date : 9 décembre 2026
+Date de première observation : 9 décembre 2026. Vérification du code : 29 décembre 2026.
 
-## Conclusion
+## Conclusion historique et état courant
 
-Les appels ci-dessous sont des propositions déduites du client et des services frontend; les commentaires de plusieurs fichiers les qualifient explicitement d’hypothèses. Ils ne constituent pas un contrat API adopté.
+Le constat du 9 décembre ci-dessous est désormais historique. Une vérification de `routes/api.php` et `php artisan route:list --path=api/v1 --json` le 29 décembre montre des routes Laravel métier actives. Les tables d'endpoints plus bas décrivent les anciennes hypothèses frontend et ne doivent pas être prises comme un inventaire complet ou comme un contrat actuel.
 
-Dans apps/api, php artisan route:list ne retourne que GET /. Aucun endpoint /api métier n’est déclaré. Le frontend contient 78 appels apiClient répartis dans features/ et lib/, plus l’appel direct à /sanctum/csrf-cookie. Toutes les opérations métier sont donc en mode démo quand NEXT_PUBLIC_API_URL est vide; elles échouent généralement contre le backend Laravel actuel si l’URL est configurée.
+L'API actuelle expose notamment l'authentification, organisations/établissements et affectations, élèves et responsables, personnel, années/structure/cours/évaluations, présences, frais/paiements/reçus, dépenses/caisses, abonnements, consultation parent et les endpoints `/api/v1/platform/dashboard`, `/api/v1/organizations/{organization}/dashboard` et `/api/v1/establishments/{establishment}/dashboard`. Ces agrégats respectent les portées serveur et gardent USD/CDF séparés. Une migration additive accorde les permissions de dashboard aux rôles standards existants; chaque base doit l'appliquer. Les routes d'import Excel élèves/personnel sont présentes, mais l'installation de PhpSpreadsheet attend encore Composer. Le paiement scolaire en ligne par le parent n'est pas exposé.
+
+Les contrats détaillés de l'API courante restent à documenter endpoint par endpoint. Ne pas interpréter l'inventaire initial supposé ci-dessous comme une garantie de réponse ou de route.
 
 ## Convention de lecture
 
@@ -15,7 +17,7 @@ Dans apps/api, php artisan route:list ne retourne que GET /. Aucun endpoint /api
 - Les identifiants entre accolades représentent des paramètres de chemin.
 - Les contrats de validation, codes d’erreur, enveloppes, pagination et formats de date n’ont pas de définition serveur trouvée.
 
-## Endpoints supposés par domaine
+## Hypothèses initiales frontend (9 décembre 2026) — à ne pas utiliser comme contrat courant
 
 ### Session et authentification — lib/auth/auth-service.ts, lib/api/client.ts
 

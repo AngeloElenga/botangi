@@ -16,6 +16,7 @@ import type {
   Enrollment,
   Evaluation,
   AcademicStructureNode,
+  AcademicGradingScheme,
   EstablishmentExchangeRate,
   EstablishmentProfileOption,
   Expense,
@@ -139,6 +140,7 @@ export function buildSeed(today = new Date()) {
   /* ---------- Years, periods, sections, classes ---------- */
   const years: SchoolYear[] = []
   const periods: Period[] = []
+  const academicGradingSchemes: AcademicGradingScheme[] = []
   const sections: Section[] = []
   const classes: ClassRoom[] = []
   const subjects: Subject[] = []
@@ -572,6 +574,7 @@ export function buildSeed(today = new Date()) {
     schoolYearConfigurations,
     academicStructureNodes,
     periods,
+    academicGradingSchemes,
     sections,
     classes,
     subjects,

@@ -1,7 +1,7 @@
 import { apiClient } from '@/lib/api/client'
 import { run } from '@/lib/api/run'
 import { demoDb, demoId, nowIso } from '@/lib/demo/db'
-import type { AcademicPeriodType, AcademicRegime, Evaluation, Period, SchoolYear, Subject } from '@/types/domain'
+import type { AcademicGradingScheme, AcademicPeriodType, AcademicRegime, Evaluation, Period, SchoolYear, Subject } from '@/types/domain'
 
 interface ApiAcademicCourse {
   id: string
@@ -45,6 +45,81 @@ interface ApiAcademicPeriodResponse {
   data: ApiAcademicPeriod
 }
 
+interface ApiAcademicGradingScheme {
+  id: string
+  school_year_id: string
+  version: number
+  scale_maximum: number
+  pass_mark: number | null
+  source_reference: string
+  is_active: boolean
+  created_at: string | null
+  period_coefficients: {
+    academic_period_id: string
+    period_label: string
+    period_type: AcademicPeriodType
+    coefficient: number
+  }[]
+}
+
+interface ApiAcademicGradingSchemeResponse {
+  data: ApiAcademicGradingScheme | null
+}
+
+interface ApiReportCardPreview {
+  school_year: { id: string; label: string }
+  classroom: { id: string; full_name: string }
+  grading_scheme: ApiAcademicGradingScheme | null
+  students: { id: string; name: string; matricule: string }[]
+  results: {
+    student_id: string
+    course_id: string
+    course_code: string
+    course_label: string
+    scale_maximum: number | null
+    periods: {
+      academic_period_id: string
+      label: string
+      coefficient: number
+      score_total: number
+      maximum_total: number
+      average: number | null
+      assessment_count: number
+      expected_assessment_count: number
+      included: boolean
+      is_complete: boolean
+    }[]
+    weighted_average: number | null
+    weighted_periods_count: number
+    periods_with_scores: number
+    complete_weighted_periods: number
+    is_complete: boolean
+  }[]
+  records: {
+    student_id: string
+    evaluation_id: string
+    course_id: string
+    course_code: string
+    course_label: string
+    period_id: string
+    period_label: string
+    period_coefficient: number | null
+    evaluation_label: string
+    type_label: string
+    assessment_date: string
+    score: number | null
+    max_score: number
+  }[]
+}
+
+interface ApiReportCardPreviewResponse {
+  data: ApiReportCardPreview
+}
+
+interface ApiReportCardClassesResponse {
+  data: { id: string; full_name: string }[]
+}
+
 interface ApiEvaluationRow {
   id: string
   establishment_id: string
@@ -85,6 +160,91 @@ export interface AcademicCourseInput {
   academicStructureNodeId: string
   label: string
   activityType: string
+}
+
+export interface AcademicGradingSchemeInput {
+  schoolYearId: string
+  scaleMaximum: number
+  passMark: number | null
+  sourceReference: string
+  periodCoefficients: { academicPeriodId: string; coefficient: number }[]
+}
+
+export interface ReportCardPreviewRecord {
+  id: string
+  studentId: string
+  studentName: string
+  matricule: string
+  courseId: string
+  courseCode: string
+  courseName: string
+  periodId: string
+  periodLabel: string
+  periodCoefficient: number | null
+  evaluationLabel: string
+  typeLabel: string
+  date: string
+  score: number | null
+  maxScore: number
+}
+
+export interface ReportCardResult {
+  id: string
+  studentId: string
+  studentName: string
+  matricule: string
+  courseId: string
+  courseCode: string
+  courseName: string
+  scaleMaximum: number | null
+  periods: {
+    id: string
+    label: string
+    coefficient: number
+    scoreTotal: number
+    maximumTotal: number
+    average: number | null
+    assessmentCount: number
+    expectedAssessmentCount: number
+    included: boolean
+    isComplete: boolean
+  }[]
+  weightedAverage: number | null
+  weightedPeriodsCount: number
+  periodsWithScores: number
+  completeWeightedPeriods: number
+  isComplete: boolean
+}
+
+export interface ReportCardPreview {
+  schoolYearId: string
+  schoolYearLabel: string
+  classId: string
+  className: string
+  scheme: AcademicGradingScheme | null
+  students: { id: string; name: string; matricule: string }[]
+  results: ReportCardResult[]
+  records: ReportCardPreviewRecord[]
+}
+
+function mapApiAcademicGradingScheme(scheme: ApiAcademicGradingScheme, schoolId: string): AcademicGradingScheme {
+  return {
+    id: scheme.id,
+    schoolId,
+    schoolYearId: scheme.school_year_id,
+    version: scheme.version,
+    scaleMaximum: Number(scheme.scale_maximum),
+    passMark: scheme.pass_mark === null ? null : Number(scheme.pass_mark),
+    sourceReference: scheme.source_reference,
+    isActive: scheme.is_active,
+    createdAt: scheme.created_at,
+    periodCoefficients: scheme.period_coefficients.map((item) => ({
+      academicPeriodId: item.academic_period_id,
+      periodLabel: item.period_label,
+      periodType: item.period_type,
+      coefficient: Number(item.coefficient),
+    })),
+  }
 }
 
 function mapApiAcademicCourse(course: ApiAcademicCourse, schoolId: string): Subject {
@@ -199,6 +359,239 @@ export const pedagogyService = {
     () => demoDb().periods
       .filter((period) => period.schoolId === schoolId && (!schoolYearId || period.yearId === schoolYearId))
       .sort((left, right) => left.order - right.order),
+  ),
+  gradingScheme: (schoolId: string, schoolYearId: string) => run(
+    async () => {
+      const response = await apiClient.get<ApiAcademicGradingSchemeResponse>(`/v1/establishments/${schoolId}/academic-grading-scheme`, {
+        query: { school_year_id: schoolYearId },
+      })
+      return response.data ? mapApiAcademicGradingScheme(response.data, schoolId) : null
+    },
+    () => {
+      const scheme = demoDb().academicGradingSchemes.find((item) => item.schoolId === schoolId && item.schoolYearId === schoolYearId && item.isActive)
+      return scheme ?? null
+    },
+  ),
+  saveGradingScheme: (schoolId: string, input: AcademicGradingSchemeInput) => run(
+    async () => {
+      const response = await apiClient.post<ApiAcademicGradingSchemeResponse>(`/v1/establishments/${schoolId}/academic-grading-scheme`, {
+        school_year_id: input.schoolYearId,
+        scale_maximum: input.scaleMaximum,
+        pass_mark: input.passMark,
+        source_reference: input.sourceReference.trim(),
+        period_coefficients: input.periodCoefficients.map((item) => ({ academic_period_id: item.academicPeriodId, coefficient: item.coefficient })),
+      })
+      if (!response.data) throw new Error('La règle de cotation enregistrée est introuvable.')
+      return mapApiAcademicGradingScheme(response.data, schoolId)
+    },
+    () => {
+      const db = demoDb()
+      const currentVersion = Math.max(0, ...db.academicGradingSchemes.filter((item) => item.schoolId === schoolId && item.schoolYearId === input.schoolYearId).map((item) => item.version))
+      for (const item of db.academicGradingSchemes.filter((item) => item.schoolId === schoolId && item.schoolYearId === input.schoolYearId && item.isActive)) item.isActive = false
+      const scheme: AcademicGradingScheme = {
+        id: demoId('grading-scheme'),
+        schoolId,
+        schoolYearId: input.schoolYearId,
+        version: currentVersion + 1,
+        scaleMaximum: input.scaleMaximum,
+        passMark: input.passMark,
+        sourceReference: input.sourceReference.trim(),
+        isActive: true,
+        createdAt: nowIso(),
+        periodCoefficients: input.periodCoefficients.map((item) => {
+          const period = db.periods.find((candidate) => candidate.id === item.academicPeriodId && candidate.schoolId === schoolId)
+          if (!period) throw new Error('Une période de cotation est introuvable.')
+          return { academicPeriodId: period.id, periodLabel: period.label, periodType: period.type ?? 'PERIODE', coefficient: item.coefficient }
+        }),
+      }
+      db.academicGradingSchemes.push({ ...scheme, schoolId })
+      return scheme
+    },
+  ),
+  reportCardClasses: (schoolId: string, schoolYearId: string) => run(
+    async () => {
+      const response = await apiClient.get<ApiReportCardClassesResponse>(`/v1/establishments/${schoolId}/report-cards/classes`, {
+        query: { school_year_id: schoolYearId },
+      })
+      return response.data.map((classroom) => ({ id: classroom.id, name: classroom.full_name }))
+    },
+    () => demoDb().classes
+      .filter((classroom) => classroom.schoolId === schoolId && (!classroom.schoolYearId || classroom.schoolYearId === schoolYearId))
+      .map((classroom) => ({ id: classroom.id, name: classroom.fullName ?? classroom.name })),
+  ),
+  reportCardPreview: (schoolId: string, schoolYearId: string, classroomId: string) => run(
+    async () => {
+      const response = await apiClient.get<ApiReportCardPreviewResponse>(`/v1/establishments/${schoolId}/report-cards/preview`, {
+        query: { school_year_id: schoolYearId, classroom_id: classroomId },
+      })
+      const preview = response.data
+      return {
+        schoolYearId: preview.school_year.id,
+        schoolYearLabel: preview.school_year.label,
+        classId: preview.classroom.id,
+        className: preview.classroom.full_name,
+        scheme: preview.grading_scheme ? mapApiAcademicGradingScheme(preview.grading_scheme, schoolId) : null,
+        students: preview.students,
+        results: preview.results.map((result) => {
+          const student = preview.students.find((item) => item.id === result.student_id)
+          return {
+            id: `${result.student_id}-${result.course_id}`,
+            studentId: result.student_id,
+            studentName: student?.name ?? '',
+            matricule: student?.matricule ?? '',
+            courseId: result.course_id,
+            courseCode: result.course_code,
+            courseName: result.course_label,
+            scaleMaximum: result.scale_maximum === null ? null : Number(result.scale_maximum),
+            periods: result.periods.map((period) => ({
+              id: period.academic_period_id,
+              label: period.label,
+              coefficient: Number(period.coefficient),
+              scoreTotal: Number(period.score_total),
+              maximumTotal: Number(period.maximum_total),
+              average: period.average === null ? null : Number(period.average),
+              assessmentCount: period.assessment_count,
+              expectedAssessmentCount: period.expected_assessment_count,
+              included: period.included,
+              isComplete: period.is_complete,
+            })),
+            weightedAverage: result.weighted_average === null ? null : Number(result.weighted_average),
+            weightedPeriodsCount: result.weighted_periods_count,
+            periodsWithScores: result.periods_with_scores,
+            completeWeightedPeriods: result.complete_weighted_periods,
+            isComplete: result.is_complete,
+          }
+        }),
+        records: preview.records.map((record) => {
+          const student = preview.students.find((item) => item.id === record.student_id)
+          return {
+            id: `${record.student_id}-${record.evaluation_id}`,
+            studentId: record.student_id,
+            studentName: student?.name ?? '',
+            matricule: student?.matricule ?? '',
+            courseId: record.course_id,
+            courseCode: record.course_code,
+            courseName: record.course_label,
+            periodId: record.period_id,
+            periodLabel: record.period_label,
+            periodCoefficient: record.period_coefficient === null ? null : Number(record.period_coefficient),
+            evaluationLabel: record.evaluation_label,
+            typeLabel: record.type_label,
+            date: record.assessment_date,
+            score: record.score === null ? null : Number(record.score),
+            maxScore: Number(record.max_score),
+          }
+        }),
+      }
+    },
+    () => {
+      const db = demoDb()
+      const classroom = db.classes.find((item) => item.id === classroomId && item.schoolId === schoolId)
+      if (!classroom) throw new Error('Classe introuvable dans cet établissement.')
+      const students = db.students
+        .filter((student) => student.schoolId === schoolId && student.classId === classroomId && student.status === 'actif')
+        .map((student) => ({ id: student.id, name: `${student.lastName} ${student.postName} ${student.firstName}`.trim(), matricule: student.matricule }))
+      const scheme = db.academicGradingSchemes.find((item) => item.schoolId === schoolId && item.schoolYearId === schoolYearId && item.isActive) ?? null
+      const records = db.evaluations
+        .filter((evaluation) => evaluation.schoolId === schoolId && evaluation.classId === classroomId && evaluation.status === 'validee'
+          && db.periods.some((period) => period.id === evaluation.periodId && period.schoolId === schoolId && period.yearId === schoolYearId))
+        .flatMap((evaluation) => {
+          const subject = db.subjects.find((item) => item.id === evaluation.subjectId)
+          const period = db.periods.find((item) => item.id === evaluation.periodId)
+          const coefficient = scheme?.periodCoefficients.find((item) => item.academicPeriodId === evaluation.periodId)?.coefficient ?? null
+          return db.grades
+            .filter((grade) => grade.evaluationId === evaluation.id && grade.score !== null && students.some((student) => student.id === grade.studentId))
+            .map((grade) => {
+              const student = students.find((item) => item.id === grade.studentId)!
+              return {
+                id: `${grade.studentId}-${evaluation.id}`,
+                studentId: grade.studentId,
+                studentName: student.name,
+                matricule: student.matricule,
+                courseId: evaluation.subjectId,
+                courseCode: subject?.code ?? '',
+                courseName: subject?.name ?? '',
+                periodId: evaluation.periodId,
+                periodLabel: period?.label ?? '',
+                periodCoefficient: coefficient,
+                evaluationLabel: evaluation.label,
+                typeLabel: evaluation.typeLabel,
+                date: evaluation.date,
+                score: grade.score,
+                maxScore: evaluation.maxScore,
+              }
+            })
+        })
+      const results: ReportCardResult[] = scheme ? students.flatMap((student) => {
+        const courseIds = [...new Set(records.filter((record) => record.studentId === student.id).map((record) => record.courseId))]
+        return courseIds.map((courseId) => {
+          const courseRecords = records.filter((record) => record.studentId === student.id && record.courseId === courseId)
+          let weightedTotal = 0
+          let coefficientTotal = 0
+          let periodsWithScores = 0
+          let completeWeightedPeriods = 0
+          const periods = scheme.periodCoefficients.map((periodCoefficient) => {
+            const period = db.periods.find((item) => item.id === periodCoefficient.academicPeriodId)
+            const expectedAssessmentCount = db.evaluations.filter((evaluation) => evaluation.schoolId === schoolId
+              && evaluation.classId === classroomId && evaluation.subjectId === courseId
+              && evaluation.periodId === periodCoefficient.academicPeriodId && evaluation.status === 'validee').length
+            const periodRecords = courseRecords.filter((record) => record.periodId === periodCoefficient.academicPeriodId)
+            const scoreTotal = periodRecords.reduce((sum, record) => sum + (record.score ?? 0), 0)
+            const maximumTotal = periodRecords.reduce((sum, record) => sum + record.maxScore, 0)
+            const average = maximumTotal > 0 ? Math.round((scoreTotal / maximumTotal) * scheme.scaleMaximum * 100) / 100 : null
+            const included = periodCoefficient.coefficient > 0
+            const isComplete = expectedAssessmentCount > 0 && periodRecords.length === expectedAssessmentCount
+            if (included && average !== null) {
+              weightedTotal += average * periodCoefficient.coefficient
+              coefficientTotal += periodCoefficient.coefficient
+              periodsWithScores++
+            }
+            if (included && isComplete) completeWeightedPeriods++
+            return {
+              id: periodCoefficient.academicPeriodId,
+              label: period?.label ?? periodCoefficient.periodLabel,
+              coefficient: periodCoefficient.coefficient,
+              scoreTotal,
+              maximumTotal,
+              average,
+              assessmentCount: periodRecords.length,
+              expectedAssessmentCount,
+              included,
+              isComplete,
+            }
+          })
+          const weightedPeriodsCount = periods.filter((period) => period.included).length
+          const course = db.subjects.find((item) => item.id === courseId)
+          return {
+            id: `${student.id}-${courseId}`,
+            studentId: student.id,
+            studentName: student.name,
+            matricule: student.matricule,
+            courseId,
+            courseCode: course?.code ?? '',
+            courseName: course?.name ?? '',
+            scaleMaximum: scheme.scaleMaximum,
+            periods,
+            weightedAverage: coefficientTotal > 0 ? Math.round((weightedTotal / coefficientTotal) * 100) / 100 : null,
+            weightedPeriodsCount,
+            periodsWithScores,
+            completeWeightedPeriods,
+            isComplete: weightedPeriodsCount > 0 && completeWeightedPeriods === weightedPeriodsCount,
+          }
+        })
+      }) : []
+      const year = db.schoolYearConfigurations.find((item) => item.id === schoolYearId && item.establishmentId === schoolId)
+      return {
+        schoolYearId,
+        schoolYearLabel: year?.label ?? '',
+        classId: classroom.id,
+        className: classroom.fullName ?? classroom.name,
+        scheme,
+        students,
+        results,
+        records,
+      }
+    },
   ),
   generateStandardAcademicPeriods: (schoolId: string, schoolYearId: string, regime: AcademicRegime) => run(
     async () => {
@@ -324,6 +717,7 @@ export const pedagogyService = {
   subjects: (schoolId: string) => run(() => apiClient.get<Subject[]>(`/schools/${schoolId}/subjects`), () => demoDb().subjects.filter((s) => s.schoolId === schoolId)),
   academicCourses: (schoolId: string, schoolYearId?: string) => academicCourseList(schoolId, schoolYearId, 'academic-courses'),
   teachingAcademicCourses: (schoolId: string, schoolYearId?: string) => academicCourseList(schoolId, schoolYearId, 'academic-courses/for-teaching'),
+  teacherAssignmentCourses: (schoolId: string) => academicCourseList(schoolId, undefined, 'teacher-assignments/courses'),
   createAcademicCourse: (schoolId: string, input: AcademicCourseInput) => run(
     async () => {
       const response = await apiClient.post<ApiAcademicCourseResponse>(`/v1/establishments/${schoolId}/academic-courses`, {

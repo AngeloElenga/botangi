@@ -12,6 +12,16 @@ class PermissionSeeder extends Seeder
     {
         $permissions = collect([
             [
+                'code' => 'school.dashboard',
+                'name' => 'Consulter le tableau de bord de l’établissement',
+                'description' => 'Consulter les indicateurs autorisés de son établissement.',
+            ],
+            [
+                'code' => 'org.dashboard',
+                'name' => 'Consulter le tableau de bord de l’organisation',
+                'description' => 'Consulter les indicateurs consolidés des établissements de son organisation.',
+            ],
+            [
                 'code' => 'settings.manage',
                 'name' => 'Gérer les paramètres de l’établissement',
                 'description' => 'Configurer les années scolaires et la structure pédagogique de l’établissement.',
@@ -50,6 +60,21 @@ class PermissionSeeder extends Seeder
                 'code' => 'pedagogy.grade',
                 'name' => 'Gérer les évaluations et notes',
                 'description' => 'Créer les évaluations, saisir les notes et valider les grilles.',
+            ],
+            [
+                'code' => 'pedagogy.manage',
+                'name' => 'Configurer les cours et évaluations',
+                'description' => 'Créer et organiser les cours et les évaluations de l’établissement.',
+            ],
+            [
+                'code' => 'pedagogy.validate',
+                'name' => 'Valider les notes',
+                'description' => 'Valider les grilles de notes préparées pour les classes autorisées.',
+            ],
+            [
+                'code' => 'classes.manage',
+                'name' => 'Gérer les classes',
+                'description' => 'Créer et modifier les classes de l’année scolaire.',
             ],
             [
                 'code' => 'attendance.take',
@@ -124,6 +149,11 @@ class PermissionSeeder extends Seeder
                 'code' => 'communication.send',
                 'name' => 'Publier les communiqués',
                 'description' => 'Publier des communiqués dans l’espace Botangi de l’établissement.',
+            ],
+            [
+                'code' => 'reports.view',
+                'name' => 'Consulter les rapports',
+                'description' => 'Consulter les rapports de l’établissement autorisés par le rôle.',
             ],
             [
                 'code' => 'org.users.manage',

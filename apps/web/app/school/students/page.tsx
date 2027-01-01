@@ -3,13 +3,14 @@
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import useSWR from 'swr'
-import { UserPlus } from 'lucide-react'
+import { FileSpreadsheet, UserPlus } from 'lucide-react'
 import { PageHeader } from '@/components/layout/page-header'
 import { RequirePermission } from '@/components/layout/app-shell'
 import { DataTable, type Column } from '@/components/tables/data-table'
 import { Status } from '@/components/common/status-badge'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { ExcelImportDialog } from '@/components/import/excel-import-dialog'
 import { financeService } from '@/features/finance/service'
 import { getClassFullName, studentsService, type StudentRow } from '@/features/students/service'
 import { useSchool } from '@/lib/hooks/use-school'
@@ -22,6 +23,7 @@ export default function StudentsPage() {
   const balances = useSWR(schoolId && can('finance.view') ? ['balances', schoolId] : null, () => financeService.balances(schoolId))
   const [classId, setClassId] = useState('all')
   const [status, setStatus] = useState('actif')
+  const [importOpen, setImportOpen] = useState(false)
   const balancesByStudent = useMemo(() => new Map((balances.data ?? []).map((row) => [row.studentId, row])), [balances.data])
   const balanceSortValue = (studentId: string) => {
     const row = balancesByStudent.get(studentId)
@@ -58,7 +60,12 @@ export default function StudentsPage() {
       <PageHeader
         title="Élèves"
         description="Dossiers des élèves de l'établissement. Le matricule est unique et attribué à l'inscription."
-        actions={can('students.manage') && <Button nativeButton={false} render={<Link href="/school/students/new" />}><UserPlus />Inscrire un élève</Button>}
+        actions={can('students.manage') && (
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => setImportOpen(true)}><FileSpreadsheet />Importer Excel</Button>
+            <Button nativeButton={false} render={<Link href="/school/students/new" />}><UserPlus />Inscrire un élève</Button>
+          </div>
+        )}
       />
       <DataTable
         data={students.data ? rows : undefined}
@@ -92,6 +99,15 @@ export default function StudentsPage() {
           </>
         }
       />
+      {can('students.manage') && (
+        <ExcelImportDialog
+          schoolId={schoolId}
+          kind="students"
+          open={importOpen}
+          onOpenChange={setImportOpen}
+          onImported={() => { void students.mutate() }}
+        />
+      )}
     </RequirePermission>
   )
 }

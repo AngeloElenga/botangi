@@ -12,7 +12,7 @@ export interface SessionPayload {
   guardianId: string | null
 }
 
-type ApiScope = 'platform' | 'organization' | 'establishment'
+type ApiScope = 'platform' | 'organization' | 'establishment' | 'guardian'
 
 interface ApiSessionOrganization {
   id: string
@@ -139,7 +139,7 @@ function mapApiSession(response: ApiSessionResponse): SessionPayload {
       } : undefined,
       createdAt: school.created_at,
     })),
-    guardianId: null,
+    guardianId: user.memberships.find((membership) => membership.scope === 'guardian')?.scope_id ?? null,
   }
 }
 

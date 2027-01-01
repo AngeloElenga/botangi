@@ -52,16 +52,21 @@ export default function ParentHome() {
       )}
       {guardianId && (
         <Section title="Communiqués des écoles" className="mt-6">
-          {announcementsError ? <ErrorState error={announcementsError} onRetry={refreshAnnouncements} /> : !announcements ? <LoadingBlock rows={2} /> : announcements.length === 0 ? <EmptyState icon={Megaphone} title="Aucun communiqué" description="Les annonces des établissements associés à vos enfants apparaîtront ici." /> : (
-            <ul className="flex flex-col divide-y">
-              {announcements.map((announcement) => (
-                <li key={announcement.id} className="flex flex-col gap-1.5 py-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-medium">{announcement.title}</h3><span className="text-xs text-muted-foreground">{announcement.schoolName}</span></div>
-                  <p className="text-sm leading-relaxed text-muted-foreground">{announcement.body}</p>
-                  <span className="text-xs text-muted-foreground">{announcement.author} · {formatDateTime(announcement.publishedAt)}</span>
-                </li>
-              ))}
-            </ul>
+          {announcementsError ? <ErrorState error={announcementsError} onRetry={refreshAnnouncements} /> : !announcements ? <LoadingBlock rows={2} /> : announcements.items.length === 0 ? <EmptyState icon={Megaphone} title="Aucun communiqué" description="Les annonces des établissements associés à vos enfants apparaîtront ici." /> : (
+            <div>
+              <ul className="flex flex-col divide-y">
+                {announcements.items.slice(0, 3).map((announcement) => (
+                  <li key={announcement.id}>
+                    <Link href={`/parent/announcements/${announcement.id}`} className="flex flex-col gap-1.5 py-3 hover:text-primary">
+                      <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-medium">{announcement.title}</h3><span className="flex items-center gap-2 text-xs text-muted-foreground">{!announcement.isRead && <span className="rounded-full bg-primary/10 px-2 py-0.5 font-medium text-primary">Nouveau</span>}{announcement.schoolName}</span></div>
+                      <p className="line-clamp-2 text-sm leading-relaxed text-muted-foreground">{announcement.body}</p>
+                      <span className="text-xs text-muted-foreground">{announcement.author} · {formatDateTime(announcement.publishedAt)}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+              <Link href="/parent/announcements" className="mt-3 inline-flex text-sm font-medium text-primary hover:underline">Voir tous les communiqués</Link>
+            </div>
           )}
         </Section>
       )}

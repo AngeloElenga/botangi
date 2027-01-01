@@ -81,16 +81,19 @@ export type Scope = 'platform' | 'organization' | 'school' | 'guardian'
 
 export interface Role {
   id: ID
+  code?: string
   label: string
   scope: Scope
   description: string
   permissions: string[]
+  permissionDetails?: { code: string; label: string; description: string | null }[]
 }
 
 export interface Membership {
   scope: Scope
   scopeId: ID | null
   roleId: ID
+  staffMemberId?: ID | null
 }
 
 export interface User {
@@ -126,6 +129,19 @@ export interface SchoolYearConfiguration {
 
 export type AcademicRegime = 'semestriel' | 'trimestriel'
 export type AcademicPeriodType = 'SEMESTRE' | 'PERIODE' | 'EXAMEN' | 'TRIMESTRE'
+
+export interface AcademicGradingScheme {
+  id: ID
+  schoolId: ID
+  schoolYearId: ID
+  version: number
+  scaleMaximum: number
+  passMark: number | null
+  sourceReference: string
+  isActive: boolean
+  createdAt: string | null
+  periodCoefficients: { academicPeriodId: ID; periodLabel: string; periodType: AcademicPeriodType; coefficient: number }[]
+}
 
 export type AcademicStructureKind = 'cycle' | 'niveau' | 'section' | 'option' | 'filiere'
 
@@ -208,6 +224,8 @@ export interface Student {
   classId: ID
   status: StudentStatus
   guardianIds: ID[]
+  /** True when a parent on the active enrollment is a member of this school’s staff. */
+  parentIsStaff?: boolean
   enrolledAt: string
 }
 
@@ -586,6 +604,8 @@ export interface Announcement {
   title: string
   body: string
   audience: 'tous' | 'parents' | 'enseignants' | 'personnel'
+  targetType?: 'school' | 'cycle' | 'option' | 'classroom'
+  targetIds?: string[]
   channels: ('in_app' | 'sms' | 'email' | 'whatsapp')[]
   publishedAt: string
   author: string

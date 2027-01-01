@@ -35,7 +35,7 @@ export function TeacherAssignmentDialog({ schoolId, open, onOpenChange }: { scho
   const assignments = useSWR(open && schoolId ? ['teacher-assignments', schoolId] : null, () => attendanceService.teacherAssignments(schoolId))
   const classes = useSWR(open && schoolId ? ['classes', schoolId] : null, () => studentsService.classes(schoolId))
   const staff = useSWR(open && schoolId ? ['staff', schoolId] : null, () => attendanceService.staff(schoolId))
-  const courses = useSWR(open && schoolId ? ['academic-courses', schoolId] : null, () => pedagogyService.academicCourses(schoolId))
+  const courses = useSWR(open && schoolId ? ['teacher-assignment-courses', schoolId] : null, () => pedagogyService.teacherAssignmentCourses(schoolId))
 
   const selectedClass = classes.data?.find((row) => row.id === classId)
   const availableCourses = useMemo(() => courses.data?.filter((course) => course.isActive !== false && (!selectedClass?.academicStructureNodeId || course.academicStructureNodeId === selectedClass.academicStructureNodeId)) ?? [], [courses.data, selectedClass?.academicStructureNodeId])
@@ -105,8 +105,9 @@ export function TeacherAssignmentDialog({ schoolId, open, onOpenChange }: { scho
           </div>
         </div>
 
+        {courses.error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">Impossible de charger les cours. Vérifiez votre accès puis réessayez.</p>}
         {!teachers.length && !staff.isLoading && <p className="rounded-lg border border-amber-300/50 bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">Aucun enseignant actif n’est enregistré. Ajoutez d’abord la personne dans Personnel avec une fonction de catégorie « Enseignant ».</p>}
-        {classId && !availableCourses.length && !courses.isLoading && <p className="text-sm text-muted-foreground">Aucun cours actif n’est configuré pour le niveau de cette classe. Configurez les cours dans Pédagogie avant de créer son horaire.</p>}
+        {classId && !availableCourses.length && !courses.isLoading && !courses.error && <p className="text-sm text-muted-foreground">Aucun cours actif n’est configuré pour le niveau de cette classe. Configurez les cours dans Pédagogie avant de créer son horaire.</p>}
 
         <section className="min-w-0 border-t pt-3">
           <h3 className="mb-2 flex items-center gap-2 font-medium"><CalendarClock className="size-4" /> Horaires enregistrés</h3>

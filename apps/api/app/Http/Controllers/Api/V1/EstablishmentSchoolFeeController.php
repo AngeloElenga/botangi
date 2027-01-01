@@ -8,7 +8,6 @@ use App\Models\AcademicPeriod;
 use App\Models\AcademicStructureNode;
 use App\Models\Classroom;
 use App\Models\Establishment;
-use App\Services\EstablishmentCodeGenerator;
 use App\Models\FeeCategory;
 use App\Models\FeeInstallment;
 use App\Models\SchoolFee;
@@ -19,12 +18,12 @@ use App\Models\StudentFeeCharge;
 use App\Models\StudentFeeChargeAdjustment;
 use App\Models\StudentFeePayment;
 use App\Models\StudentFeePaymentAllocation;
+use App\Services\EstablishmentCodeGenerator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -247,7 +246,7 @@ class EstablishmentSchoolFeeController extends Controller
                     continue;
                 }
 
-                $date = \Illuminate\Support\Carbon::parse((string) $dueDate)->toDateString();
+                $date = Carbon::parse((string) $dueDate)->toDateString();
                 $startsBeforeYear = $schoolYear->start_date !== null && $date < $schoolYear->start_date->toDateString();
                 $endsAfterYear = $schoolYear->end_date !== null && $date > $schoolYear->end_date->toDateString();
 
@@ -287,7 +286,7 @@ class EstablishmentSchoolFeeController extends Controller
                 $period = $installmentPeriods[$index] ?? null;
                 $dueDate = $dueDates[$index] ?? $period?->end_date?->toDateString();
                 if ($dueDate !== null && $dueDate !== '') {
-                    $normalizedDueDate = \Illuminate\Support\Carbon::parse((string) $dueDate)->toDateString();
+                    $normalizedDueDate = Carbon::parse((string) $dueDate)->toDateString();
                     $startsBeforeYear = $schoolYear->start_date !== null && $normalizedDueDate < $schoolYear->start_date->toDateString();
                     $endsAfterYear = $schoolYear->end_date !== null && $normalizedDueDate > $schoolYear->end_date->toDateString();
 
@@ -395,6 +394,7 @@ class EstablishmentSchoolFeeController extends Controller
                 'name' => trim($student->last_name.' '.($student->post_name ?? '').' '.$student->first_name),
                 'matricule' => $student->matricule,
                 'class_name' => $enrollment->classroom?->full_name ?? '',
+                'parent_est_personnel' => (bool) $enrollment->parent_is_staff,
                 'amounts' => $amounts,
                 'state' => $hasBalance ? ($hasPaid ? 'partiel' : 'impaye') : 'solde',
             ];

@@ -42,6 +42,7 @@ class StudentResource extends JsonResource
             'class_name' => $currentEnrollment?->classroom?->full_name,
             'class_full_name' => $currentEnrollment?->classroom?->full_name,
             'school_year_id' => $currentEnrollment?->school_year_id === null ? null : (string) $currentEnrollment->school_year_id,
+            'parent_est_personnel' => (bool) ($currentEnrollment?->parent_is_staff ?? false),
             'status' => $this->status,
             'guardian_ids' => $guardians->pluck('id')->map(fn ($id): string => (string) $id)->values(),
             'primary_guardian' => $primaryGuardian?->full_name,

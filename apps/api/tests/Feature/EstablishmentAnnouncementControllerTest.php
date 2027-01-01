@@ -6,6 +6,8 @@ use App\Models\Establishment;
 use App\Models\Guardian;
 use App\Models\Student;
 use App\Models\User;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
 use Tests\Feature\Api\V1\Platform\PlatformApiTestCase;
 
 class EstablishmentAnnouncementControllerTest extends PlatformApiTestCase
@@ -79,6 +81,30 @@ class EstablishmentAnnouncementControllerTest extends PlatformApiTestCase
             ->assertJsonPath('data.0.school_id', (string) $linkedEstablishment->getKey());
     }
 
+    public function test_sms_simule_un_communique_vers_les_parents_lies_a_l_etablissement(): void
+    {
+        Log::spy();
+        RateLimiter::clear('botangi:sms:daily');
+        config(['services.sms.driver' => 'fake']);
+        $establishment = Establishment::factory()->create();
+        $guardian = Guardian::factory()->create(['phone' => '+243812345678']);
+        $student = Student::factory()->create(['establishment_id' => $establishment->getKey()]);
+        $guardian->students()->attach($student, ['relation' => 'mere', 'is_primary' => true]);
+        $this->connecterGestionnaireEtablissementAvecPermissions(['communication.send'], $establishment);
+
+        $this->postJson($this->url($establishment, '/announcements'), [
+            'title' => 'Réunion des parents',
+            'body' => 'La réunion des parents aura lieu vendredi à 10 heures.',
+            'audience' => 'parents',
+            'channels' => ['in_app', 'sms'],
+        ])
+            ->assertCreated()
+            ->assertJsonPath('delivery.channel', 'sms')
+            ->assertJsonPath('delivery.recipients', 1)
+            ->assertJsonPath('delivery.sent', 1)
+            ->assertJsonPath('delivery.simulated', true);
+    }
+
     public function test_un_canal_non_connecte_est_refuse(): void
     {
         $establishment = Establishment::factory()->create();
@@ -88,7 +114,7 @@ class EstablishmentAnnouncementControllerTest extends PlatformApiTestCase
             'title' => 'Réunion des parents',
             'body' => 'La réunion des parents aura lieu vendredi à 10 heures.',
             'audience' => 'parents',
-            'channels' => ['sms'],
+            'channels' => ['email'],
         ])->assertUnprocessable()
             ->assertJsonValidationErrors(['channels.0']);
     }

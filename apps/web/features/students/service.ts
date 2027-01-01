@@ -28,6 +28,7 @@ interface ApiStudent {
   status: StudentStatus
   guardian_ids: string[]
   primary_guardian: string | null
+  parent_est_personnel?: boolean
   enrolled_at: string | null
   balance: number | null
 }
@@ -56,13 +57,35 @@ function mapApiStudent(student: ApiStudent): Student {
     classId: student.class_id ?? '',
     status: student.status,
     guardianIds: student.guardian_ids,
+    parentIsStaff: student.parent_est_personnel ?? false,
     enrolledAt: student.enrolled_at ?? '',
   }
 }
 
+export interface ParentCandidate {
+  id: string
+  fullName: string
+  phone: string | null
+  email: string | null
+  isCurrentSchoolStaff: boolean
+  hasBotangiAccount: boolean
+}
+
+interface ApiParentCandidate {
+  id: string
+  nom_complet: string
+  telephone_masque_ou_complet: string | null
+  email: string | null
+  est_personnel_ecole_courante: boolean
+  compte_botangi_existant: boolean
+}
+
+interface ApiParentCandidateCollection { data: ApiParentCandidate[] }
+
 interface ApiGuardian {
   id: string
   user_id: string | null
+  account_status?: 'inactive' | 'pending' | 'active' | 'disabled'
   full_name: string
   phone: string
   email: string | null
@@ -237,6 +260,7 @@ export interface CreateClassInput {
 }
 
 export interface GuardianRow extends Guardian {
+  accountStatus: 'inactive' | 'pending' | 'active' | 'disabled'
   children: { id: string; name: string; className: string }[]
 }
 
@@ -251,7 +275,7 @@ export interface StudentInput {
   birthPlace: string
   address: string
   classId: string
-  guardian: { existingId?: string; fullName: string; phone: string; email?: string; relation: GuardianLink['relation'] }
+  guardian: { existingId?: string; existingParentId?: string; fullName: string; phone: string; email?: string; relation: GuardianLink['relation'] }
 }
 
 export type StudentUpdateInput = Pick<Student, 'lastName' | 'postName' | 'firstName' | 'gender' | 'birthDate' | 'birthPlace' | 'address' | 'officialStateId'>
@@ -273,6 +297,41 @@ function studentBalance(studentId: string) {
  * Demo data remains available when the API is not configured.
  */
 export const studentsService = {
+  searchParentCandidates: (schoolId: string, query: string) =>
+    run(
+      async () => {
+        const response = await apiClient.get<ApiParentCandidateCollection>(`/v1/establishments/${schoolId}/parents/search`, { query: { q: query } })
+        return response.data.map((candidate): ParentCandidate => ({
+          id: candidate.id,
+          fullName: candidate.nom_complet,
+          phone: candidate.telephone_masque_ou_complet,
+          email: candidate.email,
+          isCurrentSchoolStaff: candidate.est_personnel_ecole_courante,
+          hasBotangiAccount: candidate.compte_botangi_existant,
+        }))
+      },
+      (): ParentCandidate[] => {
+        const db = demoDb()
+        const normalizedQuery = query.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('fr')
+        const digitsQuery = query.replace(/\D/g, '')
+        return db.guardians
+          .filter((guardian) => {
+            const textMatch = [guardian.fullName, guardian.email ?? ''].some((value) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('fr').includes(normalizedQuery))
+            const digitsMatch = digitsQuery.length >= 2 && guardian.phone.replace(/\D/g, '').includes(digitsQuery)
+            return textMatch || digitsMatch
+          })
+          .slice(0, 20)
+          .map((guardian) => ({
+            id: guardian.userId ? `user:${guardian.userId}` : `guardian:${guardian.id}`,
+            fullName: guardian.fullName,
+            phone: guardian.phone,
+            email: guardian.email ?? null,
+            isCurrentSchoolStaff: false,
+            hasBotangiAccount: Boolean(guardian.userId),
+          }))
+      },
+    ),
+
   list: (schoolId: string) =>
     run(
       async () => {
@@ -391,6 +450,7 @@ export const studentsService = {
           address: input.address,
           class_id: input.classId,
           guardian: {
+            existing_parent_id: input.guardian.existingParentId ?? null,
             existing_id: input.guardian.existingId ?? null,
             full_name: input.guardian.fullName,
             phone: input.guardian.phone,
@@ -430,7 +490,12 @@ export const studentsService = {
           guardianIds: [],
           enrolledAt: db.today,
         }
+        const parentReference = input.guardian.existingParentId
+        const parentUserId = parentReference?.startsWith('user:') ? parentReference.slice(5) : null
+        const parentGuardianId = parentReference?.startsWith('guardian:') ? parentReference.slice(9) : null
         let guardianId = input.guardian.existingId
+          ?? (parentUserId ? db.guardians.find((guardian) => guardian.userId === parentUserId)?.id : undefined)
+          ?? parentGuardianId
         if (!guardianId) {
           const existing = db.guardians.find((g) => g.phone.replace(/\s/g, '') === input.guardian.phone.replace(/\s/g, ''))
           if (existing) guardianId = existing.id
@@ -678,6 +743,7 @@ export const studentsService = {
         const response = await apiClient.get<ApiGuardianCollection>(`/v1/establishments/${schoolId}/guardians`)
         return response.data.map((guardian) => ({
           ...mapApiGuardian(guardian),
+          accountStatus: guardian.account_status ?? (guardian.user_id ? 'active' : 'inactive'),
           children: (guardian.children ?? []).map((child) => ({ id: child.id, name: child.name, className: child.class_name })),
         }))
       },
@@ -691,12 +757,39 @@ export const studentsService = {
             const g = db.guardians.find((x) => x.id === l.guardianId)
             const st = db.students.find((s) => s.id === l.studentId)!
             if (!g) return
-            const row = map.get(g.id) ?? { ...g, children: [] }
+            const row = map.get(g.id) ?? { ...g, accountStatus: g.userId ? 'active' : 'inactive', children: [] }
             const classroom = db.classes.find((c) => c.id === st.classId)
             row.children.push({ id: st.id, name: `${st.lastName} ${st.firstName}`, className: classroom ? getClassFullName(classroom) : '' })
             map.set(g.id, row)
           })
         return [...map.values()]
+      },
+    ),
+
+  activateGuardian: (schoolId: string, guardianId: string) =>
+    run(
+      async () => {
+        const response = await apiClient.post<{
+          data: { account_status: 'inactive' | 'pending' | 'active' | 'disabled'; invitation_pending: boolean }
+          invitation_sent: boolean
+          invitation_logged: boolean
+          invitation_channel: string
+          manual_code: string | null
+          message: string
+        }>(`/v1/establishments/${schoolId}/guardians/${guardianId}/activate`)
+
+        return {
+          accountStatus: response.data.account_status,
+          invitationPending: response.data.invitation_pending,
+          invitationSent: response.invitation_sent,
+          invitationLogged: response.invitation_logged,
+          invitationChannel: response.invitation_channel,
+          manualCode: response.manual_code,
+          message: response.message,
+        }
+      },
+      () => {
+        throw new Error('L’activation des comptes parents nécessite une connexion à l’API Laravel.')
       },
     ),
 }

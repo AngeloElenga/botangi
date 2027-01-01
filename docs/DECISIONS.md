@@ -90,3 +90,37 @@ Pour recueillir ces réponses, utiliser docs/VALIDATION_METIER_MISSION_05.md.
 Ces cas servent à recueillir les décisions des représentants métier; ils ne fixent encore aucun seuil, barème ou arrondi.
 
 Ne pas inventer les réponses. Les choix validés doivent être datés et attribués dans ce journal.
+
+## Décisions et audit du 29 décembre 2026 — imports, Mobile Money et tableaux de bord
+
+### Import Excel
+
+Décision du propriétaire : PhpSpreadsheet est autorisé pour lire les fichiers Excel (.xlsx) des élèves et du personnel. Les routes, modèles de fichiers et retours par ligne sont codés; le traitement repasse par les validations Laravel existantes et utilise une clé d'idempotence par ligne. `composer.json` et `composer.lock` contiennent PhpSpreadsheet 5.14.0, mais Composer ne l'a pas installé dans `vendor` : le téléchargement a bloqué sans progression sur le dépôt du paquet. Les tests d'import attendent une installation réussie. Les limites actuellement codées sont 5 Mo et 500 lignes; la politique est de garder les lignes valides et de rapporter les refusées, pas d'annuler tout le lot.
+
+### Paiement Mobile Money d'un frais scolaire
+
+Constat de code : le flux FakeGateway/CinetPay actuellement implémenté est celui de l'abonnement Botangi, tandis que l'encaissement scolaire est une opération de caisse saisie par un agent. Le portail parent peut consulter les frais d'un enfant lié, mais ne crée pas de paiement en ligne.
+
+L'utilisateur a autorisé le recours à FakeGateway en développement pendant l'attente des vrais fournisseurs. La conception doit garder un paiement mobile distinct du reçu scolaire validé : statut en attente à l'initialisation; confirmation signée ou vérifiée auprès du fournisseur; conversion figée avec le taux de l'établissement; reçu seulement après succès; rapprochement et idempotence pour éviter un double encaissement. Les identifiants d'un compte parent ne donnent accès qu'aux enfants explicitement liés.
+
+Une vérification des pages officielles consultées le 29 décembre 2026 confirme que CinetPay propose des paiements et transferts et cite la RDC dans son offre; PawaPay documente dépôts et paiements sortants avec des délais de règlement distincts. Cela ne valide ni les conditions commerciales du compte Botangi, ni les opérateurs activés pour ce marchand, ni un service de séquestre/split. Confirmer ces éléments dans le compte marchand et le contrat avant production : [CinetPay paiements](https://cinetpay.com/products/payments), [conditions CinetPay](https://cinetpay.com/legal/cgu-services), [règlements PawaPay](https://www.pawapay.io/settlement-timelines).
+
+### Encaissement agrégé et reversement aux écoles
+
+Décision du propriétaire : le compte de collecte de Botangi est l'option par défaut afin que les écoles puissent accepter Mobile Money sans posséder leur propre compte marchand; l'établissement doit aussi pouvoir choisir son compte marchand direct. Chaque encaissement devra être attribué à un établissement et à un élève, puis rapproché par devise. Les montants à reverser, frais, statut, destination, référence fournisseur et preuve de transfert doivent être traçables.
+
+Ce choix est une exigence produit, pas une confirmation des conditions du compte marchand ou du cadre applicable. Les conditions publiques CinetPay décrivent une offre « marque blanche » permettant à un partenaire d'agréger des marchands et d'utiliser des API de collecte et de reversement. Elles indiquent également qu'une agrégation avec les API hors autorisation peut entraîner la résiliation. L'usage multi-écoles de Botangi doit donc être approuvé par écrit par le fournisseur, avec KYC, règles de règlement, frais, remboursements, délais et destinations confirmés. CinetPay documente l'offre en RDC et les paiements Mobile Money; les opérateurs activés dépendent toutefois du compte marchand. Voir [API Direct CinetPay](https://cinetpay.com/products/api-direct), [paiements CinetPay](https://cinetpay.com/products/payments) et [conditions CinetPay](https://cinetpay.com/legal/cgu-services).
+
+Ne pas appeler ce mécanisme « séquestre » par défaut : l'argent collecté pour une école et en attente de reversement est un solde dû/règlement de marchand, pas un paiement retenu jusqu'à une livraison. Le FakeGateway simulera les états de paiement et de reversement en développement. En production, Botangi ne doit déclarer un reçu payé qu'après vérification serveur du succès. Une école disposant d'un compte marchand direct pourra configurer ce mode et recevra le règlement du fournisseur selon son contrat.
+
+### Comparaison AStore réutilisable
+
+Le code AStore sépare les permissions de l'équipe plateforme des rôles propriétaire/employés, attribue des espaces précis aux employés et refuse par défaut les zones propriétaire (portefeuille, retraits, gestion du personnel). Botangi possède déjà des rôles avec portée plateforme/organisation/établissement et un refus explicite d'accès plateforme vers un tenant; poursuivre les tests de cette frontière plutôt que copier les noms ou permissions AStore. Les abonnements par établissement de Botangi sont une analogie de gestion de plan, mais les prix et commissions de boutique AStore ne s'appliquent pas.
+
+### Tableau de bord et données de démonstration
+
+État au 29 décembre 2026 : le tableau plateforme utilise `GET /api/v1/platform/dashboard`; deux nouveaux endpoints calculent les indicateurs organisation/établissement, avec USD et CDF séparés. La migration additive `2026_12_29_120000_grant_dashboard_permissions_to_default_roles` répare aussi les droits des rôles standards déjà en base sans remplacer les permissions existantes. Elle doit être appliquée (`php artisan migrate`), puis les utilisateurs doivent renouveler leur session. Les paiements de plateforme restent séparés des frais scolaires.
+
+### Communiqués
+
+L'application permet de publier des communiqués dans Botangi pour tous, parents, enseignants ou personnel. Le canal SMS a maintenant un flux FakeGateway local : les numéros liés à l'établissement sont dédoublonnés, la limite quotidienne commune est appliquée, et le journal donne le résultat simulé. Ce n'est pas un envoi réel. Un fournisseur SMS réel, l'e-mail et WhatsApp restent à configurer; aucun message ne doit être présenté comme transmis si le fournisseur n'a pas confirmé l'envoi.

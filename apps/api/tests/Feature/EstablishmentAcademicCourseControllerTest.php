@@ -211,9 +211,16 @@ class EstablishmentAcademicCourseControllerTest extends PlatformApiTestCase
     public function test_refuse_l_acces_sans_permission_de_configuration(): void
     {
         $establishment = Establishment::factory()->create();
+        $schoolYear = SchoolYear::factory()->for($establishment)->create(['is_current' => true]);
+        $level = $this->creerNiveau($schoolYear);
         $this->connecterGestionnaireEtablissementAvec('students.view', $establishment);
 
         $this->getJson("/api/v1/establishments/{$establishment->id}/academic-courses")->assertForbidden();
+        $this->postJson("/api/v1/establishments/{$establishment->id}/academic-courses", [
+            'school_year_id' => $schoolYear->id,
+            'academic_structure_node_id' => $level->id,
+            'label' => 'Sciences',
+        ])->assertForbidden();
     }
 
     private function creerNiveau(SchoolYear $schoolYear): AcademicStructureNode

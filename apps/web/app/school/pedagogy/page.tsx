@@ -14,7 +14,8 @@ import { Label } from '@/components/ui/label'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { pedagogyService, type EvaluationRow } from '@/features/pedagogy/service'
+import { pedagogyService, type EvaluationRow, type ReportCardPreviewRecord, type ReportCardResult } from '@/features/pedagogy/service'
+import { tenancyService } from '@/features/tenancy/service'
 import { getClassFullName, studentsService } from '@/features/students/service'
 import { useAction, useSchool } from '@/lib/hooks/use-school'
 import { formatDate } from '@/lib/utils/format'
@@ -142,7 +143,114 @@ function CreateEvaluation({ onClose }: { onClose: () => void }) {
 }
 
 function ReportCards() {
-  return <Section title="Bulletins" description="Les bulletins et moyennes officielles seront activés après configuration du barème propre à cet établissement.">
-    <p className="max-w-3xl text-sm text-muted-foreground">Les évaluations et notes peuvent maintenant être enregistrées. Les maxima, coefficients et règles de calcul doivent être définis par l’établissement avant de produire des moyennes ou des décisions de passage. Botangi ne les déduit pas automatiquement.</p>
+  const { schoolId, can } = useSchool()
+  const years = useSWR(schoolId ? ['school-years', schoolId] : null, () => tenancyService.schoolYears(schoolId))
+  const [schoolYearId, setSchoolYearId] = useState('')
+  const [classroomId, setClassroomId] = useState('')
+  const [scaleMaximum, setScaleMaximum] = useState('')
+  const [passMark, setPassMark] = useState('')
+  const [sourceReference, setSourceReference] = useState('')
+  const [coefficients, setCoefficients] = useState<Record<string, string>>({})
+  const periods = useSWR(schoolId && schoolYearId ? ['periods', schoolId, schoolYearId] : null, () => pedagogyService.periods(schoolId, schoolYearId))
+  const scheme = useSWR(schoolId && schoolYearId ? ['grading-scheme', schoolId, schoolYearId] : null, () => pedagogyService.gradingScheme(schoolId, schoolYearId))
+  const classes = useSWR(schoolId && schoolYearId ? ['report-card-classes', schoolId, schoolYearId] : null, () => pedagogyService.reportCardClasses(schoolId, schoolYearId))
+  const preview = useSWR(schoolId && schoolYearId && classroomId ? ['report-card-preview', schoolId, schoolYearId, classroomId] : null, () => pedagogyService.reportCardPreview(schoolId, schoolYearId, classroomId))
+  const { exec, pending } = useAction()
+
+  useEffect(() => {
+    if (!schoolYearId && years.data?.length) setSchoolYearId(years.data.find((year) => year.isCurrent)?.id ?? years.data[0].id)
+  }, [schoolYearId, years.data])
+
+  useEffect(() => {
+    setScaleMaximum('')
+    setPassMark('')
+    setSourceReference('')
+    setCoefficients({})
+  }, [schoolYearId])
+
+  useEffect(() => { setClassroomId('') }, [schoolYearId])
+
+  useEffect(() => {
+    if (!classes.data) return
+    if (!classes.data.some((classroom) => classroom.id === classroomId)) setClassroomId(classes.data[0]?.id ?? '')
+  }, [classroomId, classes.data])
+
+  useEffect(() => {
+    const current = scheme.data
+    if (!current || current.schoolYearId !== schoolYearId) return
+    setScaleMaximum(String(current.scaleMaximum))
+    setPassMark(current.passMark === null ? '' : String(current.passMark))
+    setSourceReference(current.sourceReference)
+    setCoefficients(Object.fromEntries(current.periodCoefficients.map((item) => [item.academicPeriodId, String(item.coefficient)])))
+  }, [scheme.data?.id, schoolYearId])
+
+  const activePeriods = periods.data?.filter((period) => period.isActive !== false) ?? []
+  const terminalPeriods = activePeriods.filter((period) => !activePeriods.some((child) => child.parentId === period.id))
+  const numericCoefficients = terminalPeriods.map((period) => Number(coefficients[period.id]))
+  const hasAllCoefficients = terminalPeriods.length > 0 && terminalPeriods.every((period) => coefficients[period.id]?.trim() !== '' && Number.isFinite(Number(coefficients[period.id])) && Number(coefficients[period.id]) >= 0)
+  const valid = Number(scaleMaximum) > 0 && sourceReference.trim().length >= 3 && hasAllCoefficients && numericCoefficients.some((value) => value > 0)
+    && (!passMark || (Number(passMark) >= 0 && Number(passMark) <= Number(scaleMaximum)))
+
+  const save = async () => {
+    const result = await exec(() => pedagogyService.saveGradingScheme(schoolId, {
+      schoolYearId,
+      scaleMaximum: Number(scaleMaximum),
+      passMark: passMark === '' ? null : Number(passMark),
+      sourceReference,
+      periodCoefficients: terminalPeriods.map((period) => ({ academicPeriodId: period.id, coefficient: Number(coefficients[period.id]) })),
+    }), { success: 'Une nouvelle version des règles de cotation a été enregistrée.', revalidate: ['grading-scheme'] })
+    if (result) await scheme.mutate(result, { revalidate: false })
+  }
+
+  const previewColumns: Column<ReportCardPreviewRecord>[] = [
+    { id: 'student', header: 'Élève', value: (row) => row.studentName, sortable: true, cell: (row) => <div className="min-w-36"><span className="font-medium">{row.studentName}</span><span className="block font-mono text-xs text-muted-foreground">{row.matricule}</span></div> },
+    { id: 'course', header: 'Cours', value: (row) => row.courseName, sortable: true, cell: (row) => <span>{row.courseName}<span className="ml-1 font-mono text-xs text-muted-foreground">{row.courseCode}</span></span> },
+    { id: 'period', header: 'Période', value: (row) => row.periodLabel, sortable: true, cell: (row) => <span>{row.periodLabel}<span className="block text-xs text-muted-foreground">Coefficient : {row.periodCoefficient === null ? 'non défini' : row.periodCoefficient}</span></span> },
+    { id: 'evaluation', header: 'Évaluation', value: (row) => row.evaluationLabel, sortable: true, cell: (row) => <span>{row.evaluationLabel}<span className="block text-xs text-muted-foreground">{row.typeLabel}</span></span> },
+    { id: 'score', header: 'Note validée', align: 'right', value: (row) => row.score ?? -1, sortable: true, cell: (row) => <span className="whitespace-nowrap font-mono">{row.score === null ? '—' : `${row.score} / ${row.maxScore}`}</span> },
+    { id: 'date', header: 'Date', value: (row) => row.date, hideOnMobile: true, cell: (row) => formatDate(row.date) },
+  ]
+  const resultColumns: Column<ReportCardResult>[] = [
+    { id: 'student', header: 'Élève', value: (row) => row.studentName, sortable: true, cell: (row) => <div className="min-w-36"><span className="font-medium">{row.studentName}</span><span className="block font-mono text-xs text-muted-foreground">{row.matricule}</span></div> },
+    { id: 'course', header: 'Cours', value: (row) => row.courseName, sortable: true, cell: (row) => <span>{row.courseName}<span className="ml-1 font-mono text-xs text-muted-foreground">{row.courseCode}</span></span> },
+    { id: 'periods', header: 'Détail par période', value: (row) => row.periods.map((period) => period.average ?? -1).join(','), cell: (row) => <div className="flex min-w-48 flex-col gap-1">{row.periods.map((period) => <span key={period.id} className={period.included ? '' : 'text-muted-foreground'}>{period.label} : {period.average === null ? 'aucune note validée' : `${period.average.toFixed(2)} / ${row.scaleMaximum?.toFixed(2) ?? '—'}`} · coef. {period.coefficient} · évaluations {period.assessmentCount}/{period.expectedAssessmentCount}</span>)}</div> },
+    { id: 'average', header: 'Moyenne pondérée', align: 'right', value: (row) => row.weightedAverage ?? -1, sortable: true, cell: (row) => <span className="whitespace-nowrap font-mono">{row.weightedAverage === null ? '—' : `${row.weightedAverage.toFixed(2)} / ${row.scaleMaximum?.toFixed(2) ?? '—'}`}<span className="block text-xs font-sans text-muted-foreground">{row.weightedAverage === null ? 'En attente de notes' : row.isComplete ? 'Périodes pondérées complètes' : `Provisoire · ${row.completeWeightedPeriods}/${row.weightedPeriodsCount} périodes complètes`}</span></span> },
+  ]
+
+  return <Section title="Bulletins" description="Définissez le barème adopté par l’établissement pour une année scolaire.">
+    <div className="flex max-w-5xl flex-col gap-5">
+      <p className="text-sm text-muted-foreground">Botangi ne choisit aucun maximum, coefficient ni seuil à votre place. Référencez le règlement, la circulaire ou la décision interne qui justifie ces paramètres. Chaque enregistrement crée une version conservée pour l’historique.</p>
+      {years.error ? <ErrorState error={years.error} onRetry={years.mutate} /> : years.isLoading ? <LoadingBlock /> : years.data?.length ? (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="flex flex-col gap-2 sm:col-span-2"><Label htmlFor="grading-year">Année scolaire</Label>
+            <Select value={schoolYearId} onValueChange={setSchoolYearId}><SelectTrigger id="grading-year" className="w-full"><SelectValue placeholder="Choisir une année…" /></SelectTrigger><SelectContent>{years.data.map((year) => <SelectItem key={year.id} value={year.id}>{year.label}{year.isCurrent ? ' · Active' : ''}</SelectItem>)}</SelectContent></Select>
+          </div>
+          <div className="flex flex-col gap-2"><Label htmlFor="report-class">Classe pour l’aperçu</Label>
+            {classes.error ? <ErrorState error={classes.error} onRetry={classes.mutate} /> : <Select value={classroomId} onValueChange={setClassroomId} disabled={classes.isLoading || !classes.data?.length}><SelectTrigger id="report-class" className="w-full"><SelectValue placeholder={classes.isLoading ? 'Chargement des classes…' : 'Choisir une classe…'} /></SelectTrigger><SelectContent>{classes.data?.map((classroom) => <SelectItem key={classroom.id} value={classroom.id}>{classroom.name}</SelectItem>)}</SelectContent></Select>}
+          </div>
+          <div className="flex flex-col justify-end gap-2 text-sm text-muted-foreground">{preview.data ? <span>{preview.data.students.length} élève(s) inscrit(s) · {preview.data.records.length} note(s) validée(s) affichée(s)</span> : <span>Choisissez une année et une classe pour consulter les notes validées.</span>}</div>
+          {scheme.error ? <div className="sm:col-span-2"><ErrorState error={scheme.error} onRetry={scheme.mutate} /></div> : null}
+          {schoolYearId && (scheme.isLoading || periods.isLoading) ? <div className="sm:col-span-2"><LoadingBlock /></div> : null}
+          {periods.error ? <div className="sm:col-span-2"><ErrorState error={periods.error} onRetry={periods.mutate} /></div> : null}
+          {scheme.data && <p className="text-sm text-muted-foreground sm:col-span-2">Version active {scheme.data.version} · Source : {scheme.data.sourceReference}</p>}
+          <div className="flex flex-col gap-2"><Label htmlFor="grading-scale">Maximum du barème</Label><Input id="grading-scale" type="number" min="0.01" step="0.01" value={scaleMaximum} disabled={!can('settings.manage') || pending} onChange={(event) => setScaleMaximum(event.target.value)} placeholder="Saisir selon la référence retenue" /></div>
+          <div className="flex flex-col gap-2"><Label htmlFor="grading-pass">Seuil de réussite (facultatif)</Label><Input id="grading-pass" type="number" min="0" step="0.01" value={passMark} disabled={!can('settings.manage') || pending} onChange={(event) => setPassMark(event.target.value)} placeholder="Aucun seuil enregistré" /></div>
+          <div className="flex flex-col gap-2 sm:col-span-2"><Label htmlFor="grading-source">Référence de la règle</Label><Input id="grading-source" maxLength={255} value={sourceReference} disabled={!can('settings.manage') || pending} onChange={(event) => setSourceReference(event.target.value)} placeholder="Ex. Circulaire n°… ou décision du conseil du …" /></div>
+          <div className="flex flex-col gap-3 sm:col-span-2">
+            <div><h3 className="text-sm font-medium">Coefficients par période active</h3><p className="text-xs text-muted-foreground">Saisissez la valeur retenue par l’établissement. Zéro signifie que la période ne contribue pas à ce barème.</p></div>
+            {terminalPeriods.length ? <div className="grid gap-3 sm:grid-cols-2">{terminalPeriods.map((period) => {
+              const parent = activePeriods.find((candidate) => candidate.id === period.parentId)
+              const label = parent ? `${parent.label} › ${period.label}` : period.label
+              return <div key={period.id} className="flex items-center justify-between gap-3 rounded-lg border p-3"><Label htmlFor={`coefficient-${period.id}`} className="min-w-0">{label}</Label><Input id={`coefficient-${period.id}`} type="number" min="0" step="0.01" className="w-28 text-right" value={coefficients[period.id] ?? ''} disabled={!can('settings.manage') || pending} onChange={(event) => setCoefficients((current) => ({ ...current, [period.id]: event.target.value }))} placeholder="Coefficient" /></div>
+            })}</div> : <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">Aucune période active n’est configurée pour cette année. Configurez d’abord son calendrier scolaire.</p>}
+          </div>
+          {can('settings.manage') ? <div className="flex justify-end sm:col-span-2"><Button disabled={!valid || pending || periods.isLoading} onClick={save}>{pending ? 'Enregistrement…' : scheme.data ? 'Enregistrer une nouvelle version' : 'Enregistrer le barème'}</Button></div> : <p className="text-sm text-muted-foreground sm:col-span-2">Vous pouvez consulter le barème. La permission de gestion des paramètres est nécessaire pour le modifier.</p>}
+          {preview.data?.scheme && <div className="sm:col-span-2"><h3 className="mb-2 text-sm font-medium">Aperçu des moyennes par cours</h3><p className="mb-3 text-xs text-muted-foreground">Dans chaque période, Botangi divise le total des notes par le total des maxima puis ramène le résultat au barème. La moyenne pondérée utilise les coefficients configurés; les périodes sans note validée sont exclues et l’aperçu est marqué provisoire.</p>{preview.data.results.length ? <DataTable data={preview.data.results} columns={resultColumns} getRowId={(row) => row.id} exportName="apercu-bulletins" /> : <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">Aucun cours actif n’est disponible pour calculer les moyennes de cette classe.</p>}</div>}
+          {preview.error ? <div className="sm:col-span-2"><ErrorState error={preview.error} onRetry={preview.mutate} /></div> : preview.isLoading ? <div className="sm:col-span-2"><LoadingBlock /></div> : preview.data?.records.length ? <div className="sm:col-span-2"><DataTable data={preview.data.records} columns={previewColumns} getRowId={(row) => row.id} exportName="notes-validees" /></div> : preview.data ? <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground sm:col-span-2">Aucune évaluation validée ne contient encore de note pour cette classe.</p> : null}
+          {preview.data && !preview.data.scheme && <p className="text-sm text-amber-700 dark:text-amber-300 sm:col-span-2">Les notes sont consultables, mais aucun barème actif n’est enregistré pour cette année. Les moyennes ne seront pas calculées.</p>}
+        </div>
+      ) : <p className="text-sm text-muted-foreground">Aucune année scolaire n’est configurée pour cet établissement.</p>}
+      <p className="border-t pt-4 text-xs text-muted-foreground">Cette étape enregistre et versionne les paramètres. Le calcul officiel des moyennes, rangs et décisions de passage sera branché ensuite sur les règles validées.</p>
+    </div>
   </Section>
 }

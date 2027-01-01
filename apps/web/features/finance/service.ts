@@ -51,6 +51,7 @@ export interface BalanceRow {
   name: string
   matricule: string
   className: string
+  parentIsStaff: boolean
   amounts: Partial<Record<Currency, { due: number; paid: number; balance: number }>>
   state: 'solde' | 'partiel' | 'impaye'
 }
@@ -125,6 +126,7 @@ interface ApiBalance {
   name: string
   matricule: string
   class_name: string
+  parent_est_personnel?: boolean
   amounts: Partial<Record<Currency, { due: string; discount: string; paid: string; balance: string }>>
   state: BalanceRow['state']
 }
@@ -628,6 +630,7 @@ export const financeService = {
           name: row.name,
           matricule: row.matricule,
           className: row.class_name,
+          parentIsStaff: row.parent_est_personnel ?? false,
           amounts: Object.fromEntries(Object.entries(row.amounts ?? {}).map(([currency, amount]) => [currency, {
             due: Number(amount.due),
             paid: Number(amount.paid),
@@ -657,6 +660,7 @@ export const financeService = {
               name: `${s.lastName} ${s.postName} ${s.firstName}`,
               matricule: s.matricule,
               className: (() => { const classroom = db.classes.find((c) => c.id === s.classId); return classroom ? getClassFullName(classroom) : '' })(),
+              parentIsStaff: false,
               amounts,
               state: hasBalance ? (hasPaid ? 'partiel' : 'impaye') : 'solde',
             }

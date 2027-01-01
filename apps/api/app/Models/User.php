@@ -36,7 +36,7 @@ class User extends Authenticatable implements MustVerifyEmail
     public function establishmentRoles(): BelongsToMany
     {
         return $this->belongsToMany(Role::class, 'user_establishment_roles')
-            ->withPivot(['establishment_id', 'assigned_by_user_id', 'valid_from', 'valid_until', 'revoked_at', 'revoked_by_user_id'])
+            ->withPivot(['establishment_id', 'staff_member_id', 'assigned_by_user_id', 'valid_from', 'valid_until', 'revoked_at', 'revoked_by_user_id'])
             ->withTimestamps();
     }
 
