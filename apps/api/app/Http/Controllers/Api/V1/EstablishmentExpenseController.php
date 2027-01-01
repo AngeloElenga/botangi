@@ -8,6 +8,7 @@ use App\Models\Establishment;
 use App\Models\Expense;
 use App\Models\ExpenseCategory;
 use App\Models\ExpensePayment;
+use App\Services\DocumentVerificationToken;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Http\JsonResponse;
@@ -114,7 +115,7 @@ class EstablishmentExpenseController extends Controller
     public function index(Establishment $establishment): JsonResponse
     {
         $expenses = $establishment->expenses()
-            ->with(['category', 'events.recordedBy'])
+            ->with(['category', 'events.recordedBy', 'payments.cashbox'])
             ->orderByDesc('expense_date')
             ->orderByDesc('id')
             ->limit(500)
@@ -446,6 +447,28 @@ class EstablishmentExpenseController extends Controller
         return Storage::disk('local')->download($record->attachment_path, $record->attachment_name ?: 'justificatif');
     }
 
+    public function voucher(Establishment $establishment, int $expense, int $payment, DocumentVerificationToken $verificationTokens): Response
+    {
+        $expenseRecord = $establishment->expenses()
+            ->with(['establishment', 'category'])
+            ->whereKey($expense)
+            ->firstOrFail();
+        $paymentRecord = $expenseRecord->payments()
+            ->with(['cashbox', 'recordedBy', 'cashMovement'])
+            ->whereKey($payment)
+            ->firstOrFail();
+
+        abort_unless(
+            $paymentRecord->cashMovement?->status === 'valide' && $paymentRecord->cashMovement->direction === 'sortie',
+            404,
+        );
+
+        return response()->view('expense-disbursement-voucher', [
+            'payment' => $paymentRecord,
+            'verificationToken' => $verificationTokens->create('expense_payment', (int) $paymentRecord->getKey()),
+        ]);
+    }
+
     private function transition(Request $request, Establishment $establishment, int $expense, string $action): JsonResponse
     {
         $validated = $request->validate(['note' => ['nullable', 'string', 'max:1000']]);
@@ -520,7 +543,7 @@ class EstablishmentExpenseController extends Controller
 
     private function loadExpense(Establishment $establishment, int $expense): Expense
     {
-        return $establishment->expenses()->with(['category', 'events.recordedBy'])->whereKey($expense)->firstOrFail();
+        return $establishment->expenses()->with(['category', 'events.recordedBy', 'payments.cashbox'])->whereKey($expense)->firstOrFail();
     }
 
     /** @return array<string, mixed> */

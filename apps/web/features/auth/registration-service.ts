@@ -32,6 +32,7 @@ export const registrationService = {
   async register(input: {
     name: string
     email: string
+    phone: string
     password: string
     password_confirmation: string
     organization_name: string

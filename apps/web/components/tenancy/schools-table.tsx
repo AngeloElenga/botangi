@@ -21,9 +21,10 @@ import { EstablishmentLocationFields } from '@/components/common/establishment-l
 import { emptyEstablishmentLocationDraft, toEstablishmentLocationInput, type EstablishmentLocationDraft } from '@/features/geography/service'
 import { EditEstablishmentDialog } from '@/components/tenancy/edit-establishment-dialog'
 import type { School } from '@/types/domain'
+import { EstablishmentLogo } from '@/components/common/establishment-logo'
 
 const KIND: Record<string, string> = { maternelle: 'Maternelle', primaire: 'Primaire', secondaire: 'Secondaire', complexe: 'Complexe scolaire', itm: 'Institut technique' }
-type EstablishmentProfileTarget = Pick<EstablishmentSummary, 'id' | 'organizationId' | 'name' | 'profile'>
+type EstablishmentProfileTarget = Pick<EstablishmentSummary, 'id' | 'organizationId' | 'name' | 'profile' | 'logoUrl'>
 
 /** Shared by the platform (all organizations) and organization (own schools) spaces */
 export function SchoolsTable({ organizationId, canManage, canSuspend }: { organizationId?: string; canManage: boolean; canSuspend: boolean }) {
@@ -35,7 +36,7 @@ export function SchoolsTable({ organizationId, canManage, canSuspend }: { organi
   const { exec, pending } = useAction()
 
   const columns: Column<SchoolWithMetrics>[] = [
-    { id: 'name', header: 'Établissement', value: (r) => r.name, sortable: true, cell: (r) => <div className="flex flex-col"><span className="font-medium">{r.name}</span><span className="font-mono text-xs text-muted-foreground">{r.code} · {KIND[r.kind] ?? r.kind}</span></div> },
+    { id: 'name', header: 'Établissement', value: (r) => r.name, sortable: true, cell: (r) => <div className="flex items-center gap-2"><EstablishmentLogo name={r.name} logoUrl={r.logoUrl} className="size-9 rounded-md" /><div className="flex min-w-0 flex-col"><span className="font-medium">{r.name}</span><span className="font-mono text-xs text-muted-foreground">{r.code} · {KIND[r.kind] ?? r.kind}</span></div></div> },
     ...(organizationId ? [] : [{ id: 'org', header: 'Organisation', value: (r: SchoolWithMetrics) => r.organizationName, hideOnMobile: true, cell: (r: SchoolWithMetrics) => r.organizationName }]),
     { id: 'loc', header: 'Localisation', value: (r) => [r.quartier, r.commune, r.city, r.province].filter(Boolean).join(', '), hideOnMobile: true, cell: (r) => [r.quartier, r.commune, r.city, r.province].filter(Boolean).join(', ') || 'Non renseignée' },
     { id: 'students', header: 'Élèves', align: 'right', value: (r) => r.metricsAvailable === false ? -1 : r.metrics.students, sortable: true, cell: (r) => <span className="font-mono">{r.metricsAvailable === false ? '—' : formatNumber(r.metrics.students)}</span> },
@@ -84,7 +85,7 @@ export function SchoolsTable({ organizationId, canManage, canSuspend }: { organi
         exportName="etablissements"
         toolbar={canManage && <Button size="sm" onClick={() => setCreating(true)}><Plus />Nouvel établissement</Button>}
       />
-      {canManage && <CreateSchoolDialog open={creating} onOpenChange={setCreating} organizationId={organizationId} onCreated={organizationId ? (school) => setConfiguringProfile({ id: school.id, organizationId: school.organizationId, name: school.name, profile: school.profile ?? null }) : undefined} />}
+      {canManage && <CreateSchoolDialog open={creating} onOpenChange={setCreating} organizationId={organizationId} onCreated={organizationId ? (school) => setConfiguringProfile({ id: school.id, organizationId: school.organizationId, name: school.name, profile: school.profile ?? null, logoUrl: school.logoUrl }) : undefined} />}
       {configuringProfile && <EstablishmentProfileDialog establishment={configuringProfile} open onOpenChange={(open) => !open && setConfiguringProfile(null)} />}
       {organizationId && <EditEstablishmentDialog establishment={editing} mode="organization" open={!!editing} onOpenChange={(open) => !open && setEditing(null)} />}
       <ConfirmDialog

@@ -5,7 +5,7 @@ import { demoDb, demoId, nowIso } from '@/lib/demo/db'
 import { cashboxBalance } from '@/lib/demo/metrics'
 import { formatMoney } from '@/lib/utils/format'
 import { getClassFullName } from '@/features/students/service'
-import type { Cashbox, CashClosure, CashMovement, Currency, EstablishmentExchangeRate, Expense, ExpenseCategory, Fee, FeeCategory, PaymentAllocation, PaymentChannel, StudentFeeDiscount, StudentPayment } from '@/types/domain'
+import type { Cashbox, CashClosure, CashMovement, Currency, EstablishmentExchangeRate, Expense, ExpenseCategory, ExpensePaymentRecord, Fee, FeeCategory, PaymentAllocation, PaymentChannel, StudentFeeDiscount, StudentPayment } from '@/types/domain'
 
 export type FeeFrequency = 'annuel' | 'trimestriel' | 'semestriel' | 'tranche'
 export type FeePeriodKey = 'T1' | 'T2' | 'T3' | 'S1' | 'S2'
@@ -232,6 +232,7 @@ interface ApiExpense {
   attachment_name: string | null
   attachment_url: string | null
   history: { at: string | null; actor: string; action: string; note: string | null }[]
+  payments?: { id: string; amount_received: string; currency_received: Currency; amount_applied: string; currency_applied: Currency; cashbox_name: string; paid_at: string }[]
 }
 
 interface ApiCashMovement {
@@ -357,6 +358,15 @@ function mapApiExpense(expense: ApiExpense, schoolId: string): ExpenseRow {
       actor: event.actor,
       action: event.action,
       note: event.note ?? undefined,
+    })),
+    payments: (expense.payments ?? []).map((payment): ExpensePaymentRecord => ({
+      id: payment.id,
+      amountReceived: Number(payment.amount_received),
+      currencyReceived: payment.currency_received,
+      amountApplied: Number(payment.amount_applied),
+      currencyApplied: payment.currency_applied,
+      cashboxName: payment.cashbox_name,
+      paidAt: payment.paid_at,
     })),
   }
 }
@@ -853,8 +863,8 @@ export const financeService = {
     ? null
     : `${API_URL}/api/v1/establishments/${encodeURIComponent(schoolId)}/payments/${encodeURIComponent(paymentId)}/receipt`,
 
-  downloadReceipt: (schoolId: string, paymentId: string): Promise<Blob> =>
-    apiClient.download(`/v1/establishments/${encodeURIComponent(schoolId)}/payments/${encodeURIComponent(paymentId)}/receipt`),
+  downloadReceipt: (schoolId: string, paymentId: string, format: 'thermal' | 'a4' | 'a5' = 'thermal'): Promise<Blob> =>
+    apiClient.download(`/v1/establishments/${encodeURIComponent(schoolId)}/payments/${encodeURIComponent(paymentId)}/receipt?format=${format}`),
 
   cancelPayment: (schoolId: string, paymentId: string, reason: string, actor: string) =>
     run(
@@ -1107,6 +1117,9 @@ export const financeService = {
 
   downloadExpenseAttachment: (schoolId: string, expenseId: string) =>
     apiClient.download(`/v1/establishments/${schoolId}/expenses/${expenseId}/attachment`),
+
+  downloadExpenseVoucher: (schoolId: string, expenseId: string, paymentId: string) =>
+    apiClient.download(`/v1/establishments/${schoolId}/expenses/${expenseId}/payments/${paymentId}/voucher`),
 
   /* ---------- Cash ---------- */
   cashboxes: (schoolId: string) =>

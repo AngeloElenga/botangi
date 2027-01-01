@@ -205,6 +205,22 @@ export interface EstablishmentSummary {
   communeName?: string | null
   quartierName?: string | null
   address?: string | null
+  logoUrl?: string | null
+  motto?: string | null
+  educationAuthority?: string | null
+  approvalNumber?: string | null
+  secopeNumber?: string | null
+  directorName?: string | null
+  directorUserId?: string | null
+  phone?: string | null
+  phoneSecondary?: string | null
+  email?: string | null
+  slogan?: string | null
+  statutoryTutelle?: string | null
+  network?: EstablishmentManagementNetwork | null
+  educationDivision?: string | null
+  healthZone?: string | null
+  sealUrl?: string | null
   profile: EstablishmentAcademicProfile | null
   createdAt: string
 }
@@ -238,6 +254,25 @@ interface ApiEstablishment {
   commune_name?: string | null
   quartier_name?: string | null
   address?: string | null
+  logo_path?: string | null
+  logo_url?: string | null
+  motto?: string | null
+  education_authority?: string | null
+  approval_number?: string | null
+  secope_number?: string | null
+  directeur_nom?: string | null
+  directeur_user_id?: string | null
+  telephone?: string | null
+  telephone_secondaire?: string | null
+  email?: string | null
+  devise_slogan?: string | null
+  statut_tutelle?: string | null
+  reseau?: EstablishmentManagementNetwork | null
+  numero_agrement?: string | null
+  code_secope?: string | null
+  proved_sous_division?: string | null
+  zone_sante?: string | null
+  cachet_signature_url?: string | null
   profile: ApiEstablishmentProfile | null
   created_at: string
 }
@@ -321,6 +356,13 @@ interface ApiEstablishmentResponse {
   data: ApiEstablishment
 }
 
+export interface EstablishmentDirectorCandidate {
+  id: string
+  name: string
+  email: string | null
+  phone: string | null
+}
+
 function mapApiEstablishment(establishment: ApiEstablishment): EstablishmentSummary {
   return {
     id: establishment.id,
@@ -342,6 +384,22 @@ function mapApiEstablishment(establishment: ApiEstablishment): EstablishmentSumm
     communeName: establishment.commune_name,
     quartierName: establishment.quartier_name,
     address: establishment.address,
+    logoUrl: establishment.logo_url ?? null,
+    motto: establishment.devise_slogan ?? establishment.motto ?? null,
+    educationAuthority: establishment.education_authority ?? null,
+    approvalNumber: establishment.numero_agrement ?? establishment.approval_number ?? null,
+    secopeNumber: establishment.code_secope ?? establishment.secope_number ?? null,
+    directorName: establishment.directeur_nom ?? null,
+    directorUserId: establishment.directeur_user_id ?? null,
+    phone: establishment.telephone ?? null,
+    phoneSecondary: establishment.telephone_secondaire ?? null,
+    email: establishment.email ?? null,
+    slogan: establishment.devise_slogan ?? establishment.motto ?? null,
+    statutoryTutelle: establishment.statut_tutelle ?? establishment.profile?.administrative_status ?? null,
+    network: establishment.reseau ?? establishment.profile?.management_network ?? null,
+    educationDivision: establishment.proved_sous_division ?? null,
+    healthZone: establishment.zone_sante ?? null,
+    sealUrl: establishment.cachet_signature_url ?? null,
     profile: establishment.profile ? {
       schoolType: establishment.profile.school_type,
       administrativeStatus: establishment.profile.administrative_status,
@@ -483,8 +541,21 @@ function mapApiEstablishmentToSchool(establishment: ApiEstablishment): SchoolWit
     communeName: establishment.commune_name ?? '',
     quartierName: establishment.quartier_name ?? '',
     address: establishment.address ?? '',
-    phone: '',
-    directorName: '',
+    logoUrl: establishment.logo_url ?? null,
+    motto: establishment.devise_slogan ?? establishment.motto ?? null,
+    educationAuthority: establishment.education_authority ?? null,
+    approvalNumber: establishment.numero_agrement ?? establishment.approval_number ?? null,
+    secopeNumber: establishment.code_secope ?? establishment.secope_number ?? null,
+    directorName: establishment.directeur_nom ?? '',
+    directorUserId: establishment.directeur_user_id ?? null,
+    phone: establishment.telephone ?? '',
+    phoneSecondary: establishment.telephone_secondaire ?? null,
+    email: establishment.email ?? null,
+    statutoryTutelle: establishment.statut_tutelle ?? establishment.profile?.administrative_status ?? null,
+    network: establishment.reseau ?? establishment.profile?.management_network ?? null,
+    educationDivision: establishment.proved_sous_division ?? null,
+    healthZone: establishment.zone_sante ?? null,
+    sealUrl: establishment.cachet_signature_url ?? null,
     status: 'active',
     profile: establishment.profile ? {
       schoolType: establishment.profile.school_type,
@@ -501,7 +572,23 @@ function mapApiEstablishmentToSchool(establishment: ApiEstablishment): SchoolWit
   }
 }
 
-function updateDemoEstablishment(input: { establishmentId: string; name: string } & EstablishmentLocationInput): School {
+function updateDemoEstablishment(input: {
+  establishmentId: string
+  name: string
+  directorName?: string | null
+  directorUserId?: string | null
+  phone?: string | null
+  phoneSecondary?: string | null
+  email?: string | null
+  motto?: string | null
+  educationAuthority?: string | null
+  approvalNumber?: string | null
+  secopeNumber?: string | null
+  statutoryTutelle?: string | null
+  network?: EstablishmentManagementNetwork | null
+  educationDivision?: string | null
+  healthZone?: string | null
+} & EstablishmentLocationInput): School {
   const school = demoDb().schools.find((item) => item.id === input.establishmentId)
   if (!school) throw new Error('Établissement introuvable.')
 
@@ -515,6 +602,19 @@ function updateDemoEstablishment(input: { establishmentId: string; name: string 
   school.communeName = input.commune_name ?? ''
   school.quartierName = input.quartier_name ?? ''
   school.address = input.address ?? ''
+  school.directorName = input.directorName ?? ''
+  school.directorUserId = input.directorUserId ?? null
+  school.phone = input.phone ?? ''
+  school.phoneSecondary = input.phoneSecondary ?? null
+  school.email = input.email ?? null
+  school.motto = input.motto ?? null
+  school.educationAuthority = input.educationAuthority ?? null
+  school.approvalNumber = input.approvalNumber ?? null
+  school.secopeNumber = input.secopeNumber ?? null
+  school.statutoryTutelle = input.statutoryTutelle ?? null
+  school.network = input.network ?? null
+  school.educationDivision = input.educationDivision ?? null
+  school.healthZone = input.healthZone ?? null
   if (!input.city_id) school.city = input.locality ?? ''
   if (!input.commune_id) school.commune = input.commune_name ?? ''
   if (!input.quartier_id) school.quartier = input.quartier_name ?? ''
@@ -1038,7 +1138,23 @@ export const tenancyService = {
       () => updateDemoEstablishment(input),
     ),
 
-  updateEstablishmentDetails: (input: { establishmentId: string; name: string } & EstablishmentLocationInput) =>
+  updateEstablishmentDetails: (input: {
+    establishmentId: string
+    name: string
+    directorName?: string | null
+    directorUserId?: string | null
+    phone?: string | null
+    phoneSecondary?: string | null
+    email?: string | null
+    motto?: string | null
+    educationAuthority?: string | null
+    approvalNumber?: string | null
+    secopeNumber?: string | null
+    statutoryTutelle?: string | null
+    network?: EstablishmentManagementNetwork | null
+    educationDivision?: string | null
+    healthZone?: string | null
+  } & EstablishmentLocationInput) =>
     run(
       async () => {
         const response = await apiClient.patch<ApiEstablishmentResponse>(`/v1/establishments/${input.establishmentId}`, {
@@ -1051,10 +1167,101 @@ export const tenancyService = {
           commune_name: input.commune_name,
           quartier_name: input.quartier_name,
           address: input.address,
+          directeur_nom: input.directorName ?? null,
+          directeur_user_id: input.directorUserId || null,
+          telephone: input.phone ?? null,
+          telephone_secondaire: input.phoneSecondary ?? null,
+          email: input.email ?? null,
+          devise_slogan: input.motto ?? null,
+          statut_tutelle: input.statutoryTutelle ?? null,
+          reseau: input.network ?? null,
+          proved_sous_division: input.educationDivision ?? null,
+          zone_sante: input.healthZone ?? null,
+          education_authority: input.educationAuthority ?? null,
+          approval_number: input.approvalNumber ?? null,
+          secope_number: input.secopeNumber ?? null,
+          numero_agrement: input.approvalNumber ?? null,
+          code_secope: input.secopeNumber ?? null,
         })
         return mapApiEstablishmentToSchool(response.data)
       },
       () => updateDemoEstablishment(input),
+    ),
+
+  establishmentDirectorCandidates: (establishmentId: string) =>
+    run(
+      async () => {
+        const response = await apiClient.get<{ data: EstablishmentDirectorCandidate[] }>(`/v1/establishments/${establishmentId}/director-candidates`)
+        return response.data
+      },
+      () => demoDb().users
+        .filter((user) => user.memberships.some((membership) => membership.scope === 'organization' || (membership.scope === 'school' && membership.scopeId === establishmentId)))
+        .map((user) => ({ id: user.id, name: user.name, email: user.email ?? null, phone: user.phone ?? null }))
+        .sort((left, right) => left.name.localeCompare(right.name, 'fr')),
+    ),
+
+  uploadEstablishmentLogo: (establishmentId: string, file: File) =>
+    run(
+      async () => {
+        const body = new FormData()
+        body.append('logo', file)
+        const response = await apiClient.post<ApiEstablishmentResponse>(`/v1/establishments/${establishmentId}/logo`, body)
+        return mapApiEstablishmentToSchool(response.data)
+      },
+      () => {
+        const school = demoDb().schools.find((item) => item.id === establishmentId)
+        if (!school) throw new Error('Établissement introuvable.')
+        if (school.logoUrl?.startsWith('blob:')) URL.revokeObjectURL(school.logoUrl)
+        school.logoUrl = URL.createObjectURL(file)
+        return school
+      },
+    ),
+
+  deleteEstablishmentLogo: (establishmentId: string) =>
+    run(
+      async () => {
+        const response = await apiClient.delete<ApiEstablishmentResponse>(`/v1/establishments/${establishmentId}/logo`)
+        return mapApiEstablishmentToSchool(response.data)
+      },
+      () => {
+        const school = demoDb().schools.find((item) => item.id === establishmentId)
+        if (!school) throw new Error('Établissement introuvable.')
+        if (school.logoUrl?.startsWith('blob:')) URL.revokeObjectURL(school.logoUrl)
+        school.logoUrl = null
+        return school
+      },
+    ),
+
+  uploadEstablishmentSeal: (establishmentId: string, file: File) =>
+    run(
+      async () => {
+        const body = new FormData()
+        body.append('cachet_signature', file)
+        const response = await apiClient.post<ApiEstablishmentResponse>(`/v1/establishments/${establishmentId}/official-seal`, body)
+        return mapApiEstablishmentToSchool(response.data)
+      },
+      () => {
+        const school = demoDb().schools.find((item) => item.id === establishmentId)
+        if (!school) throw new Error('Établissement introuvable.')
+        if (school.sealUrl?.startsWith('blob:')) URL.revokeObjectURL(school.sealUrl)
+        school.sealUrl = URL.createObjectURL(file)
+        return school
+      },
+    ),
+
+  deleteEstablishmentSeal: (establishmentId: string) =>
+    run(
+      async () => {
+        const response = await apiClient.delete<ApiEstablishmentResponse>(`/v1/establishments/${establishmentId}/official-seal`)
+        return mapApiEstablishmentToSchool(response.data)
+      },
+      () => {
+        const school = demoDb().schools.find((item) => item.id === establishmentId)
+        if (!school) throw new Error('Établissement introuvable.')
+        if (school.sealUrl?.startsWith('blob:')) URL.revokeObjectURL(school.sealUrl)
+        school.sealUrl = null
+        return school
+      },
     ),
 
   setSchoolStatus: (schoolId: string, status: School['status']) =>

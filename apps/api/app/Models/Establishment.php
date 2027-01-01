@@ -5,21 +5,53 @@ namespace App\Models;
 use App\Services\EstablishmentCodeGenerator;
 use Database\Factories\EstablishmentFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\Storage;
 
 #[Fillable([
     'organization_id', 'name', 'timezone', 'matricule_prefix',
     'province_id', 'city_id', 'commune_id', 'quartier_id', 'locality', 'commune_name', 'quartier_name', 'address',
+    'logo_path', 'motto', 'education_authority', 'approval_number', 'secope_number',
+    'directeur_nom', 'directeur_user_id', 'telephone', 'telephone_secondaire', 'email',
+    'devise_slogan', 'statut_tutelle', 'reseau', 'numero_agrement', 'code_secope', 'proved_sous_division', 'zone_sante', 'cachet_signature_path',
 ])]
 class Establishment extends Model
 {
     /** @use HasFactory<EstablishmentFactory> */
     use HasFactory;
+
+    protected function logoUrl(): Attribute
+    {
+        return Attribute::get(function (): ?string {
+            if (! $this->logo_path || ! Storage::disk('public')->exists($this->logo_path)) {
+                return null;
+            }
+
+            return Storage::disk('public')->url($this->logo_path);
+        });
+    }
+
+    protected function cachetSignatureUrl(): Attribute
+    {
+        return Attribute::get(function (): ?string {
+            if (! $this->cachet_signature_path || ! Storage::disk('public')->exists($this->cachet_signature_path)) {
+                return null;
+            }
+
+            return Storage::disk('public')->url($this->cachet_signature_path);
+        });
+    }
+
+    public function director(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'directeur_user_id');
+    }
 
     protected static function booted(): void
     {

@@ -8,6 +8,7 @@ class DocumentVerificationToken
     private const PREFIXES = [
         'receipt' => 'r',
         'derogation' => 'd',
+        'expense_payment' => 'e',
     ];
 
     public function create(string $type, int $documentId): string
@@ -25,7 +26,7 @@ class DocumentVerificationToken
     /** @return array{type: string, document_id: int}|null */
     public function resolve(string $token): ?array
     {
-        if (! preg_match('/^(r|d)\.([1-9]\d*)\.([A-Za-z0-9_-]{22})$/D', $token, $matches)) {
+        if (! preg_match('/^(r|d|e)\.([1-9]\d*)\.([A-Za-z0-9_-]{22})$/D', $token, $matches)) {
             return null;
         }
 

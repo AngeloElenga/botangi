@@ -20,6 +20,7 @@ export interface ChildSummary {
   className: string
   schoolId: string
   schoolName: string
+  schoolLogoUrl?: string | null
   organizationName: string
   attendanceRate: number | null
   absences: number
@@ -74,6 +75,20 @@ export interface ParentDerogation {
   studentName: string
   schoolId: string
   schoolName: string
+  schoolLogoUrl?: string | null
+  schoolMotto?: string | null
+  schoolEducationAuthority?: string | null
+  schoolManagementNetwork?: string | null
+  schoolAddress?: string | null
+  schoolApprovalNumber?: string | null
+  schoolSecopeNumber?: string | null
+  schoolDirectorName?: string | null
+  schoolPhone?: string | null
+  schoolEmail?: string | null
+  schoolEducationDivision?: string | null
+  schoolStatutoryTutelle?: string | null
+  schoolHealthZone?: string | null
+  schoolSealUrl?: string | null
   schoolYearLabel: string
   requestChannel: string
   subject: string
@@ -95,6 +110,7 @@ export interface MobilePaymentTransaction {
   studentName: string
   schoolId: string
   schoolName: string
+  schoolLogoUrl?: string | null
   operator: 'MPESA' | 'ORANGE_MONEY' | 'AIRTEL_MONEY'
   payerPhone: string
   amount: number
@@ -117,6 +133,7 @@ interface ApiAnnouncement {
   id: string
   school_id: string
   school_name?: string
+  school_logo_url?: string | null
   title: string
   body: string
   audience: Announcement['audience']
@@ -133,6 +150,7 @@ interface ApiChildSummary {
   class_name: string
   school_id: string
   school_name: string
+  school_logo_url?: string | null
   organization_name: string
   attendance_rate: number | null
   absences: number
@@ -213,11 +231,25 @@ interface ApiChildDetail extends ApiChildSummary {
   active_derogations?: { id: string; subject: string; approved_expiry_date: string | null }[]
 }
 
-interface ApiDerogation extends Omit<ParentDerogation, 'studentId' | 'studentName' | 'schoolId' | 'schoolName' | 'schoolYearLabel' | 'requestChannel' | 'promisedPaymentDate' | 'approvedExpiryDate' | 'reviewedAt' | 'decisionComment' | 'hasAttachment' | 'createdAt'> {
+interface ApiDerogation extends Omit<ParentDerogation, 'studentId' | 'studentName' | 'schoolId' | 'schoolName' | 'schoolLogoUrl' | 'schoolMotto' | 'schoolEducationAuthority' | 'schoolManagementNetwork' | 'schoolAddress' | 'schoolApprovalNumber' | 'schoolSecopeNumber' | 'schoolDirectorName' | 'schoolPhone' | 'schoolEmail' | 'schoolEducationDivision' | 'schoolStatutoryTutelle' | 'schoolHealthZone' | 'schoolSealUrl' | 'schoolYearLabel' | 'requestChannel' | 'promisedPaymentDate' | 'approvedExpiryDate' | 'reviewedAt' | 'decisionComment' | 'hasAttachment' | 'createdAt'> {
   student_id: string
   student_name: string
   school_id: string
   school_name: string
+  school_logo_url?: string | null
+  school_motto?: string | null
+  school_education_authority?: string | null
+  school_management_network?: string | null
+  school_address?: string | null
+  school_approval_number?: string | null
+  school_secope_number?: string | null
+  school_director_name?: string | null
+  school_phone?: string | null
+  school_email?: string | null
+  school_proved_sous_division?: string | null
+  school_statut_tutelle?: string | null
+  school_zone_sante?: string | null
+  school_cachet_signature_url?: string | null
   school_year_label: string
   request_channel: string
   promised_payment_date: string | null
@@ -231,11 +263,12 @@ interface ApiDerogation extends Omit<ParentDerogation, 'studentId' | 'studentNam
   verification_token?: string
 }
 
-interface ApiMobilePayment extends Omit<MobilePaymentTransaction, 'studentId' | 'studentName' | 'schoolId' | 'schoolName' | 'payerPhone' | 'settlementMode' | 'gatewayDriver' | 'gatewayTransactionId' | 'receiptId' | 'receiptNo' | 'exchangeRate' | 'exchangeRateDate' | 'failureReason' | 'confirmedAt' | 'canSimulate'> {
+interface ApiMobilePayment extends Omit<MobilePaymentTransaction, 'studentId' | 'studentName' | 'schoolId' | 'schoolName' | 'schoolLogoUrl' | 'payerPhone' | 'settlementMode' | 'gatewayDriver' | 'gatewayTransactionId' | 'receiptId' | 'receiptNo' | 'exchangeRate' | 'exchangeRateDate' | 'failureReason' | 'confirmedAt' | 'canSimulate'> {
   student_id: string
   student_name: string
   school_id: string
   school_name: string
+  school_logo_url?: string | null
   payer_phone: string
   settlement_mode: MobilePaymentTransaction['settlementMode']
   gateway_driver: string
@@ -253,6 +286,7 @@ const mapAnnouncement = (announcement: ApiAnnouncement): Announcement => ({
   id: announcement.id,
   schoolId: announcement.school_id,
   schoolName: announcement.school_name,
+  schoolLogoUrl: announcement.school_logo_url ?? null,
   title: announcement.title,
   body: announcement.body,
   audience: announcement.audience,
@@ -278,6 +312,7 @@ const mapSummary = (child: ApiChildSummary): ChildSummary => ({
   className: child.class_name,
   schoolId: child.school_id,
   schoolName: child.school_name,
+  schoolLogoUrl: child.school_logo_url ?? null,
   organizationName: child.organization_name,
   attendanceRate: child.attendance_rate,
   absences: child.absences,
@@ -293,6 +328,20 @@ const mapDerogation = (item: ApiDerogation): ParentDerogation => ({
   studentName: item.student_name,
   schoolId: item.school_id,
   schoolName: item.school_name,
+  schoolLogoUrl: item.school_logo_url ?? null,
+  schoolMotto: item.school_motto ?? null,
+  schoolEducationAuthority: item.school_education_authority ?? null,
+  schoolManagementNetwork: item.school_management_network ?? null,
+  schoolAddress: item.school_address ?? null,
+  schoolApprovalNumber: item.school_approval_number ?? null,
+  schoolSecopeNumber: item.school_secope_number ?? null,
+  schoolDirectorName: item.school_director_name ?? null,
+  schoolPhone: item.school_phone ?? null,
+  schoolEmail: item.school_email ?? null,
+  schoolEducationDivision: item.school_proved_sous_division ?? null,
+  schoolStatutoryTutelle: item.school_statut_tutelle ?? null,
+  schoolHealthZone: item.school_zone_sante ?? null,
+  schoolSealUrl: item.school_cachet_signature_url ?? null,
   schoolYearLabel: item.school_year_label,
   requestChannel: item.request_channel,
   subject: item.subject,
@@ -314,6 +363,7 @@ const mapMobilePayment = (item: ApiMobilePayment): MobilePaymentTransaction => (
   studentName: item.student_name,
   schoolId: item.school_id,
   schoolName: item.school_name,
+  schoolLogoUrl: item.school_logo_url ?? null,
   operator: item.operator,
   payerPhone: item.payer_phone,
   amount: Number(item.amount),
@@ -597,5 +647,5 @@ export const parentService = {
     return mapMobilePayment(response.data)
   },
 
-  downloadMobileReceipt: (transactionId: string) => apiClient.download(`/v1/guardian/mobile-payments/${encodeURIComponent(transactionId)}/receipt`),
+  downloadMobileReceipt: (transactionId: string, format: 'thermal' | 'a4' | 'a5' = 'thermal') => apiClient.download(`/v1/guardian/mobile-payments/${encodeURIComponent(transactionId)}/receipt?format=${format}`),
 }

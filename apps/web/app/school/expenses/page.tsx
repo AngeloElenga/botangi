@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import useSWR from 'swr'
-import { Download, Plus, Trash2 } from 'lucide-react'
+import { Download, Plus, Printer, Trash2 } from 'lucide-react'
 import { PageHeader } from '@/components/layout/page-header'
 import { RequirePermission } from '@/components/layout/app-shell'
 import { StatCard, StatGrid } from '@/components/common/stat-card'
@@ -18,6 +18,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { financeService, type ExpenseRow } from '@/features/finance/service'
 import { useAction, useSchool } from '@/lib/hooks/use-school'
 import { formatDate, formatDateTime, formatMoney } from '@/lib/utils/format'
+import { createIdempotencyKey } from '@/lib/utils/idempotency-key'
+import { openReceiptWindow } from '@/lib/utils/open-receipt'
 import type { Currency, ExpenseCategory } from '@/types/domain'
 
 type CategoryDialogState = { mode: 'create' } | { mode: 'edit' | 'delete'; category: ExpenseCategory }
@@ -223,10 +225,11 @@ function ExpenseDialog({ expense, onClose }: { expense: ExpenseRow; onClose: () 
     if (result) setEditing(false)
   }
   const pay = async () => {
-    idempotencyKey.current ||= crypto.randomUUID()
+    idempotencyKey.current ||= createIdempotencyKey()
     const result = await exec(() => financeService.payExpense(schoolId, expense.id, payValue, cashboxId, idempotencyKey.current, actor), { success: 'Décaissement inscrit dans la caisse.', revalidate: ['expenses', 'cashboxes', 'movements', 'metrics'] })
     if (result) idempotencyKey.current = ''
   }
+  const printVoucher = (paymentId: string) => exec(() => openReceiptWindow(() => financeService.downloadExpenseVoucher(schoolId, expense.id, paymentId)), { success: 'Bon de sortie ouvert.' })
   const downloadAttachment = async () => {
     const blob = await exec(() => financeService.downloadExpenseAttachment(schoolId, expense.id))
     if (!blob) return
@@ -262,15 +265,27 @@ function ExpenseDialog({ expense, onClose }: { expense: ExpenseRow; onClose: () 
           <div><dt className="text-xs text-muted-foreground">Reste à payer</dt><dd className="font-mono">{formatMoney(remaining, expense.currency)}</dd></div>
           <div><dt className="text-xs text-muted-foreground">Rubrique</dt><dd>{expense.categoryLabel}</dd></div>
         </dl>
+        {(expense.payments?.length ?? 0) > 0 && <section className="grid gap-2 rounded-lg border p-3">
+          <h3 className="text-sm font-semibold">Bons de sortie</h3>
+          <ul className="divide-y">
+            {expense.payments?.map((payment) => <li key={payment.id} className="flex min-w-0 flex-wrap items-center justify-between gap-2 py-2">
+              <div className="min-w-0 text-sm">
+                <p className="font-medium">{formatMoney(payment.amountReceived, payment.currencyReceived)} sortis</p>
+                <p className="break-words text-xs text-muted-foreground">{payment.cashboxName} · {formatDateTime(payment.paidAt)}{payment.currencyApplied !== payment.currencyReceived ? ` · imputé ${formatMoney(payment.amountApplied, payment.currencyApplied)}` : ''}</p>
+              </div>
+              <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => void printVoucher(payment.id)}><Printer />Imprimer le bon</Button>
+            </li>)}
+          </ul>
+        </section>}
         {expense.attachmentName && <Button type="button" variant="outline" className="self-start" disabled={pending} onClick={() => void downloadAttachment()}><Download />Télécharger {expense.attachmentName}</Button>}
         <ol className="flex flex-col gap-2 border-l pl-4 text-sm">
           {expense.history.map((event, index) => <li key={`${event.at}-${index}`}><span className="font-medium">{event.action}</span> <span className="text-xs text-muted-foreground">— {event.actor}, {formatDateTime(event.at)}</span>{event.note && <p className="text-xs text-muted-foreground">{event.note}</p>}</li>)}
         </ol>
         {canPay && (
           <div className="grid gap-3 rounded-lg border p-3 sm:grid-cols-2">
-            <div className="flex flex-col gap-2"><Label htmlFor="expense-pay-amount">Montant réellement décaissé ({cashbox?.currency ?? 'devise de la caisse'})</Label><Input id="expense-pay-amount" type="number" min="0.01" step="0.01" inputMode="decimal" value={payAmount} onChange={(event) => setPayAmount(event.target.value)} aria-invalid={!validPayment} /></div>
+            <div className="flex flex-col gap-2"><Label htmlFor="expense-pay-amount">Montant réellement décaissé ({cashbox?.currency ?? 'devise de la caisse'})</Label><Input id="expense-pay-amount" type="number" min="0.01" step="0.01" inputMode="decimal" value={payAmount} onChange={(event) => { idempotencyKey.current = ''; setPayAmount(event.target.value) }} aria-invalid={!validPayment} /></div>
             <div className="flex flex-col gap-2"><Label>Caisse</Label>
-              <Select value={cashboxId} onValueChange={(value) => setCashboxId(value ?? '')}><SelectTrigger className="w-full"><SelectValue placeholder="Choisir une caisse ouverte…" /></SelectTrigger>
+              <Select value={cashboxId} onValueChange={(value) => { idempotencyKey.current = ''; setCashboxId(value ?? '') }}><SelectTrigger className="w-full"><SelectValue placeholder="Choisir une caisse ouverte…" /></SelectTrigger>
                 <SelectContent>{boxes.data?.map((box) => <SelectItem key={box.id} value={box.id} disabled={box.status !== 'ouverte'}>{box.name} — {formatMoney(box.balance, box.currency)}</SelectItem>)}</SelectContent>
               </Select>
             </div>

@@ -12,6 +12,7 @@ import { RequirePermission } from '@/components/layout/app-shell'
 import { parentService } from '@/features/parent/service'
 import { useAuth } from '@/lib/auth/auth-context'
 import { formatDateTime } from '@/lib/utils/format'
+import { EstablishmentLogo } from '@/components/common/establishment-logo'
 
 export default function ParentAnnouncementDetailPage() {
   const params = useParams<{ id: string }>()
@@ -38,6 +39,7 @@ export default function ParentAnnouncementDetailPage() {
         <EmptyState icon={Megaphone} title="Communiqué introuvable" description="Ce message n’est pas destiné à un enfant associé à votre compte." />
       ) : (
         <article className="max-w-3xl rounded-xl border bg-card p-5 sm:p-8">
+          <div className="mb-5 flex items-center gap-3 border-b pb-4"><EstablishmentLogo name={announcement.schoolName ?? 'Établissement'} logoUrl={announcement.schoolLogoUrl} /><span className="font-medium">{announcement.schoolName}</span></div>
           <div className="mb-5 border-b pb-4 text-sm text-muted-foreground">Publié par {announcement.author} · {formatDateTime(announcement.publishedAt)}</div>
           <div className="whitespace-pre-wrap text-base leading-7 text-card-foreground">{announcement.body}</div>
         </article>

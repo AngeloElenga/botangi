@@ -124,6 +124,7 @@ class GuardianPortalController extends Controller
             'class_name' => $enrollment?->classroom?->full_name ?? '',
             'school_id' => (string) $establishment->getKey(),
             'school_name' => $establishment->name,
+            'school_logo_url' => $establishment->logo_url,
             'organization_name' => $establishment->organization?->name ?? '',
             'attendance_rate' => $attendance->isEmpty()
                 ? null
@@ -380,6 +381,7 @@ class GuardianPortalController extends Controller
             'id' => (string) $announcement->getKey(),
             'school_id' => (string) $announcement->establishment_id,
             'school_name' => $announcement->establishment?->name ?? '',
+            'school_logo_url' => $announcement->establishment?->logo_url,
             'title' => $announcement->title,
             'body' => $announcement->body,
             'audience' => $announcement->audience,

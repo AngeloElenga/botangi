@@ -72,12 +72,14 @@ class GuardianSchoolFeePaymentController extends Controller
 
     public function receipt(Request $request, SchoolFeeMobileTransaction $transaction, DocumentVerificationToken $verificationTokens): mixed
     {
+        $format = $request->validate(['format' => ['sometimes', Rule::in(['thermal', 'a4', 'a5'])]])['format'] ?? 'thermal';
         $item = $this->ownedQuery($request)->whereKey($transaction->getKey())->where('status', 'CONFIRMEE')->with('receipt')->firstOrFail();
         $payment = $item->receipt?->load(['establishment', 'student.enrollments.classroom.academicStructureNode.parent.parent.parent.parent.parent', 'schoolFee', 'cashbox', 'allocations.charge.schoolFee']);
         abort_unless($payment !== null, 404);
 
         return response()->view('school-payment-receipt', [
             'payment' => $payment,
+            'format' => $format,
             'verificationToken' => $verificationTokens->create('receipt', (int) $payment->getKey()),
         ]);
     }
@@ -102,6 +104,7 @@ class GuardianSchoolFeePaymentController extends Controller
             'student_name' => trim(implode(' ', array_filter([$transaction->enrollment?->student?->last_name, $transaction->enrollment?->student?->post_name, $transaction->enrollment?->student?->first_name]))),
             'school_id' => (string) $transaction->establishment_id,
             'school_name' => $transaction->enrollment?->student?->establishment?->name ?? '',
+            'school_logo_url' => $transaction->enrollment?->student?->establishment?->logo_url,
             'operator' => $transaction->operator,
             'payer_phone' => $transaction->payer_phone,
             'amount' => (float) $transaction->amount,

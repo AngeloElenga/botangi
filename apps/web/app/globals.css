@@ -158,11 +158,38 @@
   }
 }
 
+.print-establishment-header {
+  display: none;
+}
+
 @media print {
+  [data-slot="sidebar"],
+  [data-slot="sidebar-gap"] {
+    display: none !important;
+  }
   [data-print-hide] {
     display: none !important;
   }
   body {
     background: white;
+  }
+  .print-establishment-header {
+    display: flex !important;
+    align-items: center;
+    gap: 14px;
+    margin: 0 0 20px;
+    padding: 0 0 12px;
+    border-bottom: 1px solid #333;
+    color: #111;
+    font: 10pt/1.35 Arial, sans-serif;
+  }
+  .print-establishment-header h1 {
+    margin: 0 0 3px;
+    font-size: 15pt;
+    font-weight: 700;
+  }
+  .print-establishment-header p {
+    margin: 2px 0 0;
+    font-size: 8.5pt;
   }
 }

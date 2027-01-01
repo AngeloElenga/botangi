@@ -11,13 +11,15 @@ import { tenancyService, type AcademicModuleDefinition, type EstablishmentSummar
 import { useAction } from '@/lib/hooks/use-school'
 import { ESTABLISHMENT_MANAGEMENT_NETWORKS, ESTABLISHMENT_PUBLIC_CONVENTIONNE_STATUS } from '@/types/domain'
 import type { EstablishmentManagementNetwork, EstablishmentProfileOptionField } from '@/types/domain'
+import { useAuth } from '@/lib/auth/auth-context'
+import { EstablishmentLogoUploader } from '@/components/tenancy/establishment-logo-uploader'
 
 export function EstablishmentProfileDialog({
   establishment,
   open,
   onOpenChange,
 }: {
-  establishment: Pick<EstablishmentSummary, 'id' | 'organizationId' | 'name' | 'profile'>
+  establishment: Pick<EstablishmentSummary, 'id' | 'organizationId' | 'name' | 'profile' | 'logoUrl'>
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
@@ -30,6 +32,7 @@ export function EstablishmentProfileDialog({
     () => tenancyService.academicModuleCatalog(establishment.id),
   )
   const { exec, pending } = useAction()
+  const { can, refresh } = useAuth()
   const [selectedModules, setSelectedModules] = useState<string[]>(establishment.profile?.academicModules ?? [])
   const [selectedOptions, setSelectedOptions] = useState<Record<string, string[]>>(establishment.profile?.academicOptions ?? {})
   const [customOptions, setCustomOptions] = useState<Record<string, string[]>>(establishment.profile?.customAcademicOptions ?? {})
@@ -140,6 +143,7 @@ export function EstablishmentProfileDialog({
               Combinez les cycles et filières réellement organisés par l’établissement. Les choix alimentent le modèle de l’année active et les prochaines années.
             </DialogDescription>
           </DialogHeader>
+          {can('settings.manage') && <EstablishmentLogoUploader establishmentId={establishment.id} name={establishment.name} logoUrl={establishment.logoUrl} onSaved={refresh} />}
           <section className="flex flex-col gap-3 rounded-lg border p-3">
             <div>
               <h3 className="font-medium">Modules scolaires</h3>

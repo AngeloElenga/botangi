@@ -37,6 +37,15 @@ class ExpenseResource extends JsonResource
                 'action' => $event->action,
                 'note' => $event->note,
             ])->values()),
+            'payments' => $this->whenLoaded('payments', fn () => $this->payments->map(fn ($payment): array => [
+                'id' => (string) $payment->getKey(),
+                'amount_received' => $payment->amount_received,
+                'currency_received' => $payment->currency_received,
+                'amount_applied' => $payment->amount_applied,
+                'currency_applied' => $payment->currency_applied,
+                'cashbox_name' => $payment->cashbox?->name ?? 'Caisse',
+                'paid_at' => $payment->paid_at?->toISOString(),
+            ])->values()),
         ];
     }
 }

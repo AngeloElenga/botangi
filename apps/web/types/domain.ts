@@ -62,6 +62,19 @@ export interface School {
   communeName?: string
   quartierName?: string
   address: string
+  logoUrl?: string | null
+  motto?: string | null
+  educationAuthority?: string | null
+  approvalNumber?: string | null
+  secopeNumber?: string | null
+  directorUserId?: string | null
+  phoneSecondary?: string | null
+  email?: string | null
+  statutoryTutelle?: string | null
+  network?: EstablishmentManagementNetwork | null
+  educationDivision?: string | null
+  healthZone?: string | null
+  sealUrl?: string | null
   phone: string
   directorName: string
   status: 'active' | 'suspendue'
@@ -488,6 +501,16 @@ export interface ExpenseEvent {
   note?: string
 }
 
+export interface ExpensePaymentRecord {
+  id: ID
+  amountReceived: number
+  currencyReceived: Currency
+  amountApplied: number
+  currencyApplied: Currency
+  cashboxName: string
+  paidAt: string
+}
+
 export interface Expense {
   id: ID
   schoolId: ID
@@ -503,6 +526,7 @@ export interface Expense {
   attachmentName?: string
   attachmentUrl?: string | null
   history: ExpenseEvent[]
+  payments?: ExpensePaymentRecord[]
 }
 
 /* ---------- Cash ---------- */
@@ -601,6 +625,7 @@ export interface Announcement {
   id: ID
   schoolId: ID
   schoolName?: string
+  schoolLogoUrl?: string | null
   title: string
   body: string
   audience: 'tous' | 'parents' | 'enseignants' | 'personnel'

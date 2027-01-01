@@ -46,6 +46,7 @@ class RegistrationController extends Controller
         $validated = $request->validate(array_merge([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email:rfc', 'max:255', 'unique:users,email'],
+            'phone' => ['required', 'string', 'max:18', 'regex:/^\\+?[0-9][0-9 () .-]{7,17}$/', 'unique:users,phone'],
             'password' => ['required', 'string', Password::min(12), 'confirmed'],
             'organization_name' => ['required', 'string', 'max:255'],
             'establishment_name' => ['required', 'string', 'max:255'],
@@ -92,6 +93,7 @@ class RegistrationController extends Controller
             $user = User::query()->create([
                 'name' => trim($validated['name']),
                 'email' => $email,
+                'phone' => trim($validated['phone']),
                 'password' => $validated['password'],
                 'requires_email_verification' => true,
             ]);
@@ -102,6 +104,10 @@ class RegistrationController extends Controller
                 'organization_id' => $organization->getKey(),
                 'name' => trim($validated['establishment_name']),
                 'matricule_prefix' => $this->matriculePrefix($validated['establishment_name']),
+                'directeur_user_id' => $user->getKey(),
+                'directeur_nom' => trim($validated['name']),
+                'telephone' => $user->phone,
+                'email' => $email,
             ] + EstablishmentLocation::values($validated));
 
             $user->organizationRoles()->attach($organizationManager->getKey(), [

@@ -18,6 +18,7 @@ import { emptyEstablishmentLocationDraft, toEstablishmentLocationInput, type Est
 import { useAction } from '@/lib/hooks/use-school'
 import { formatDate } from '@/lib/utils/format'
 import type { EstablishmentProfileOption, EstablishmentProfileOptionField } from '@/types/domain'
+import { EstablishmentLogo } from '@/components/common/establishment-logo'
 
 export default function PlatformSchoolsPage() {
   const { data, isLoading, error, mutate } = useSWR(['establishments'], () => tenancyService.establishments())
@@ -25,7 +26,7 @@ export default function PlatformSchoolsPage() {
   const [managingProfileOptions, setManagingProfileOptions] = useState(false)
 
   const columns: Column<EstablishmentSummary>[] = [
-    { id: 'name', header: 'Établissement', value: (establishment) => establishment.name, sortable: true, className: 'w-[24%] whitespace-normal', cell: (establishment) => <div className="flex flex-col break-words"><span className="font-medium">{establishment.name}</span><span className="font-mono text-xs text-muted-foreground">{establishment.code ?? 'Code en attente'}</span></div> },
+    { id: 'name', header: 'Établissement', value: (establishment) => establishment.name, sortable: true, className: 'w-[24%] whitespace-normal', cell: (establishment) => <div className="flex items-center gap-2 break-words"><EstablishmentLogo name={establishment.name} logoUrl={establishment.logoUrl} className="size-9 rounded-md" /><div className="flex min-w-0 flex-col"><span className="font-medium">{establishment.name}</span><span className="font-mono text-xs text-muted-foreground">{establishment.code ?? 'Code en attente'}</span></div></div> },
     { id: 'organization', header: 'Organisation', value: (establishment) => establishment.organizationName, sortable: true, className: 'w-[14%] whitespace-normal', cell: (establishment) => <span className="break-words">{establishment.organizationName}</span> },
     { id: 'location', header: 'Localisation', value: (establishment) => [establishment.quartier, establishment.commune, establishment.city, establishment.province].filter(Boolean).join(', '), className: 'w-[18%] whitespace-normal', cell: (establishment) => <span className="break-words">{[establishment.quartier, establishment.commune, establishment.city, establishment.province].filter(Boolean).join(', ') || 'Non renseignée'}</span> },
     { id: 'profile', header: 'Profil', value: (establishment) => establishment.profile?.schoolType ?? '', className: 'w-[25%] whitespace-normal', cell: (establishment) => establishment.profile ? <div className="flex flex-col break-words"><span>{establishment.profile.schoolType}</span><span className="text-xs text-muted-foreground">{establishment.profile.administrativeStatus ?? 'Statut non renseigné'}{establishment.profile.managementNetwork ? ` · ${establishment.profile.managementNetwork}` : ''}</span></div> : <span className="text-muted-foreground">À configurer</span> },

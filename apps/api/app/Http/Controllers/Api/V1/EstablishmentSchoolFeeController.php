@@ -588,8 +588,9 @@ class EstablishmentSchoolFeeController extends Controller
         ]);
     }
 
-    public function receipt(Establishment $establishment, int $payment, DocumentVerificationToken $verificationTokens): Response
+    public function receipt(Request $request, Establishment $establishment, int $payment, DocumentVerificationToken $verificationTokens): Response
     {
+        $format = $request->validate(['format' => ['sometimes', Rule::in(['thermal', 'a4', 'a5'])]])['format'] ?? 'thermal';
         $record = $establishment->studentFeePayments()
             ->with(['establishment', 'student.enrollments.classroom.academicStructureNode.parent.parent.parent.parent.parent', 'schoolFee', 'cashbox', 'allocations.charge.schoolFee'])
             ->whereKey($payment)
@@ -597,6 +598,7 @@ class EstablishmentSchoolFeeController extends Controller
 
         return response()->view('school-payment-receipt', [
             'payment' => $record,
+            'format' => $format,
             'verificationToken' => $verificationTokens->create('receipt', (int) $record->getKey()),
         ]);
     }

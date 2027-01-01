@@ -18,6 +18,7 @@ import { useSchool } from '@/lib/hooks/use-school'
 import { formatMoney } from '@/lib/utils/format'
 import { EditEstablishmentDialog } from '@/components/tenancy/edit-establishment-dialog'
 import { useAuth } from '@/lib/auth/auth-context'
+import { EstablishmentLogo } from '@/components/common/establishment-logo'
 
 export default function SettingsPage() {
   const { schoolId, school } = useSchool()
@@ -33,6 +34,22 @@ export default function SettingsPage() {
     organizationId: school.organizationId,
     organizationName: '',
     name: school.name,
+    logoUrl: school.logoUrl,
+    motto: school.motto,
+    educationAuthority: school.educationAuthority,
+    approvalNumber: school.approvalNumber,
+    secopeNumber: school.secopeNumber,
+    directorName: school.directorName,
+    directorUserId: school.directorUserId,
+    phone: school.phone,
+    phoneSecondary: school.phoneSecondary,
+    email: school.email,
+    slogan: school.motto,
+    statutoryTutelle: school.statutoryTutelle,
+    network: school.network,
+    educationDivision: school.educationDivision,
+    healthZone: school.healthZone,
+    sealUrl: school.sealUrl,
     timezone: null,
     matriculePrefix: null,
     profile: school.profile ?? null,
@@ -41,6 +58,7 @@ export default function SettingsPage() {
   const periods = useSWR(schoolId ? ['periods', schoolId] : null, () => pedagogyService.periods(schoolId))
   const courses = useSWR(schoolId ? ['academic-courses', schoolId] : null, () => pedagogyService.academicCourses(schoolId))
   const categories = useSWR(schoolId ? ['expense-categories', schoolId] : null, () => financeService.expenseCategories(schoolId))
+  const hasHealthModule = school?.profile?.academicModules?.includes('itm') ?? false
 
   return (
     <RequirePermission permission="settings.manage">
@@ -83,14 +101,26 @@ export default function SettingsPage() {
       {configuringCourses && establishment && <CourseCatalogDialog establishmentId={establishment.id} onOpenChange={setConfiguringCourses} />}
       {school && (
         <Section title="Établissement">
-          <dl className="grid gap-4 text-sm sm:grid-cols-3">
-            {[
-              ['Nom', school.name], ['Code', school.code], ['Directeur', school.directorName],
-              ['Province', school.province || '—'],
-              ['Ville / commune', [school.city, school.commune].filter(Boolean).join(' · ') || '—'],
-              ['Quartier', school.quartier || '—'], ['Adresse', school.address || '—'], ['Téléphone', school.phone],
-            ].map(([k, v]) => <div key={k} className="flex flex-col gap-1"><dt className="text-xs uppercase tracking-wide text-muted-foreground">{k}</dt><dd>{v}</dd></div>)}
-          </dl>
+          {(() => {
+            const info: [string, string | null | undefined][] = [
+              ['Nom officiel', school.name], ['Code Botangi', school.code], ['Directeur / chef d’établissement', school.directorName],
+              ['Téléphone', school.phone], ['Téléphone secondaire', school.phoneSecondary], ['E-mail', school.email],
+              ['Devise / slogan', school.motto], ['Province', school.province],
+              ['Ville', school.city], ['Commune', school.commune], ['Quartier', school.quartier], ['Adresse', school.address],
+              ['Statut administratif', school.statutoryTutelle ?? school.profile?.administrativeStatus],
+              ['Réseau', school.network ?? school.profile?.managementNetwork], ['Autorité de tutelle', school.educationAuthority],
+              ['Province éducationnelle / sous-division', school.educationDivision], ...(hasHealthModule ? [['Zone de santé', school.healthZone] as [string, string | null | undefined]] : []),
+              ['Agrément', school.approvalNumber], ['SECOPE', school.secopeNumber],
+            ]
+            const missingCore = !school.phone?.trim() || !school.approvalNumber?.trim()
+            return <>
+              <dl className="grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
+                {info.filter(([, value]) => Boolean(value?.trim())).map(([label, value]) => <div key={label} className="flex min-w-0 flex-col gap-1"><dt className="text-xs uppercase tracking-wide text-muted-foreground">{label}</dt><dd className="break-words">{value}</dd></div>)}
+              </dl>
+              {missingCore && <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-sm"><p className="text-muted-foreground">Le téléphone ou l’agrément manque au profil officiel.</p><Button type="button" size="sm" variant="outline" onClick={() => setEditingEstablishment(true)}>Compléter le profil officiel</Button></div>}
+            </>
+          })()}
+          <div className="flex flex-wrap items-center gap-3 border-t pt-4 text-sm text-muted-foreground"><EstablishmentLogo name={school.name} logoUrl={school.logoUrl} />{school.sealUrl && <img src={school.sealUrl} alt="Cachet officiel" className="max-h-12 max-w-24 object-contain" />}<span>Aperçu de l’identité utilisée dans l’application et sur les impressions.</span></div>
         </Section>
       )}
       <div className="grid gap-6 lg:grid-cols-3">

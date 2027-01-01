@@ -111,6 +111,11 @@ class EstablishmentProfileController extends Controller
             $currentProfile = $lockedEstablishment->schoolProfiles()->latest('id')->first();
             $wasCreated = $currentProfile === null;
 
+            $lockedEstablishment->update([
+                'statut_tutelle' => $profileData['administrative_status'],
+                'reseau' => $profileData['management_network'],
+            ]);
+
             if ($currentProfile === null) {
                 $currentProfile = $lockedEstablishment->schoolProfiles()->create($profileData);
             } else {

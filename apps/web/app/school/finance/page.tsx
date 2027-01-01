@@ -4,7 +4,7 @@ import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import useSWR from 'swr'
-import { Banknote, Percent, Plus, Printer } from 'lucide-react'
+import { Banknote, Percent, Plus } from 'lucide-react'
 import { PageHeader, Section } from '@/components/layout/page-header'
 import { RequirePermission } from '@/components/layout/app-shell'
 import { StatCard, StatGrid } from '@/components/common/stat-card'
@@ -26,6 +26,8 @@ import { tenancyService } from '@/features/tenancy/service'
 import { useAction, useSchool } from '@/lib/hooks/use-school'
 import { formatDate, formatDateTime, formatMoney, formatPercent } from '@/lib/utils/format'
 import { openReceiptWindow } from '@/lib/utils/open-receipt'
+import { createIdempotencyKey } from '@/lib/utils/idempotency-key'
+import { ReceiptPrintMenu } from '@/components/common/receipt-print-menu'
 import type { AcademicStructureNode, Currency, PaymentChannel } from '@/types/domain'
 
 const CHANNEL: Record<PaymentChannel, string> = { especes: 'Espèces', banque: 'Banque', mobile_money: 'Mobile Money' }
@@ -96,7 +98,7 @@ function Finance() {
     { id: 'channel', header: 'Canal', value: (r) => r.channel, hideOnMobile: true, cell: (r) => <span className="text-sm">{CHANNEL[r.channel]}</span> },
     { id: 'amount', header: 'Montant reçu', align: 'right', value: (r) => r.amount, sortable: true, cell: (r) => <div className={`flex flex-col text-right font-mono ${r.status === 'annule' ? 'line-through text-muted-foreground' : ''}`}><span>{formatMoney(r.amount, r.currency)}</span>{r.currencyApplied && r.currencyApplied !== r.currency && <span className="text-xs text-muted-foreground">Appliqué : {formatMoney(r.amountApplied ?? 0, r.currencyApplied)}</span>}</div> },
     { id: 'status', header: 'Statut', value: (r) => r.status, cell: (r) => <Status value={r.status} /> },
-    { id: 'act', header: 'Actions', value: () => '', cell: (r) => { const receiptAvailable = financeService.receiptUrl(schoolId, r.id) !== null; return <div className="flex flex-wrap items-center gap-1"><Button size="sm" variant="outline" disabled={!receiptAvailable || receiptPending} title={receiptAvailable ? 'Ouvrir le reçu' : 'L’impression est disponible avec l’API Laravel connectée'} onClick={() => void receiptAction(() => openReceiptWindow(() => financeService.downloadReceipt(schoolId, r.id)), { success: 'Reçu ouvert.' })}><Printer />Reçu</Button>{can('finance.cancel') && r.status === 'valide' && <Button size="sm" variant="ghost" onClick={() => setCancelling(r)}>Annuler</Button>}</div> } },
+    { id: 'act', header: 'Actions', value: () => '', cell: (r) => { const receiptAvailable = financeService.receiptUrl(schoolId, r.id) !== null; return <div className="flex flex-wrap items-center gap-1"><ReceiptPrintMenu disabled={!receiptAvailable || receiptPending} onSelect={(format) => void receiptAction(() => openReceiptWindow(() => financeService.downloadReceipt(schoolId, r.id, format)), { success: 'Reçu ouvert.' })} />{can('finance.cancel') && r.status === 'valide' && <Button size="sm" variant="ghost" onClick={() => setCancelling(r)}>Annuler</Button>}</div> } },
   ]
 
   return (
@@ -134,7 +136,7 @@ function StudentBalanceDrawer({ student, canManage, onSuggestDiscount, onClose }
   const { exec, pending } = useAction()
   const charges = useSWR(['charges', schoolId, student.studentId], () => financeService.studentCharges(schoolId, student.studentId))
   const payments = useSWR(['student-payments', schoolId, student.studentId], () => financeService.payments(schoolId, student.studentId))
-  const printReceipt = (paymentId: string) => exec(() => openReceiptWindow(() => financeService.downloadReceipt(schoolId, paymentId)), { success: 'Reçu ouvert.' })
+  const printReceipt = (paymentId: string, format: 'thermal' | 'a4' | 'a5') => exec(() => openReceiptWindow(() => financeService.downloadReceipt(schoolId, paymentId, format)), { success: 'Reçu ouvert.' })
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
@@ -151,7 +153,7 @@ function StudentBalanceDrawer({ student, canManage, onSuggestDiscount, onClose }
           </section>
           <section className="flex flex-col gap-3">
             <div><h3 className="font-semibold">Reçus de paiement</h3><p className="text-xs text-muted-foreground">Chaque reçu reste lié à son encaissement d’origine.</p></div>
-            {payments.isLoading ? <LoadingBlock rows={2} /> : payments.error ? <ErrorState error={payments.error} onRetry={() => void payments.mutate()} /> : !payments.data?.length ? <p className="rounded-lg border p-4 text-sm text-muted-foreground">Aucun paiement enregistré.</p> : <ul className="flex flex-col divide-y rounded-lg border">{payments.data.map((payment) => <li key={payment.id} className="flex flex-wrap items-center justify-between gap-3 p-3"><div className="min-w-0"><p className="font-mono text-sm font-medium">{payment.receiptNo}</p><p className="text-xs text-muted-foreground">{formatDateTime(payment.date)} · {payment.allocations?.map((allocation) => allocation.feeLabel).join(', ') || payment.feeLabel}</p><p className="font-mono text-sm">Reçu : {formatMoney(payment.amount, payment.currency)}</p></div><Button size="sm" variant="outline" disabled={!financeService.receiptUrl(schoolId, payment.id) || pending} onClick={() => void printReceipt(payment.id)}><Printer />Imprimer le reçu</Button></li>)}</ul>}
+            {payments.isLoading ? <LoadingBlock rows={2} /> : payments.error ? <ErrorState error={payments.error} onRetry={() => void payments.mutate()} /> : !payments.data?.length ? <p className="rounded-lg border p-4 text-sm text-muted-foreground">Aucun paiement enregistré.</p> : <ul className="flex flex-col divide-y rounded-lg border">{payments.data.map((payment) => <li key={payment.id} className="flex flex-wrap items-center justify-between gap-3 p-3"><div className="min-w-0"><p className="font-mono text-sm font-medium">{payment.receiptNo}</p><p className="text-xs text-muted-foreground">{formatDateTime(payment.date)} · {payment.allocations?.map((allocation) => allocation.feeLabel).join(', ') || payment.feeLabel}</p><p className="font-mono text-sm">Reçu : {formatMoney(payment.amount, payment.currency)}</p></div><ReceiptPrintMenu disabled={!financeService.receiptUrl(schoolId, payment.id) || pending} label="Imprimer le reçu" onSelect={(format) => void printReceipt(payment.id, format)} /></li>)}</ul>}
           </section>
         </div>
         <div className="sticky bottom-0 flex justify-end border-t bg-popover p-4"><Button variant="outline" onClick={onClose}>Fermer</Button></div>
@@ -273,7 +275,7 @@ function CollectDialog({ initialStudentId, onClose }: { initialStudentId: string
 
   const submit = async () => {
     if (!valid || amount === null) return
-    idempotencyKey.current ??= crypto.randomUUID()
+    idempotencyKey.current ??= createIdempotencyKey()
     const res = await exec(() => financeService.collect(schoolId, { studentId, allocations: allocations.map(({ chargeId, amountApplied }) => ({ chargeId, amountApplied: roundCurrency(amountApplied) })), amount, currency, channel, cashboxId, idempotencyKey: idempotencyKey.current!, reference: reference || undefined }, actor), { success: 'Paiement enregistré et inscrit dans la caisse.', revalidate: ['balances', 'payments', 'fees', 'charges', 'students', 'cashboxes', 'movements', 'metrics'] })
     if (res) onClose()
   }
@@ -544,7 +546,7 @@ function FeeDialog({ onClose }: { onClose: () => void }) {
 
   const submit = async () => {
     if (!valid) return
-    idempotencyKey.current ??= crypto.randomUUID()
+    idempotencyKey.current ??= createIdempotencyKey()
     const academicPeriodIds = frequency === 'trimestriel' || frequency === 'semestriel'
       ? regularInstallmentPeriods.length === dueCount ? regularInstallmentPeriods.map((period) => period.id) : undefined
       : undefined

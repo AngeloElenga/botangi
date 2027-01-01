@@ -38,12 +38,15 @@ function VerificationContent() {
             </div>
             <dl className="mt-5 grid gap-3 border-t pt-4 text-sm sm:grid-cols-2">
               <div><dt className="text-muted-foreground">Référence</dt><dd className="font-mono font-medium">{data.reference}</dd></div>
-              <div><dt className="text-muted-foreground">Type</dt><dd className="font-medium">{data.document_type === 'RECU_SCOLAIRE' ? 'Reçu scolaire' : 'Billet de dérogation'}</dd></div>
-              <div><dt className="text-muted-foreground">Élève</dt><dd className="font-medium">{data.student_name}</dd></div>
+              <div><dt className="text-muted-foreground">Type</dt><dd className="font-medium">{data.document_type === 'RECU_SCOLAIRE' ? 'Reçu scolaire' : data.document_type === 'DEROGATION' ? 'Billet de dérogation' : 'Bon de sortie de caisse'}</dd></div>
+              <div><dt className="text-muted-foreground">{data.document_type === 'BON_SORTIE_CAISSE' ? 'Bénéficiaire' : 'Élève'}</dt><dd className="font-medium">{data.beneficiary_name ?? data.student_name ?? '—'}</dd></div>
               <div><dt className="text-muted-foreground">État actuel</dt><dd className="font-medium">{statusLabels[data.status] ?? data.status}</dd></div>
               {data.student_matricule && <div><dt className="text-muted-foreground">Matricule</dt><dd className="font-mono">{data.student_matricule}</dd></div>}
               {data.issued_at && <div><dt className="text-muted-foreground">Émis le</dt><dd>{formatDateTime(data.issued_at)}</dd></div>}
-              {data.amount !== undefined && data.currency && <div><dt className="text-muted-foreground">Montant encaissé</dt><dd className="font-mono">{formatMoney(data.amount, data.currency as 'USD' | 'CDF')}</dd></div>}
+              {data.amount !== undefined && data.currency && <div><dt className="text-muted-foreground">{data.document_type === 'BON_SORTIE_CAISSE' ? 'Montant sorti' : 'Montant encaissé'}</dt><dd className="font-mono">{formatMoney(data.amount, data.currency as 'USD' | 'CDF')}</dd></div>}
+              {data.amount_applied !== undefined && data.currency_applied && <div><dt className="text-muted-foreground">Imputé à la dépense</dt><dd className="font-mono">{formatMoney(data.amount_applied, data.currency_applied as 'USD' | 'CDF')}</dd></div>}
+              {data.cashbox_name && <div><dt className="text-muted-foreground">Caisse</dt><dd className="font-medium">{data.cashbox_name}</dd></div>}
+              {data.description && <div className="sm:col-span-2"><dt className="text-muted-foreground">Motif</dt><dd className="font-medium">{data.description}</dd></div>}
               {data.valid_until && <div><dt className="text-muted-foreground">Valable jusqu’au</dt><dd>{data.valid_until}</dd></div>}
             </dl>
             <p className="mt-4 flex items-start gap-2 rounded-lg bg-muted/40 p-3 text-xs text-muted-foreground"><ShieldCheck className="size-4 shrink-0" />Le QR prouve que la référence a été signée par Botangi. L’état affiché peut changer si le reçu est annulé ou si la dérogation expire.</p>

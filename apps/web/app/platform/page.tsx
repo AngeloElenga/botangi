@@ -14,6 +14,7 @@ import { IS_DEMO } from '@/lib/config/env'
 import { formatMoney, formatNumber, formatPercent, formatDateTime, formatDate } from '@/lib/utils/format'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/lib/auth/auth-context'
+import { EstablishmentLogo } from '@/components/common/establishment-logo'
 
 const demoColumns: Column<SchoolWithMetrics>[] = [
   { id: 'name', header: 'Établissement', value: (school) => school.name, sortable: true, cell: (school) => <div className="flex flex-col"><span className="font-medium">{school.name}</span><span className="text-xs text-muted-foreground">{school.organizationName}</span></div> },
@@ -25,7 +26,7 @@ const demoColumns: Column<SchoolWithMetrics>[] = [
 ]
 
 const establishmentColumns: Column<EstablishmentSummary>[] = [
-  { id: 'name', header: 'Établissement', value: (establishment) => establishment.name, sortable: true, cell: (establishment) => <span className="font-medium">{establishment.name}</span> },
+  { id: 'name', header: 'Établissement', value: (establishment) => establishment.name, sortable: true, cell: (establishment) => <div className="flex items-center gap-2"><EstablishmentLogo name={establishment.name} logoUrl={establishment.logoUrl} className="size-9 rounded-md" /><span className="font-medium">{establishment.name}</span></div> },
   { id: 'organization', header: 'Organisation', value: (establishment) => establishment.organizationName, sortable: true, cell: (establishment) => establishment.organizationName },
   { id: 'created', header: 'Création', value: (establishment) => establishment.createdAt, cell: (establishment) => formatDate(establishment.createdAt) },
 ]

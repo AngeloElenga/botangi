@@ -15,6 +15,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { parentService } from '@/features/parent/service'
 import { useAuth } from '@/lib/auth/auth-context'
 import { formatDate, formatDateTime, formatMoney, formatPercent } from '@/lib/utils/format'
+import { EstablishmentLogo } from '@/components/common/establishment-logo'
 
 const pct = (v: number | null) => (v === null ? '—' : `${v.toFixed(1)} %`)
 const CURRENCIES = ['USD', 'CDF'] as const
@@ -37,7 +38,7 @@ export default function ParentChildPage({ params }: { params: Promise<{ id: stri
       <Button variant="ghost" size="sm" className="self-start" nativeButton={false} render={<Link href="/parent" />}><ArrowLeft />Mes enfants</Button>
       {error ? <ErrorState error={error} onRetry={mutate} /> : !c ? <LoadingBlock rows={5} /> : (
         <>
-          <PageHeader title={c.name} description={`${c.className} · ${c.schoolName} (${c.organizationName}) · matricule ${c.matricule}`} actions={<Button nativeButton={false} render={<Link href={`/parent/payments/new?student=${encodeURIComponent(c.studentId)}`} />}>Payer par Mobile Money</Button>} />
+          <PageHeader title={c.name} description={`${c.className} · ${c.schoolName} (${c.organizationName}) · matricule ${c.matricule}`} actions={<div className="flex items-center gap-2"><EstablishmentLogo name={c.schoolName} logoUrl={c.schoolLogoUrl} /><Button nativeButton={false} render={<Link href={`/parent/payments/new?student=${encodeURIComponent(c.studentId)}`} />}>Payer par Mobile Money</Button></div>} />
           <StatGrid>
             <StatCard label="Présence" value={c.attendanceRate === null ? '—' : formatPercent(c.attendanceRate)} tone="success" />
             <StatCard label="Absences" value={c.absences} tone="danger" hint={`${c.lates} retard(s)`} />

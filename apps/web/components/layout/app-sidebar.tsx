@@ -32,6 +32,7 @@ import { NAV, SPACE_LABELS } from './nav-config'
 import { initials } from '@/lib/utils/format'
 import { BrandMark } from './brand'
 import { parentService } from '@/features/parent/service'
+import { EstablishmentLogo } from '@/components/common/establishment-logo'
 
 function ContextSwitcher({ space }: { space: Space }) {
   const { session, activeSchool, activeOrganization, setActiveSchoolId, setActiveOrganizationId } = useAuth()
@@ -44,9 +45,7 @@ function ContextSwitcher({ space }: { space: Space }) {
         <DropdownMenuTrigger
           render={
             <SidebarMenuButton size="lg" className="data-popup-open:bg-sidebar-accent">
-              <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-sidebar-primary font-mono text-xs font-semibold text-sidebar-primary-foreground">
-                {activeSchool?.code.slice(0, 4)}
-              </span>
+              <EstablishmentLogo name={activeSchool?.name ?? 'Établissement'} logoUrl={activeSchool?.logoUrl} className="size-8 rounded-lg" />
               <span className="flex min-w-0 flex-1 flex-col text-left leading-tight">
                 <span className="truncate text-sm font-medium">{activeSchool?.shortName}</span>
                 <span className="truncate text-xs text-sidebar-foreground/60">{orgName ?? 'Établissement'}</span>
@@ -60,6 +59,7 @@ function ContextSwitcher({ space }: { space: Space }) {
             <DropdownMenuLabel>Changer d&apos;établissement</DropdownMenuLabel>
             {session.schools.map((s) => (
               <DropdownMenuItem key={s.id} onClick={() => setActiveSchoolId(s.id)}>
+                <EstablishmentLogo name={s.name} logoUrl={s.logoUrl} className="size-8 rounded-md" />
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate">{s.name}</span>
                   <span className="text-xs text-muted-foreground">

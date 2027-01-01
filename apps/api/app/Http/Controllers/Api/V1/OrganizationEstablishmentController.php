@@ -48,10 +48,15 @@ class OrganizationEstablishmentController extends Controller
             ]);
         }
 
-        $establishment = DB::transaction(function () use ($organization, $plan, $validated): Establishment {
+        $owner = $request->user();
+        $establishment = DB::transaction(function () use ($organization, $plan, $validated, $owner): Establishment {
             $establishment = $organization->establishments()->create([
                 'name' => trim($validated['name']),
                 'matricule_prefix' => EstablishmentCodeGenerator::matriculePrefix($validated['name']),
+                'directeur_user_id' => $owner?->getKey(),
+                'directeur_nom' => $owner?->name,
+                'telephone' => $owner?->phone,
+                'email' => $owner?->email,
             ] + EstablishmentLocation::values($validated));
             $trialDays = (int) $plan->trial_days;
             $trialStartsAt = now();

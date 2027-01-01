@@ -5,11 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Reçu {{ $payment->receipt_no }}</title>
     <style>
-        /* Rouleau thermique de 80 mm, hauteur adaptée au contenu, sans marge */
-        @page {
-            size: 80mm auto;
-            margin: 0;
-        }
+        /* Rouleau thermique 80 mm, hauteur adaptée au contenu, sans marge */
+        @page receipt-thermal { size: auto; margin: 0; }
+        @page receipt-a4 { size: A4; margin: 12mm; }
+        @page receipt-a5 { size: A5; margin: 12mm; }
+
+        body.receipt--thermal { page: receipt-thermal; }
+        body.receipt--a4 { page: receipt-a4; }
+        body.receipt--a5 { page: receipt-a5; }
 
         * { box-sizing: border-box; }
 
@@ -28,10 +31,22 @@
             padding: 2mm 0 4mm;
             -webkit-print-color-adjust: exact;
             print-color-adjust: exact;
-
+            text-align: center; /* centre le bouton .print */
         }
 
         p { margin: 2px 0; overflow-wrap: anywhere; }
+
+        /* Les blocs de contenu restent alignés à gauche */
+        .header,
+        .meta,
+        .section-title,
+        table,
+        .total,
+        .notice,
+        .verification,
+        .footer {
+            text-align: left;
+        }
 
         /* ---------- EN-TÊTE ---------- */
         .header {
@@ -175,7 +190,7 @@
             text-transform: uppercase;
         }
 
-        /* ---------- PIED DE PAGE ---------- */
+        /* ---------- VÉRIFICATION QR ---------- */
         .verification {
             display: flex;
             align-items: center;
@@ -198,45 +213,98 @@
             height: 24mm;
         }
         .verification p { margin: 1px 0; }
+
+        /* ---------- PIED DE PAGE ---------- */
         .footer {
             text-align: center;
             margin-top: 7px;
             font-size: 0.88em;
         }
-        .footer .thanks {
-            font-weight: 700;
-            margin-bottom: 2px;
+        .footer .thanks { font-weight: 700; margin-bottom: 2px; }
+        .footer .printed { font-size: 0.82em; margin-top: 3px; }
+        .footer .brand { font-size: 0.78em; margin-top: 2px; }
+
+        /* ---------- BOUTON ÉCRAN (noir élégant) ---------- */
+        .print {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            margin: 18px auto 0;
+            padding: 10px 18px;
+            background: #0b0f14;
+            color: #fff;
+            border: 1px solid #0b0f14;
+            border-radius: 10px;
+            font: 600 13px/1 Arial, Helvetica, sans-serif;
+            letter-spacing: 0.2px;
+            cursor: pointer;
+            box-shadow:
+                0 1px 0 rgba(255,255,255,.12) inset,
+                0 6px 16px rgba(0,0,0,.18);
+            transition: transform .12s ease, box-shadow .12s ease, background .12s ease;
         }
-        .footer .printed {
-            font-size: 0.82em;
-            margin-top: 3px;
+        .print:hover {
+            background: #111821;
+            box-shadow:
+                0 1px 0 rgba(255,255,255,.15) inset,
+                0 10px 22px rgba(0,0,0,.24);
+            transform: translateY(-1px);
         }
-        .footer .brand {
-            font-size: 0.78em;
-            margin-top: 2px;
+        .print:active { transform: translateY(0); box-shadow: 0 3px 10px rgba(0,0,0,.22); }
+        .print:focus-visible {
+            outline: 3px solid rgba(59,130,246,.45);
+            outline-offset: 2px;
+        }
+        .print svg { width: 16px; height: 16px; stroke: #fff; }
+
+        /* ---------- VARIANTES A4 / A5 ---------- */
+        body.receipt--a4,
+        body.receipt--a5 {
+            width: 100%;
+            margin: 0 auto;
+            padding: 0;
+            overflow: visible;
+            font: 10pt/1.45 Arial, Helvetica, sans-serif;
+        }
+        body.receipt--a4 { max-width: 186mm; }
+        body.receipt--a5 { max-width: 124mm; }
+        body.receipt--a4 .meta,
+        body.receipt--a5 .meta {
+            grid-template-columns: 40mm 1fr;
+            gap: 5px 8px;
+            margin: 10px 0;
+        }
+        body.receipt--a4 .header,
+        body.receipt--a5 .header {
+            margin-bottom: 12px;
+            padding-bottom: 10px;
+        }
+        body.receipt--a4 .section-title,
+        body.receipt--a5 .section-title {
+            margin-top: 12px;
+            padding: 7px 8px;
+            font-size: 10pt;
+        }
+        body.receipt--a4 .total,
+        body.receipt--a5 .total {
+            margin-top: 12px;
+            padding: 9px;
+        }
+        body.receipt--a4 .verification,
+        body.receipt--a5 .verification {
+            margin-top: 12px;
         }
 
-        /* ---------- BOUTON ÉCRAN ---------- */
-        .print {
-            display: block;
-            margin: 14px auto 0;
-            padding: 8px 16px;
-            font: inherit;
-            cursor: pointer;
-        }
         @media print {
             .print { display: none; }
         }
     </style>
 </head>
-<body>
+<body class="receipt--{{ $format ?? 'thermal' }}">
 
-    {{-- ================= EN-TÊTE ================= --}}
     <div class="header">
-        <h1>{{ $payment->establishment->name }}</h1>
-        @if ($payment->establishment->address)
-            <p>{{ $payment->establishment->address }}</p>
-        @endif
+        <x-school-document-header :etablissement="$payment->establishment" />
         <p class="subtitle">Reçu de paiement scolaire</p>
         <p class="receipt-number">{{ $payment->receipt_no }}</p>
         @if ($payment->status !== 'valide')
@@ -244,7 +312,6 @@
         @endif
     </div>
 
-    {{-- ================= ÉLÈVE ================= --}}
     <div class="meta">
         <span>Date</span>
         <strong>{{ $payment->paid_at?->timezone('Africa/Kinshasa')->format('d/m/Y H:i') }}</strong>
@@ -280,7 +347,6 @@
 
     <hr class="sep">
 
-    {{-- ================= DÉTAIL ================= --}}
     <p class="section-title">Détail de l’imputation</p>
     <table>
         <thead>
@@ -301,7 +367,6 @@
 
     <hr class="sep">
 
-    {{-- ================= TOTAL ================= --}}
     <div class="total">
         <div class="row">
             <span class="label">Montant encaissé</span>
@@ -309,7 +374,6 @@
         </div>
     </div>
 
-    {{-- ================= NOTES ================= --}}
     @if ($payment->exchange_rate)
         <p class="notice">Taux appliqué : 1 USD = {{ number_format((float) $payment->exchange_rate, 2, ',', ' ') }} CDF ({{ $payment->exchange_rate_date?->format('d/m/Y') }})</p>
     @endif
@@ -320,16 +384,16 @@
 
     <hr class="sep">
 
-    {{-- ================= PIED DE PAGE ================= --}}
     <div class="verification">
         <div class="qr" data-document-verification-token="{{ $verificationToken }}"></div>
         <div>
             <p><strong>Authenticité vérifiable par QR</strong></p>
-                        <p>Scannez le code avec l’appareil photo de votre téléphone.</p>
+            <p>Scannez le code avec l’appareil photo de votre téléphone.</p>
             <p data-local-origin-notice hidden>Pour un scan depuis un autre appareil, ouvrez Botangi avec l’adresse LAN ou Cloudflare avant d’imprimer.</p>
             <p>Référence : {{ $payment->receipt_no }}</p>
         </div>
     </div>
+
     <div class="footer">
         <p class="thanks">Merci pour votre confiance !</p>
         <p>Conservez ce reçu. Écriture enregistrée dans Botangi.</p>
@@ -337,6 +401,14 @@
         <p class="brand">Botangi — Gestion scolaire</p>
     </div>
 
-    <button class="print" onclick="window.print()">Imprimer le reçu</button>
+    <button class="print" type="button" onclick="window.print()">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="1.8"
+             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M6 9V3h12v6"/>
+            <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/>
+            <rect x="6" y="14" width="12" height="7" rx="1"/>
+        </svg>
+        Imprimer le reçu
+    </button>
 </body>
 </html>

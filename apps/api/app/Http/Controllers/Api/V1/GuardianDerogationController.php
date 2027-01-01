@@ -22,7 +22,7 @@ class GuardianDerogationController extends Controller
     {
         $service->expireApproved();
         $items = $this->ownedQuery($request)
-            ->with(['enrollment.student.establishment', 'schoolYear', 'reviewer'])
+            ->with(['enrollment.student.establishment.schoolProfiles', 'schoolYear', 'reviewer'])
             ->latest('id')
             ->get();
 
@@ -61,12 +61,12 @@ class GuardianDerogationController extends Controller
             'status' => 'EN_ATTENTE',
         ]);
 
-        return response()->json(['data' => $this->payload($item->load(['enrollment.student.establishment', 'schoolYear', 'reviewer']))], 201);
+        return response()->json(['data' => $this->payload($item->load(['enrollment.student.establishment.schoolProfiles', 'schoolYear', 'reviewer']))], 201);
     }
 
     public function ticket(Request $request, Derogation $derogation, FinancialDerogationService $service, DocumentVerificationToken $verificationTokens): JsonResponse
     {
-        $item = $this->ownedQuery($request)->whereKey($derogation->getKey())->with(['enrollment.student.establishment', 'schoolYear'])->firstOrFail();
+        $item = $this->ownedQuery($request)->whereKey($derogation->getKey())->with(['enrollment.student.establishment.schoolProfiles', 'schoolYear'])->firstOrFail();
         abort_unless($item->status === 'APPROUVEE' && $service->activeFor($item->enrollment)->contains('id', $item->getKey()), 404);
 
         return response()->json([
@@ -106,6 +106,20 @@ class GuardianDerogationController extends Controller
             'student_name' => trim(implode(' ', array_filter([$item->enrollment?->student?->last_name, $item->enrollment?->student?->post_name, $item->enrollment?->student?->first_name]))),
             'school_id' => (string) $item->establishment_id,
             'school_name' => $item->enrollment?->student?->establishment?->name ?? '',
+            'school_logo_url' => $item->enrollment?->student?->establishment?->logo_url,
+            'school_motto' => $item->enrollment?->student?->establishment?->motto,
+            'school_education_authority' => $item->enrollment?->student?->establishment?->education_authority,
+            'school_management_network' => $item->enrollment?->student?->establishment?->schoolProfiles?->first()?->management_network,
+            'school_address' => $item->enrollment?->student?->establishment?->address,
+            'school_approval_number' => $item->enrollment?->student?->establishment?->approval_number,
+            'school_secope_number' => $item->enrollment?->student?->establishment?->secope_number,
+            'school_director_name' => $item->enrollment?->student?->establishment?->directeur_nom ?: $item->enrollment?->student?->establishment?->director?->name,
+            'school_phone' => $item->enrollment?->student?->establishment?->telephone,
+            'school_email' => $item->enrollment?->student?->establishment?->email,
+            'school_proved_sous_division' => $item->enrollment?->student?->establishment?->proved_sous_division,
+            'school_statut_tutelle' => $item->enrollment?->student?->establishment?->statut_tutelle,
+            'school_zone_sante' => $item->enrollment?->student?->establishment?->zone_sante,
+            'school_cachet_signature_url' => $item->enrollment?->student?->establishment?->cachet_signature_url,
             'school_year_id' => (string) $item->school_year_id,
             'school_year_label' => $item->schoolYear?->label ?? '',
             'request_channel' => $item->request_channel,

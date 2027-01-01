@@ -3,7 +3,7 @@
 import { use, useState } from 'react'
 import Link from 'next/link'
 import useSWR from 'swr'
-import { ArrowLeft, ArrowRightLeft, Ban, Pencil, Percent, Phone, Printer } from 'lucide-react'
+import { ArrowLeft, ArrowRightLeft, Ban, Pencil, Percent, Phone } from 'lucide-react'
 import { PageHeader, Section } from '@/components/layout/page-header'
 import { RequirePermission } from '@/components/layout/app-shell'
 import { Status, StatusBadge } from '@/components/common/status-badge'
@@ -22,6 +22,7 @@ import { financeService, type PaymentRow, type StudentFeeChargeRow } from '@/fea
 import { useAction, useSchool } from '@/lib/hooks/use-school'
 import { formatDate, formatDateTime, formatMoney, formatPercent } from '@/lib/utils/format'
 import { openReceiptWindow } from '@/lib/utils/open-receipt'
+import { ReceiptPrintMenu } from '@/components/common/receipt-print-menu'
 import type { Student, StudentStatus } from '@/types/domain'
 
 const RELATION: Record<string, string> = { pere: 'Père', mere: 'Mère', tuteur: 'Tuteur', autre: 'Autre' }
@@ -221,8 +222,8 @@ function Item({ label, value }: { label: string; value: string }) {
 function StudentPaymentItem({ payment, schoolId }: { payment: PaymentRow; schoolId: string }) {
   const receiptAvailable = financeService.receiptUrl(schoolId, payment.id) !== null
   const { exec, pending } = useAction()
-  const print = () => exec(() => openReceiptWindow(() => financeService.downloadReceipt(schoolId, payment.id)), { success: 'Reçu ouvert.' })
-  return <div className="flex flex-wrap items-center justify-between gap-3 p-3"><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><span className="font-mono text-sm font-medium">{payment.receiptNo}</span><Status value={payment.status} /></div><p className="mt-1 text-xs text-muted-foreground">{formatDateTime(payment.date)} · {payment.allocations?.map((allocation) => allocation.feeLabel).join(', ') || payment.feeLabel}</p><p className="mt-1 font-mono text-sm">Encaissé : {formatMoney(payment.amount, payment.currency)}</p></div><Button size="sm" variant="outline" disabled={!receiptAvailable || pending} onClick={() => void print()}><Printer />Imprimer le reçu</Button></div>
+  const print = (format: 'thermal' | 'a4' | 'a5') => exec(() => openReceiptWindow(() => financeService.downloadReceipt(schoolId, payment.id, format)), { success: 'Reçu ouvert.' })
+  return <div className="flex flex-wrap items-center justify-between gap-3 p-3"><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><span className="font-mono text-sm font-medium">{payment.receiptNo}</span><Status value={payment.status} /></div><p className="mt-1 text-xs text-muted-foreground">{formatDateTime(payment.date)} · {payment.allocations?.map((allocation) => allocation.feeLabel).join(', ') || payment.feeLabel}</p><p className="mt-1 font-mono text-sm">Encaissé : {formatMoney(payment.amount, payment.currency)}</p></div><ReceiptPrintMenu disabled={!receiptAvailable || pending} label="Imprimer le reçu" onSelect={(format) => void print(format)} /></div>
 }
 
 function RemoveStudentChargeDialog({ charge, studentName, onClose }: { charge: StudentFeeChargeRow; studentName: string; onClose: () => void }) {

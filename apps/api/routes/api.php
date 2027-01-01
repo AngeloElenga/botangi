@@ -77,7 +77,7 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
         ->middleware('signed:relative')
         ->name('derogations.verify');
     Route::get('/documents/verify/{type}/{document}', DocumentVerificationController::class)
-        ->where('type', 'receipt|derogation')
+        ->where('type', 'receipt|derogation|expense_payment')
         ->whereNumber('document')
         ->middleware(['signed:relative', 'throttle:30,1'])
         ->name('documents.verify');
@@ -148,6 +148,26 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
             ->whereNumber('establishment')
             ->middleware('permission:settings.manage')
             ->name('establishments.details.update');
+        Route::get('/establishments/{establishment}/director-candidates', [EstablishmentDetailsController::class, 'directorCandidates'])
+            ->whereNumber('establishment')
+            ->middleware('permission:settings.manage')
+            ->name('establishments.director-candidates');
+        Route::post('/establishments/{establishment}/logo', [EstablishmentDetailsController::class, 'uploadLogo'])
+            ->whereNumber('establishment')
+            ->middleware('permission:settings.manage')
+            ->name('establishments.logo.upload');
+        Route::delete('/establishments/{establishment}/logo', [EstablishmentDetailsController::class, 'deleteLogo'])
+            ->whereNumber('establishment')
+            ->middleware('permission:settings.manage')
+            ->name('establishments.logo.delete');
+        Route::post('/establishments/{establishment}/official-seal', [EstablishmentDetailsController::class, 'uploadSeal'])
+            ->whereNumber('establishment')
+            ->middleware('permission:settings.manage')
+            ->name('establishments.official-seal.upload');
+        Route::delete('/establishments/{establishment}/official-seal', [EstablishmentDetailsController::class, 'deleteSeal'])
+            ->whereNumber('establishment')
+            ->middleware('permission:settings.manage')
+            ->name('establishments.official-seal.delete');
 
         Route::prefix('establishments/{establishment}')
             ->name('establishments.')
@@ -272,6 +292,13 @@ Route::prefix('v1')->name('api.v1.')->group(function (): void {
                     ->whereNumber('expense')
                     ->middleware(['subscription.active', 'permission:expenses.view'])
                     ->name('expenses.attachment');
+
+                Route::get('/expenses/{expense}/payments/{payment}/voucher', [EstablishmentExpenseController::class, 'voucher'])
+                    ->whereNumber('establishment')
+                    ->whereNumber('expense')
+                    ->whereNumber('payment')
+                    ->middleware(['subscription.active', 'permission:expenses.view'])
+                    ->name('expenses.payments.voucher');
 
                 Route::get('/exchange-rates', [EstablishmentExchangeRateController::class, 'index'])
                     ->whereNumber('establishment')

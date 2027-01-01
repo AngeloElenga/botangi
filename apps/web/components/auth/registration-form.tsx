@@ -25,6 +25,7 @@ export function RegistrationForm() {
   const [offerId, setOfferId] = useState('')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
+  const [phone, setPhone] = useState('')
   const [organizationName, setOrganizationName] = useState('')
   const [establishmentName, setEstablishmentName] = useState('')
   const [location, setLocation] = useState<EstablishmentLocationDraft>(emptyEstablishmentLocationDraft)
@@ -66,6 +67,7 @@ export function RegistrationForm() {
       await registrationService.register({
         name: name.trim(),
         email: email.trim(),
+        phone: phone.trim(),
         organization_name: organizationName.trim(),
         establishment_name: establishmentName.trim(),
         ...toEstablishmentLocationInput(location),
@@ -111,6 +113,10 @@ export function RegistrationForm() {
         <div className="flex flex-col gap-2">
           <Label htmlFor="registration-email">Adresse e-mail</Label>
           <Input id="registration-email" type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} required />
+        </div>
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="registration-phone">Téléphone du propriétaire</Label>
+          <Input id="registration-phone" type="tel" autoComplete="tel" placeholder="Ex. +243…" value={phone} onChange={(event) => setPhone(event.target.value)} required maxLength={18} />
         </div>
         <div className="flex flex-col gap-2">
           <Label htmlFor="organization-name">Organisation ou réseau</Label>

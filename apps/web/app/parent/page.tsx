@@ -9,6 +9,7 @@ import { EmptyState, ErrorState, LoadingBlock } from '@/components/common/states
 import { parentService } from '@/features/parent/service'
 import { useAuth } from '@/lib/auth/auth-context'
 import { formatDateTime, formatMoney, formatPercent } from '@/lib/utils/format'
+import { EstablishmentLogo } from '@/components/common/establishment-logo'
 
 const CURRENCIES = ['USD', 'CDF'] as const
 
@@ -36,7 +37,7 @@ export default function ParentHome() {
             <li key={c.studentId}>
               <Link href={`/parent/children/${c.studentId}`} className="group flex flex-col gap-4 rounded-lg border bg-card p-5 transition-colors hover:border-primary">
                 <div className="flex items-start justify-between gap-2">
-                  <div className="flex flex-col"><span className="text-lg font-semibold">{c.name}</span><span className="text-sm text-muted-foreground">{c.className} · {c.schoolName}</span></div>
+                  <div className="flex min-w-0 items-center gap-3"><EstablishmentLogo name={c.schoolName} logoUrl={c.schoolLogoUrl} /><div className="flex min-w-0 flex-col"><span className="text-lg font-semibold">{c.name}</span><span className="truncate text-sm text-muted-foreground">{c.className} · {c.schoolName}</span></div></div>
                   <ChevronRight className="size-5 text-muted-foreground group-hover:text-primary" aria-hidden />
                 </div>
                 <dl className="grid grid-cols-3 gap-3 text-sm">
@@ -58,7 +59,7 @@ export default function ParentHome() {
                 {announcements.items.slice(0, 3).map((announcement) => (
                   <li key={announcement.id}>
                     <Link href={`/parent/announcements/${announcement.id}`} className="flex flex-col gap-1.5 py-3 hover:text-primary">
-                      <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-medium">{announcement.title}</h3><span className="flex items-center gap-2 text-xs text-muted-foreground">{!announcement.isRead && <span className="rounded-full bg-primary/10 px-2 py-0.5 font-medium text-primary">Nouveau</span>}{announcement.schoolName}</span></div>
+                      <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-2"><EstablishmentLogo name={announcement.schoolName ?? 'Établissement'} logoUrl={announcement.schoolLogoUrl} className="size-8" /><h3 className="font-medium">{announcement.title}</h3></div><span className="flex items-center gap-2 text-xs text-muted-foreground">{!announcement.isRead && <span className="rounded-full bg-primary/10 px-2 py-0.5 font-medium text-primary">Nouveau</span>}{announcement.schoolName}</span></div>
                       <p className="line-clamp-2 text-sm leading-relaxed text-muted-foreground">{announcement.body}</p>
                       <span className="text-xs text-muted-foreground">{announcement.author} · {formatDateTime(announcement.publishedAt)}</span>
                     </Link>

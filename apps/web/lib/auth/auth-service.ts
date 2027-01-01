@@ -38,8 +38,26 @@ interface ApiSessionSchool {
   commune_name?: string | null
   quartier_name?: string | null
   address?: string | null
+  logo_url?: string | null
+  motto?: string | null
+  education_authority?: string | null
+  approval_number?: string | null
+  secope_number?: string | null
+  directeur_nom?: string | null
+  directeur_user_id?: string | null
+  telephone?: string | null
+  telephone_secondaire?: string | null
+  email?: string | null
+  devise_slogan?: string | null
+  statut_tutelle?: string | null
+  reseau?: EstablishmentManagementNetwork | null
+  numero_agrement?: string | null
+  code_secope?: string | null
+  proved_sous_division?: string | null
+  zone_sante?: string | null
+  cachet_signature_url?: string | null
   created_at: string
-  profile: { school_type: string; administrative_status: string | null; management_network: EstablishmentManagementNetwork | null } | null
+  profile: { school_type: string; administrative_status: string | null; management_network: EstablishmentManagementNetwork | null; academic_modules?: string[]; academic_options?: Record<string, string[]>; custom_academic_options?: Record<string, string[]> } | null
 }
 
 interface ApiSessionResponse {
@@ -129,13 +147,29 @@ function mapApiSession(response: ApiSessionResponse): SessionPayload {
       communeName: school.commune_name ?? '',
       quartierName: school.quartier_name ?? '',
       address: school.address ?? '',
-      phone: '',
-      directorName: '',
+      logoUrl: school.logo_url ?? null,
+      motto: school.devise_slogan ?? school.motto ?? null,
+      educationAuthority: school.education_authority ?? null,
+      approvalNumber: school.numero_agrement ?? school.approval_number ?? null,
+      secopeNumber: school.code_secope ?? school.secope_number ?? null,
+      phone: school.telephone ?? '',
+      phoneSecondary: school.telephone_secondaire ?? null,
+      email: school.email ?? null,
+      directorName: school.directeur_nom ?? '',
+      directorUserId: school.directeur_user_id ?? null,
+      statutoryTutelle: school.statut_tutelle ?? school.profile?.administrative_status ?? null,
+      network: school.reseau ?? school.profile?.management_network ?? null,
+      educationDivision: school.proved_sous_division ?? null,
+      healthZone: school.zone_sante ?? null,
+      sealUrl: school.cachet_signature_url ?? null,
       status: 'active',
       profile: school.profile ? {
         schoolType: school.profile.school_type,
         administrativeStatus: school.profile.administrative_status,
         managementNetwork: school.profile.management_network,
+        academicModules: school.profile.academic_modules ?? [],
+        academicOptions: school.profile.academic_options ?? {},
+        customAcademicOptions: school.profile.custom_academic_options ?? {},
       } : undefined,
       createdAt: school.created_at,
     })),

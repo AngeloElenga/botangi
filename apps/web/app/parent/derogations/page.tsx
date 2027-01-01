@@ -15,6 +15,7 @@ import { parentService, type ParentDerogation } from '@/features/parent/service'
 import { useAuth } from '@/lib/auth/auth-context'
 import { useAction } from '@/lib/hooks/use-school'
 import { formatDate } from '@/lib/utils/format'
+import { EstablishmentLogo } from '@/components/common/establishment-logo'
 
 const statusLabels: Record<ParentDerogation['status'], string> = {
   EN_ATTENTE: 'En attente', APPROUVEE: 'Approuvée', REFUSEE: 'Refusée', EXPIREE: 'Expirée', HONOREE: 'Honorée',
@@ -67,7 +68,7 @@ export default function ParentDerogationsPage() {
       <Section title="Mes demandes">
         {requests.error ? <ErrorState error={requests.error} onRetry={requests.mutate} /> : !requests.data ? <LoadingBlock rows={3} /> : requests.data.length === 0 ? <EmptyState icon={FileClock} title="Aucune demande envoyée" description="Les demandes que vous soumettez apparaîtront ici." /> : (
           <ul className="divide-y">{requests.data.map((item) => <li key={item.id} className="flex flex-col gap-2 py-4 sm:flex-row sm:items-start sm:justify-between">
-            <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h3 className="font-medium">{subjectLabels[item.subject] ?? item.subject}</h3><span className="rounded-full border px-2 py-0.5 text-xs">{statusLabels[item.status]}</span></div><p className="mt-1 text-sm text-muted-foreground">{item.studentName} · {item.schoolName}</p><p className="mt-2 whitespace-pre-wrap text-sm">{item.reason}</p>{item.approvedExpiryDate && <p className="mt-1 text-xs text-muted-foreground">Valable jusqu’au {formatDate(item.approvedExpiryDate)}</p>}{item.decisionComment && <p className="mt-1 text-sm text-muted-foreground">Réponse : {item.decisionComment}</p>}</div>
+            <div className="flex min-w-0 items-start gap-3"><EstablishmentLogo name={item.schoolName} logoUrl={item.schoolLogoUrl} className="size-9" /><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h3 className="font-medium">{subjectLabels[item.subject] ?? item.subject}</h3><span className="rounded-full border px-2 py-0.5 text-xs">{statusLabels[item.status]}</span></div><p className="mt-1 text-sm text-muted-foreground">{item.studentName} · {item.schoolName}</p><p className="mt-2 whitespace-pre-wrap text-sm">{item.reason}</p>{item.approvedExpiryDate && <p className="mt-1 text-xs text-muted-foreground">Valable jusqu’au {formatDate(item.approvedExpiryDate)}</p>}{item.decisionComment && <p className="mt-1 text-sm text-muted-foreground">Réponse : {item.decisionComment}</p>}</div></div>
             {item.status === 'APPROUVEE' && <Button variant="outline" nativeButton={false} render={<Link href={`/parent/derogations/${item.id}/ticket`} />}><Printer />Billet QR</Button>}
           </li>)}</ul>
         )}
