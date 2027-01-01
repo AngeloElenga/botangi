@@ -10,6 +10,7 @@ use App\Models\Establishment;
 use App\Models\Guardian;
 use App\Models\Role;
 use App\Models\SchoolYear;
+use App\Models\StaffMember;
 use App\Models\Student;
 use App\Models\StudentAttendance;
 use App\Models\StudentEnrollment;
